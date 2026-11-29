@@ -5,6 +5,7 @@ import { createDraft } from "../document-filling/api";
 import { DraftFieldInput } from "../document-filling/components/DraftFieldInput";
 import { BindingPicker } from "./components/BindingPicker";
 import { FieldEditor } from "./components/FieldEditor";
+import { FieldReviewActions } from "./components/FieldReviewActions";
 import {
   addBinding,
   manualField,
@@ -34,6 +35,11 @@ import type {
 } from "./formGeneration";
 
 const PA04_SUPPORTED_DOCUMENT_TYPE = "to_trinh";
+const REVIEW_STATUS_LABELS: Record<FieldCandidate["status"], string> = {
+  proposed: "Chờ duyệt",
+  accepted: "Đã duyệt",
+  rejected: "Giữ cố định",
+};
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 409) {
@@ -65,6 +71,7 @@ export function TemplateImportPage() {
   const { templateId } = useParams();
   const navigate = useNavigate();
   const fileInput = useRef<HTMLInputElement>(null);
+  const fieldSettingsScroll = useRef<HTMLDivElement>(null);
   const [template, setTemplate] = useState<TemplateDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sourcePreview, setSourcePreview] = useState<{ templateId: number; html: string } | null>(null);
@@ -156,6 +163,11 @@ export function TemplateImportPage() {
     () => review?.candidates.filter((candidate) => candidate.status === "proposed").length ?? 0,
     [review],
   );
+
+  useEffect(() => {
+    if (fieldSettingsScroll.current) fieldSettingsScroll.current.scrollTop = 0;
+  }, [selectedId]);
+
   function replaceTemplate(next: TemplateDraft): void {
     setTemplate(next);
     setSelectedId((current) =>
@@ -474,9 +486,10 @@ export function TemplateImportPage() {
         <div>
           <p className="pa04-eyebrow">UC-A03 · Cấu hình Field</p>
           <h1>{template.name}</h1>
-          <p>
-            {template.status === "published" ? "Đã xuất bản" : "Bản nháp"} · {acceptedCount} Field được
-            chấp nhận · {unresolvedCount} Field chưa review
+          <p aria-live="polite">
+            {template.status === "published" ? "Đã xuất bản" : "Bản nháp"} · {acceptedCount} Field đã
+            duyệt · {unresolvedCount} Field chờ duyệt
+            {unsavedReview && " · Chưa lưu cấu hình"}
           </p>
         </div>
         <div className="pa04-actions">
@@ -517,61 +530,79 @@ export function TemplateImportPage() {
         </p>
       )}
       <div className="pa04-authoring-grid">
-        <section className="pa04-card pa04-field-list" aria-label="Danh sách Field phát hiện">
-          <h2>Field phát hiện</h2>
-          {review?.candidates.map((candidate) => (
-            <button
-              key={candidate.id}
-              className={candidate.id === selectedId ? "pa04-field-row active" : "pa04-field-row"}
-              onClick={() => setSelectedId(candidate.id)}
-            >
-              <strong>{candidate.label}</strong>
-              <span>{TYPE_LABELS[candidate.type]}</span>
-              <span className={`pa04-status ${candidate.status}`}>{candidate.status}</span>
-            </button>
-          ))}
+        <section className="pa04-card pa04-review-panel">
+          <header className="pa04-review-heading"><h2>Field phát hiện</h2></header>
+          <div className="pa04-review-scroll" role="region" aria-label="Danh sách Field phát hiện" tabIndex={0}>
+            {review?.candidates.map((candidate) => (
+              <button
+                key={candidate.id}
+                className={candidate.id === selectedId ? "pa04-field-row active" : "pa04-field-row"}
+                aria-pressed={candidate.id === selectedId}
+                onClick={() => setSelectedId(candidate.id)}
+              >
+                <strong>{candidate.label}</strong>
+                <span>{TYPE_LABELS[candidate.type]}</span>
+                <span className={`pa04-status ${candidate.status}`}>{REVIEW_STATUS_LABELS[candidate.status]}</span>
+              </button>
+            ))}
+          </div>
         </section>
-        <section className="pa04-card pa04-source-preview">
-          <h2>DOCX nguồn</h2>
-          <p className="pa04-help">Nội dung cố định giữ nguyên; vùng xanh là Binding có thể điền.</p>
-          {previewHtml ? (
-            <div dangerouslySetInnerHTML={{ __html: previewHtml }} />
-          ) : (
-            <p className="pa04-help">Đang tải bản xem trước…</p>
-          )}
+        <section className="pa04-card pa04-review-panel pa04-source-preview">
+          <header className="pa04-review-heading">
+            <h2>DOCX nguồn</h2>
+            <p className="pa04-help">Vùng xanh đánh dấu vị trí có thể điền.</p>
+          </header>
+          <div className="pa04-review-scroll pa04-preview-scroll" role="region" aria-label="Bản xem trước DOCX nguồn" tabIndex={0}>
+            {previewHtml ? (
+              <div className="pa04-source-paper" dangerouslySetInnerHTML={{ __html: previewHtml }} />
+            ) : (
+              <p className="pa04-help">Đang tải bản xem trước…</p>
+            )}
+          </div>
         </section>
-        <section className="pa04-card pa04-field-editor">
-          <h2>Thiết lập Field</h2>
-          {selected && review ? (
-            <FieldEditor
-              key={`${selected.id}:${selected.occurrences.length}:${editorGeneration}`}
-              field={selected}
-              blocks={review.blocks}
-              otherFields={review.candidates.filter((candidate) => candidate.id !== selected.id)}
-              disabled={template.status !== "draft"}
-              onChange={updateCandidate}
-              onRemoveBinding={(index) =>
-                setCandidates(removeBinding(review.candidates, selected.id, index))
-              }
-              onMergeInto={(targetId) => {
-                setCandidates(mergeFields(review.candidates, review.blocks, selected.id, targetId));
-                setSelectedId(targetId);
-              }}
-              onDelete={deleteSelected}
-            />
-          ) : (
-            <p className="pa04-help">Chọn một Field để review.</p>
-          )}
-          {template.status === "draft" && review && (
-            <BindingPicker
-              blocks={review.blocks}
-              selectedLabel={selected?.label ?? null}
-              onCreate={createManualField}
-              onAttach={(binding) =>
-                selected && setCandidates(addBinding(review.candidates, selected.id, binding))
-              }
-            />
-          )}
+        <section className="pa04-card pa04-review-panel pa04-field-editor">
+          <header className="pa04-review-heading">
+            <h2>Thiết lập Field</h2>
+            {selected && template.status === "draft" && (
+              <FieldReviewActions
+                field={selected}
+                disabled={busy}
+                onReview={(status) => updateCandidate({ status })}
+              />
+            )}
+          </header>
+          <div ref={fieldSettingsScroll} className="pa04-review-scroll" role="region" aria-label="Cấu hình Field đang chọn" tabIndex={0}>
+            {selected && review ? (
+              <FieldEditor
+                key={`${selected.id}:${selected.occurrences.length}:${editorGeneration}`}
+                field={selected}
+                blocks={review.blocks}
+                otherFields={review.candidates.filter((candidate) => candidate.id !== selected.id)}
+                disabled={template.status !== "draft"}
+                onChange={updateCandidate}
+                onRemoveBinding={(index) =>
+                  setCandidates(removeBinding(review.candidates, selected.id, index))
+                }
+                onMergeInto={(targetId) => {
+                  setCandidates(mergeFields(review.candidates, review.blocks, selected.id, targetId));
+                  setSelectedId(targetId);
+                }}
+                onDelete={deleteSelected}
+              />
+            ) : (
+              <p className="pa04-help">Chọn một Field để duyệt.</p>
+            )}
+            {template.status === "draft" && review && (
+              <BindingPicker
+                blocks={review.blocks}
+                selectedLabel={selected?.label ?? null}
+                onCreate={createManualField}
+                onAttach={(binding) =>
+                  selected && setCandidates(addBinding(review.candidates, selected.id, binding))
+                }
+              />
+            )}
+          </div>
         </section>
       </div>
       {template.status === "draft" && testMode && (

@@ -75,8 +75,12 @@ export function FieldEditor({
             disabled={disabled}
             value={optionText}
             onChange={(event) => {
+              const options = parseOptions(event.target.value);
               setOptionText(event.target.value);
-              onChange({ options: parseOptions(event.target.value) });
+              onChange({
+                options,
+                status: field.status === "accepted" && options.length === 0 ? "proposed" : field.status,
+              });
             }}
           />
         </label>
@@ -101,18 +105,6 @@ export function FieldEditor({
           />
         </label>
       ))}
-      <label>
-        Trạng thái review
-        <select
-          disabled={disabled}
-          value={field.status}
-          onChange={(event) => onChange({ status: event.target.value as FieldCandidate["status"] })}
-        >
-          <option value="proposed">Cần review</option>
-          <option value="accepted">Chấp nhận làm Field</option>
-          <option value="rejected">Giữ nội dung cố định</option>
-        </select>
-      </label>
       <label className="pa04-check-label">
         <input
           disabled={disabled}

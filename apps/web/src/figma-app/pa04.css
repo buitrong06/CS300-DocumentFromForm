@@ -78,13 +78,24 @@
   background: #f5f1ff;
 }
 
+@media (min-width: 1261px) {
+  .fapp-pa04 .pa04-authoring-grid {
+    align-items: stretch;
+    grid-auto-rows: max(22rem, calc(100dvh - 12rem));
+  }
+
+  .fapp-pa04 .pa04-review-scroll {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}
+
 @media (max-width: 1260px) {
   .fapp-pa04 .pa04-authoring-grid {
     grid-template-columns: minmax(180px, .7fr) minmax(0, 1.3fr);
   }
 
   .fapp-pa04 .pa04-field-editor {
-    position: static;
     grid-column: 1 / -1;
   }
 }
