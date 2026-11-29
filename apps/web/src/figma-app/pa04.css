@@ -52,6 +52,13 @@
   background: #edf0f9;
 }
 
+.fapp-pa04 .pa04-source-paper .pa04-selected-binding {
+  border-color: #4f38c7;
+  outline: 2px solid #4f38c7;
+  outline-offset: -1px;
+  background-color: #f1eafe;
+}
+
 .fapp-pa04 .pa04-library-panel a,
 .fapp-pa04 .pa04-eyebrow {
   color: #4f38c7;

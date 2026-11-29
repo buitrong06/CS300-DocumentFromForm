@@ -298,13 +298,13 @@ class DocxPreviewRenderer:
         text_offset = 0
         runs: list[str] = []
         floating: list[str] = []
-        rendered_controls: set[str] = set()
+        rendered_controls: set[tuple[int, int, str]] = set()
         has_vml_entry = bool(paragraph.findall(".//v:rect", NS))
         if not has_vml_entry:
             for start, end, label, field_id in highlights:
                 if start == end == 0:
                     runs.append(self._form_control(label, field_id))
-                    rendered_controls.add(field_id)
+                    rendered_controls.add((start, end, field_id))
         for child in paragraph:
             rendered, text_offset, overlays = self._paragraph_child(
                 child, text_offset, highlights, rendered_controls
@@ -316,17 +316,22 @@ class DocxPreviewRenderer:
             (
                 item
                 for item in highlights
-                if item[0] == item[1] == text_offset and item[3] not in rendered_controls
+                if item[0] == item[1] == text_offset
+                and (item[0], item[1], item[3]) not in rendered_controls
             ),
             None,
         )
         if vml_rects and vml_field:
             floating.append(self._vml_cell_control(vml_rects, vml_field[2], vml_field[3]))
-            rendered_controls.add(vml_field[3])
+            rendered_controls.add((vml_field[0], vml_field[1], vml_field[3]))
         for start, end, label, field_id in highlights:
-            if start == end == text_offset and field_id not in rendered_controls and not vml_rects:
+            if (
+                start == end == text_offset
+                and (start, end, field_id) not in rendered_controls
+                and not vml_rects
+            ):
                 runs.append(self._form_control(label, field_id))
-                rendered_controls.add(field_id)
+                rendered_controls.add((start, end, field_id))
         if floating:
             paragraph_style += ";position:relative"
         if not runs:
@@ -343,7 +348,7 @@ class DocxPreviewRenderer:
         node: etree._Element,
         offset: int,
         highlights: list[tuple[int, int, str, str]],
-        rendered_controls: set[str],
+        rendered_controls: set[tuple[int, int, str]],
     ) -> tuple[str, int, list[str]]:
         if node.tag == f"{{{W}}}r":
             pict = node.find(".//w:pict", NS)
@@ -388,7 +393,7 @@ class DocxPreviewRenderer:
         paragraph: etree._Element,
         offset: int,
         highlights: list[tuple[int, int, str, str]],
-        rendered_controls: set[str],
+        rendered_controls: set[tuple[int, int, str]],
     ) -> tuple[str, int]:
         alignment = paragraph.find("w:pPr/w:jc", NS)
         align = alignment.get(f"{{{W}}}val") if alignment is not None else "left"
@@ -418,7 +423,7 @@ class DocxPreviewRenderer:
         run: etree._Element,
         offset: int,
         highlights: list[tuple[int, int, str, str]],
-        rendered_controls: set[str],
+        rendered_controls: set[tuple[int, int, str]],
     ) -> tuple[str, int]:
         properties = run.find("w:rPr", NS)
         bold = properties is not None and properties.find("w:b", NS) is not None
@@ -442,7 +447,7 @@ class DocxPreviewRenderer:
                 offset += len(source)
             elif node.tag == f"{{{W}}}tab":
                 has_empty_field_here = any(
-                    start == end == offset and field_id in rendered_controls
+                    start == end == offset and (start, end, field_id) in rendered_controls
                     for start, end, _, field_id in highlights
                 )
                 if not has_empty_field_here:
@@ -471,7 +476,7 @@ class DocxPreviewRenderer:
         text: str,
         offset: int,
         highlights: list[tuple[int, int, str, str]],
-        rendered_controls: set[str],
+        rendered_controls: set[tuple[int, int, str]],
     ) -> str:
         parts: list[str] = []
         position = 0
@@ -483,7 +488,7 @@ class DocxPreviewRenderer:
             if local_start < position:
                 continue
             parts.append(escape(text[position:local_start]))
-            if field_id not in rendered_controls:
+            if (start, end, field_id) not in rendered_controls:
                 source_fragment = text[local_start:local_end]
                 if source_fragment in {"□", "☐", "☑", "☒", "▢", "■"} and end - start > 1:
                     parts.append(self._character_cell_control(label, field_id, end - start))
@@ -491,7 +496,7 @@ class DocxPreviewRenderer:
                     parts.append(self._checkbox_control(label, field_id))
                 else:
                     parts.append(self._form_control(label, field_id, source_length=end - start))
-                rendered_controls.add(field_id)
+                rendered_controls.add((start, end, field_id))
             position = local_end
         parts.append(escape(text[position:]))
         return "".join(parts)

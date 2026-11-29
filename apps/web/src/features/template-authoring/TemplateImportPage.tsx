@@ -6,6 +6,7 @@ import { DraftFieldInput } from "../document-filling/components/DraftFieldInput"
 import { BindingPicker } from "./components/BindingPicker";
 import { FieldEditor } from "./components/FieldEditor";
 import { FieldReviewActions } from "./components/FieldReviewActions";
+import { syncSourcePreviewSelection } from "./sourcePreviewSelection";
 import {
   addBinding,
   manualField,
@@ -75,6 +76,7 @@ export function TemplateImportPage() {
   const fileInput = useRef<HTMLInputElement>(null);
   const fieldListScroll = useRef<HTMLDivElement>(null);
   const fieldSettingsScroll = useRef<HTMLDivElement>(null);
+  const sourcePreviewScroll = useRef<HTMLDivElement>(null);
   const [template, setTemplate] = useState<TemplateDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sourcePreview, setSourcePreview] = useState<{ templateId: number; html: string } | null>(null);
@@ -157,6 +159,7 @@ export function TemplateImportPage() {
   const review = template?.review ?? null;
   const previewHtml =
     sourcePreview && sourcePreview.templateId === template?.id ? sourcePreview.html : "";
+  const previewMarkup = useMemo(() => ({ __html: previewHtml }), [previewHtml]);
   const selected = review?.candidates.find((candidate) => candidate.id === selectedId) ?? null;
   const acceptedCount = useMemo(
     () => review?.candidates.filter((candidate) => candidate.status === "accepted").length ?? 0,
@@ -166,6 +169,12 @@ export function TemplateImportPage() {
     () => review?.candidates.filter((candidate) => candidate.status === "proposed").length ?? 0,
     [review],
   );
+
+  useEffect(() => {
+    if (sourcePreviewScroll.current && previewHtml) {
+      syncSourcePreviewSelection(sourcePreviewScroll.current, selectedId);
+    }
+  }, [previewHtml, selectedId]);
 
   useEffect(() => {
     if (fieldSettingsScroll.current) fieldSettingsScroll.current.scrollTop = 0;
@@ -577,11 +586,11 @@ export function TemplateImportPage() {
         <section className="pa04-card pa04-review-panel pa04-source-preview">
           <header className="pa04-review-heading">
             <h2>DOCX nguồn</h2>
-            <p className="pa04-help">Vùng xanh đánh dấu vị trí có thể điền.</p>
+            <p className="pa04-help">Viền tím đánh dấu vị trí của Field đang chọn.</p>
           </header>
-          <div className="pa04-review-scroll pa04-preview-scroll" role="region" aria-label="Bản xem trước DOCX nguồn" tabIndex={0}>
+          <div ref={sourcePreviewScroll} className="pa04-review-scroll pa04-preview-scroll" role="region" aria-label="Bản xem trước DOCX nguồn" tabIndex={0}>
             {previewHtml ? (
-              <div className="pa04-source-paper" dangerouslySetInnerHTML={{ __html: previewHtml }} />
+              <div className="pa04-source-paper" dangerouslySetInnerHTML={previewMarkup} />
             ) : (
               <p className="pa04-help">Đang tải bản xem trước…</p>
             )}
