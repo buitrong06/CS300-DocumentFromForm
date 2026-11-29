@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
 import { apiUrl, ApiError } from "../../shared/api/http";
 import { exportDraft, getDraft, requestPreview, saveDraft } from "./api";
@@ -237,12 +237,12 @@ export function DraftEditorPage() {
 
   if (!editor) {
     return (
-      <main className="pa04-shell">
+      <div className="pa04-shell">
         <section className="pa04-hero">
           <h1>Đang tải Bản nháp…</h1>
           {message && <p className="pa04-message">{message}</p>}
         </section>
-      </main>
+      </div>
     );
   }
 
@@ -253,9 +253,12 @@ export function DraftEditorPage() {
   const exportAllowed = canExportPersistedDraft(saveState, values, editor.draft.field_values);
 
   return (
-    <main className="pa04-shell">
+    <div className="pa04-shell">
       <header className="pa04-page-header">
-        <h1>{editor.draft.title}</h1>
+        <div>
+          <Link className="fapp-breadcrumb" to="/app/forms">Thư viện biểu mẫu</Link>
+          <h1>{editor.draft.title}</h1>
+        </div>
         <div className="pa04-actions">
           <span className={`pa04-save-state ${saveState}`}>{saveLabel(saveState)}</span>
           <button className="pa04-secondary" onClick={() => void saveCurrent()} disabled={saveState === "saving"}>
@@ -379,6 +382,6 @@ export function DraftEditorPage() {
           </button>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
