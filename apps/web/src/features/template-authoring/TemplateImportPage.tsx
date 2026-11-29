@@ -10,6 +10,7 @@ import {
   addBinding,
   manualField,
   mergeFields,
+  nextPendingFieldId,
   prepareForSave,
   removeBinding,
   TYPE_LABELS,
@@ -27,6 +28,7 @@ import {
   uploadTemplate,
 } from "./api";
 import type {
+  CandidateStatus,
   ContentCheck,
   FieldCandidate,
   FormattingPresetOption,
@@ -71,6 +73,7 @@ export function TemplateImportPage() {
   const { templateId } = useParams();
   const navigate = useNavigate();
   const fileInput = useRef<HTMLInputElement>(null);
+  const fieldListScroll = useRef<HTMLDivElement>(null);
   const fieldSettingsScroll = useRef<HTMLDivElement>(null);
   const [template, setTemplate] = useState<TemplateDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -166,6 +169,18 @@ export function TemplateImportPage() {
 
   useEffect(() => {
     if (fieldSettingsScroll.current) fieldSettingsScroll.current.scrollTop = 0;
+    const list = fieldListScroll.current;
+    const row = list?.querySelector('[aria-pressed="true"]');
+    if (!list || !row || list.scrollHeight <= list.clientHeight) return;
+
+    const listTop = list.getBoundingClientRect().top;
+    const listBottom = listTop + list.clientHeight;
+    const { top, bottom } = row.getBoundingClientRect();
+    if (top < listTop) {
+      list.scrollTop += top - listTop;
+    } else if (bottom > listBottom) {
+      list.scrollTop += bottom - listBottom;
+    }
   }, [selectedId]);
 
   function replaceTemplate(next: TemplateDraft): void {
@@ -238,6 +253,15 @@ export function TemplateImportPage() {
         candidate.id === selected.id ? { ...candidate, ...change } : candidate,
       ),
     );
+  }
+
+  function reviewSelectedField(status: CandidateStatus): void {
+    if (!review || !selected) return;
+    updateCandidate({ status });
+    if (status === "proposed") return;
+
+    const nextId = nextPendingFieldId(review.candidates, selected.id);
+    if (nextId !== null) setSelectedId(nextId);
   }
 
   function createManualField(label: string, binding: SourceLocation): void {
@@ -488,7 +512,10 @@ export function TemplateImportPage() {
           <h1>{template.name}</h1>
           <p aria-live="polite">
             {template.status === "published" ? "Đã xuất bản" : "Bản nháp"} · {acceptedCount} Field đã
-            duyệt · {unresolvedCount} Field chờ duyệt
+            duyệt
+            {unresolvedCount === 0 && review?.candidates.length
+              ? " · Đã duyệt hết Field"
+              : ` · ${unresolvedCount} Field chờ duyệt`}
             {unsavedReview && " · Chưa lưu cấu hình"}
           </p>
         </div>
@@ -532,7 +559,7 @@ export function TemplateImportPage() {
       <div className="pa04-authoring-grid">
         <section className="pa04-card pa04-review-panel">
           <header className="pa04-review-heading"><h2>Field phát hiện</h2></header>
-          <div className="pa04-review-scroll" role="region" aria-label="Danh sách Field phát hiện" tabIndex={0}>
+          <div ref={fieldListScroll} className="pa04-review-scroll" role="region" aria-label="Danh sách Field phát hiện" tabIndex={0}>
             {review?.candidates.map((candidate) => (
               <button
                 key={candidate.id}
@@ -567,7 +594,7 @@ export function TemplateImportPage() {
               <FieldReviewActions
                 field={selected}
                 disabled={busy}
-                onReview={(status) => updateCandidate({ status })}
+                onReview={reviewSelectedField}
               />
             )}
           </header>

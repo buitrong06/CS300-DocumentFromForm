@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import type { DocumentBlock } from "../formGeneration";
+import type { CandidateStatus, DocumentBlock } from "../formGeneration";
 import {
   addBinding,
   bindingAt,
   codePointOffset,
   manualField,
   mergeFields,
+  nextPendingFieldId,
   parseOptions,
   prepareForSave,
   removeBinding,
@@ -21,8 +22,31 @@ const block = (id: string, text: string): DocumentBlock => ({
 
 const dateLine = block("body/p:0", "ngày ... tháng ... năm ...");
 const other = block("body/p:1", "Ký ngày: ...");
+const reviewField = (id: string, status: CandidateStatus) => ({
+  ...manualField(id, id, bindingAt(dateLine, 5, 8)),
+  status,
+});
 
 describe("UC-A03 review editing", () => {
+  it("advances to the next pending Field, skipping accepted and fixed Fields", () => {
+    const candidates = [
+      reviewField("first", "proposed"),
+      reviewField("current", "proposed"),
+      reviewField("accepted", "accepted"),
+      reviewField("fixed", "rejected"),
+      reviewField("next", "proposed"),
+    ];
+
+    expect(nextPendingFieldId(candidates, "current")).toBe("next");
+    expect(nextPendingFieldId(candidates, "next")).toBe("first");
+  });
+
+  it("leaves the final Field selected when nothing else is pending", () => {
+    const candidates = [reviewField("done", "accepted"), reviewField("last", "proposed")];
+
+    expect(nextPendingFieldId(candidates, "last")).toBeNull();
+  });
+
   it("converts browser UTF-16 selection offsets to server code-point offsets", () => {
     const text = "😀 Họ tên";
 
