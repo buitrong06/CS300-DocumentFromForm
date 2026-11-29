@@ -10,6 +10,7 @@ import {
   isRealEdit,
   isRetryableSaveStatus,
   saveRetryDelayMs,
+  previewDelayMs,
   type DraftSaveState,
 } from "./state";
 import type { DraftEditor, RenderSnapshot } from "./types";
@@ -71,6 +72,7 @@ export function DraftEditorPage() {
   const [previewSettled, setPreviewSettled] = useState(0);
   const previewInFlight = useRef(false);
   const requestedPreview = useRef("");
+  const lastEditAt = useRef<number | null>(null);
 
   const assignEditor = useCallback((next: DraftEditor) => {
     editorRef.current = next;
@@ -177,8 +179,11 @@ export function DraftEditorPage() {
   const canPreview = editor !== null;
 
   // One preview at a time: versions saved while one renders collapse into the latest one.
+  // Every edit restarts the debounce, so no render starts while the filler is still typing.
   useEffect(() => {
     if (!previewDraftId || !previewVersion || !canPreview) return;
+    const delay = previewDelayMs(saveState, lastEditAt.current, Date.now());
+    if (delay === null) return;
     const timer = window.setTimeout(() => {
       const key = `${previewDraftId}:${previewVersion}:${previewAttempt}`;
       if (previewInFlight.current || requestedPreview.current === key) return;
@@ -196,16 +201,20 @@ export function DraftEditorPage() {
           previewInFlight.current = false;
           setPreviewSettled((count) => count + 1);
         });
-    }, 0);
+    }, delay);
     return () => window.clearTimeout(timer);
-  }, [canPreview, previewAttempt, previewDraftId, previewSettled, previewVersion]);
+  }, [canPreview, previewAttempt, previewDraftId, previewSettled, previewVersion, saveState, values]);
 
-  function updateValue(fieldKey: string, value: string): void {
-    if (!isRealEdit(valuesRef.current, fieldKey, value)) return;
-    dirtyRef.current = true;
-    assignValues({ ...valuesRef.current, [fieldKey]: value });
-    setSaveState("unsaved");
-  }
+  const updateValue = useCallback(
+    (fieldKey: string, value: string): void => {
+      if (!isRealEdit(valuesRef.current, fieldKey, value)) return;
+      dirtyRef.current = true;
+      lastEditAt.current = Date.now();
+      assignValues({ ...valuesRef.current, [fieldKey]: value });
+      setSaveState("unsaved");
+    },
+    [assignValues],
+  );
 
   async function downloadExport(format: "docx" | "pdf", purpose: "draft_export" | "final_export"): Promise<void> {
     if (!editor) return;
@@ -230,7 +239,6 @@ export function DraftEditorPage() {
     return (
       <div className="pa04-shell">
         <section className="pa04-hero">
-          <p className="pa04-eyebrow">UC-A06 · Điền biểu mẫu</p>
           <h1>Đang tải Bản nháp…</h1>
           {message && <p className="pa04-message">{message}</p>}
         </section>
@@ -250,10 +258,6 @@ export function DraftEditorPage() {
         <div>
           <Link className="fapp-breadcrumb" to="/app/forms">Thư viện biểu mẫu</Link>
           <h1>{editor.draft.title}</h1>
-          <p>
-            {editor.template_name} · Bản nháp v{editor.draft.version} · {editor.required_complete}/
-            {editor.required_total} Field bắt buộc đã hoàn tất
-          </p>
         </div>
         <div className="pa04-actions">
           <span className={`pa04-save-state ${saveState}`}>{saveLabel(saveState)}</span>
@@ -282,10 +286,7 @@ export function DraftEditorPage() {
       <div className={previewExpanded ? "pa04-draft-grid" : "pa04-draft-grid collapsed"}>
         <section className="pa04-card pa04-draft-form">
           <div className="pa04-panel-heading">
-            <div>
-              <h2>Biểu mẫu</h2>
-              <p>Hướng dẫn và trạng thái kiểm tra được hiển thị theo từng Field.</p>
-            </div>
+            <h2>Biểu mẫu</h2>
             <span className="pa04-progress">{editor.required_complete}/{editor.required_total}</span>
           </div>
           <div className="pa04-draft-fields">
@@ -303,10 +304,7 @@ export function DraftEditorPage() {
 
         <section className="pa04-card pa04-preview-panel">
           <div className="pa04-panel-heading">
-            <div>
-              <h2>PDF preview</h2>
-              <p>RenderSnapshot authoritative cho phiên bản Bản nháp hiện tại.</p>
-            </div>
+            <h2>PDF preview</h2>
             <button className="pa04-secondary" onClick={() => setPreviewExpanded((expanded) => !expanded)}>
               {previewExpanded ? "Thu gọn" : "Mở preview"}
             </button>
@@ -325,7 +323,10 @@ export function DraftEditorPage() {
                   {displayedPreviewError && (
                     <button
                       className="pa04-secondary"
-                      onClick={() => setPreviewAttempt((attempt) => attempt + 1)}
+                      onClick={() => {
+                        lastEditAt.current = null; // an explicit retry does not wait
+                        setPreviewAttempt((attempt) => attempt + 1);
+                      }}
                     >
                       Thử tạo lại preview
                     </button>
@@ -338,14 +339,7 @@ export function DraftEditorPage() {
       </div>
 
       <section className="pa04-card pa04-export-panel">
-        <div>
-          <p className="pa04-eyebrow">UC-A09 · Xuất văn bản</p>
-          <h2>Kiểm tra và xuất</h2>
-          <p>
-            Final export chỉ bị chặn bởi Field bắt buộc và quy tắc tự động. Cảnh báo ngữ nghĩa không chặn
-            xuất file.
-          </p>
-        </div>
+        <h2>Kiểm tra và xuất</h2>
         {failedFindings.length > 0 && (
           <ul className="pa04-findings" aria-label="Lỗi cần xử lý trước khi xuất bản cuối">
             {failedFindings.map((finding) => (
