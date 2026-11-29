@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
 import { apiUrl, ApiError } from "../../shared/api/http";
 import { exportDraft, getDraft, requestPreview, saveDraft } from "./api";
@@ -52,7 +52,7 @@ function saveLabel(state: SaveState): string {
 }
 
 export function DraftEditorPage() {
-  const { draftId } = useParams();
+  const { draftId, workspaceId } = useParams();
   const [editor, setEditor] = useState<DraftEditor | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [saveState, setSaveState] = useState<SaveState>("loading");
@@ -228,13 +228,13 @@ export function DraftEditorPage() {
 
   if (!editor) {
     return (
-      <main className="pa04-shell">
+      <div className="pa04-shell">
         <section className="pa04-hero">
           <p className="pa04-eyebrow">UC-A06 · Điền biểu mẫu</p>
           <h1>Đang tải Bản nháp…</h1>
           {message && <p className="pa04-message">{message}</p>}
         </section>
-      </main>
+      </div>
     );
   }
 
@@ -245,10 +245,10 @@ export function DraftEditorPage() {
   const exportAllowed = canExportPersistedDraft(saveState, values, editor.draft.field_values);
 
   return (
-    <main className="pa04-shell">
+    <div className="pa04-shell">
       <header className="pa04-page-header">
         <div>
-          <p className="pa04-eyebrow">UC-A06 · Điền biểu mẫu</p>
+          {workspaceId && <Link className="fapp-breadcrumb" to={`/app/workspaces/${workspaceId}`}>Việc được giao</Link>}
           <h1>{editor.draft.title}</h1>
           <p>
             {editor.template_name} · Bản nháp v{editor.draft.version} · {editor.required_complete}/
@@ -339,7 +339,6 @@ export function DraftEditorPage() {
 
       <section className="pa04-card pa04-export-panel">
         <div>
-          <p className="pa04-eyebrow">UC-A09 · Xuất văn bản</p>
           <h2>Kiểm tra và xuất</h2>
           <p>
             Final export chỉ bị chặn bởi Field bắt buộc và quy tắc tự động. Cảnh báo ngữ nghĩa không chặn
@@ -388,6 +387,6 @@ export function DraftEditorPage() {
           </button>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

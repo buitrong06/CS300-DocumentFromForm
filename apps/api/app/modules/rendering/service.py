@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.contracts.validation import ValidationResult
 from app.core.config import Settings
 from app.core.models import DocumentDraft, FileArtifact, RenderSnapshot, TemplateField
-from app.modules.drafts.service import get_owned_draft
+from app.modules.drafts.service import draft_access, get_owned_draft
 from app.modules.rendering.schemas import ExportRequest, PreviewRequest, RenderSnapshotView
 from app.modules.templates.lifecycle import (
     TemplatePublishError,
@@ -87,8 +87,7 @@ def get_owned_snapshot(
         .join(DocumentDraft, RenderSnapshot.draft_id == DocumentDraft.id)
         .where(
             RenderSnapshot.id == snapshot_id,
-            DocumentDraft.owner_id == owner_id,
-            DocumentDraft.deleted_at.is_(None),
+            draft_access(owner_id),
         )
     ).one_or_none()
 
@@ -228,14 +227,11 @@ def render_draft(
             # The row lock serializes concurrent persists so one version keeps one PDF.
             current = db.scalar(
                 select(DocumentDraft.version)
-                .where(
-                    DocumentDraft.id == draft_id,
-                    DocumentDraft.owner_id == owner_id,
-                    DocumentDraft.deleted_at.is_(None),
-                )
+                .where(DocumentDraft.id == draft_id, draft_access(owner_id))
                 .with_for_update()
             )
             if current is None:
+                written_path.unlink(missing_ok=True)
                 return None
             if current != draft_version:
                 raise RenderConflictError(
@@ -268,7 +264,7 @@ def require_draft_version(db: Session, owner_id: int, draft_id: int, version: in
     with db.begin():
         current = db.scalar(
             select(DocumentDraft.version).where(
-                DocumentDraft.id == draft_id, DocumentDraft.owner_id == owner_id
+                DocumentDraft.id == draft_id, draft_access(owner_id)
             )
         )
     if current != version:

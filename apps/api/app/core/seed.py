@@ -20,6 +20,7 @@ from app.core.models import (
     Workspace,
     WorkspaceMember,
 )
+from app.modules.auth.dev_profiles import dev_profiles
 from app.modules.templates.lifecycle import (
     apply_preset_field_defaults,
     build_supported_preset_docx,
@@ -85,6 +86,19 @@ def seed_baseline_data(session: Session) -> dict[str, int]:
         )
         session.add(user)
         session.flush()
+
+    if settings.auth_dev_profiles:
+        for key, profile in dev_profiles(settings).items():
+            if key == "default":
+                continue
+            if not session.scalar(select(User.id).where(User.firebase_uid == profile.id)):
+                session.add(
+                    User(
+                        firebase_uid=profile.id,
+                        email=profile.email,
+                        display_name=profile.display_name,
+                    )
+                )
 
     # 2. Default Workspace & Admin Membership
     workspace = session.scalar(select(Workspace).where(Workspace.slug == "hcmus-admin"))

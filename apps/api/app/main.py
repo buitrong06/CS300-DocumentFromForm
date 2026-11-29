@@ -10,6 +10,7 @@ from app.modules.presets.router import router as presets_router
 from app.modules.rendering.router import router as rendering_router
 from app.modules.templates.router import router as form_generations_router
 from app.modules.templates.template_router import router as templates_router
+from app.modules.workspaces.router import router as workspaces_router
 
 settings = get_settings()
 
@@ -33,6 +34,7 @@ app.include_router(form_generations_router)
 app.include_router(templates_router)
 app.include_router(drafts_router)
 app.include_router(rendering_router)
+app.include_router(workspaces_router)
 
 
 @app.get("/api/health", tags=["health"])

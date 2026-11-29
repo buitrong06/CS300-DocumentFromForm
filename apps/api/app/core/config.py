@@ -25,6 +25,7 @@ class Settings(BaseSettings):
 
     auth_dev_bypass: bool = True
     auth_dev_user_email: str = "dev@example.com"
+    auth_dev_profiles: bool = False
     firebase_project_id: str = ""
 
     storage_backend: Literal["local", "r2"] = "local"
@@ -44,6 +45,8 @@ class Settings(BaseSettings):
         """Prevent accidental dev auth bypass in production."""
         if self.app_env == "production" and self.auth_dev_bypass:
             raise ValueError("AUTH_DEV_BYPASS must be false when APP_ENV=production")
+        if self.auth_dev_profiles and (self.app_env != "development" or not self.auth_dev_bypass):
+            raise ValueError("AUTH_DEV_PROFILES requires development and AUTH_DEV_BYPASS=true")
         return self
 
 

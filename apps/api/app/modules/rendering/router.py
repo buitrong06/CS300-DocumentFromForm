@@ -96,6 +96,7 @@ def export_document(
         content=content,
         media_type=artifact.mime_type,
         headers={
+            "Cache-Control": "private, no-store",
             "Content-Disposition": f"attachment; filename*=UTF-8''{filename}",
             "X-Render-Snapshot-Id": str(snapshot.id),
             "X-Artifact-SHA256": artifact.sha256,
@@ -116,4 +117,8 @@ def get_render_snapshot_content(
             raise HTTPException(status_code=404, detail="Rendered artifact not found")
         _, artifact = row
         content = read_snapshot_content(Path(settings.storage_local_dir), artifact)
-    return Response(content=content, media_type=artifact.mime_type)
+    return Response(
+        content=content,
+        media_type=artifact.mime_type,
+        headers={"Cache-Control": "private, no-store"},
+    )

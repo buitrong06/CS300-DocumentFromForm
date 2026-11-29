@@ -42,13 +42,13 @@ function errorMessage(detail: unknown): string {
 }
 
 export async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, init);
+  const response = await fetch(`${API_BASE}${path}`, { credentials: "include", cache: "no-store", ...init });
   if (!response.ok) throw await errorFrom(response);
   return response.json() as Promise<T>;
 }
 
 export async function apiText(path: string, init?: RequestInit): Promise<string> {
-  const response = await fetch(`${API_BASE}${path}`, init);
+  const response = await fetch(`${API_BASE}${path}`, { credentials: "include", cache: "no-store", ...init });
   if (!response.ok) throw await errorFrom(response);
   return response.text();
 }
@@ -68,7 +68,7 @@ function filenameFrom(contentDisposition: string | null): string | null {
 }
 
 export async function apiDownload(path: string, init?: RequestInit): Promise<ApiDownload> {
-  const response = await fetch(`${API_BASE}${path}`, init);
+  const response = await fetch(`${API_BASE}${path}`, { credentials: "include", cache: "no-store", ...init });
   if (!response.ok) throw await errorFrom(response);
   return {
     blob: await response.blob(),

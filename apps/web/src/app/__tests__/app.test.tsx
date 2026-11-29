@@ -5,14 +5,15 @@ import { describe, expect, it } from "vitest";
 import { AppRoutes } from "../App";
 
 describe("application shell", () => {
-  it("owns top-level routes without importing feature internals eagerly", () => {
+  it("renders PA04 under the Figma navigation shell", () => {
     const html = renderToString(
-      <MemoryRouter initialEntries={["/templates/import"]}>
+      <MemoryRouter initialEntries={["/app"]}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
-    expect(html).toContain("Tạo Mẫu biểu");
-    expect(html).toContain("Prototype PA02 (mock)");
+    expect(html).toContain('href="/app/forms"');
+    expect(html).toContain('href="/app/workspace"');
+    expect(html).toContain('href="/prototype"');
   });
 });

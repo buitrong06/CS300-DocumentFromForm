@@ -2,10 +2,19 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql import ColumnElement
 
-from app.core.models import DocumentDraft, DocumentTemplate, TemplateField
+from app.core.models import (
+    ActivityEvent,
+    DocumentDraft,
+    DocumentTemplate,
+    Task,
+    TaskAssignment,
+    TemplateField,
+    WorkspaceMember,
+)
 from app.modules.drafts.schemas import (
     DraftEditorView,
     DraftSavePayload,
@@ -56,17 +65,36 @@ def create_personal_draft(
         return draft
 
 
+def draft_access(owner_id: int) -> ColumnElement[bool]:
+    active_assignment = (
+        select(TaskAssignment.id)
+        .join(Task, Task.id == TaskAssignment.task_id)
+        .join(WorkspaceMember, WorkspaceMember.workspace_id == Task.workspace_id)
+        .where(
+            TaskAssignment.draft_id == DocumentDraft.id,
+            TaskAssignment.assignee_id == owner_id,
+            WorkspaceMember.user_id == owner_id,
+            Task.template_id == DocumentDraft.template_id,
+            Task.status == "active",
+            TaskAssignment.status != "cancelled",
+            Task.parent_assignment_id.is_(None),
+        )
+        .exists()
+    )
+    return and_(
+        DocumentDraft.owner_id == owner_id,
+        DocumentDraft.deleted_at.is_(None),
+        or_(DocumentDraft.is_personal, active_assignment),
+    )
+
+
 def get_owned_draft(
     db: Session, owner_id: int, draft_id: int, *, for_update: bool = False
 ) -> tuple[DocumentDraft, DocumentTemplate] | None:
     query = (
         select(DocumentDraft, DocumentTemplate)
         .join(DocumentTemplate, DocumentDraft.template_id == DocumentTemplate.id)
-        .where(
-            DocumentDraft.id == draft_id,
-            DocumentDraft.owner_id == owner_id,
-            DocumentDraft.deleted_at.is_(None),
-        )
+        .where(DocumentDraft.id == draft_id, draft_access(owner_id))
     )
     if for_update:
         query = query.with_for_update(of=DocumentDraft)
@@ -139,6 +167,13 @@ def save_draft(
     db: Session, owner_id: int, draft_id: int, payload: DraftSavePayload
 ) -> DraftEditorView | None:
     with db.begin():
+        # Take the Assignment lock before the Draft lock, matching the Submit lock order.
+        assignment_row = db.execute(
+            select(TaskAssignment, Task.workspace_id)
+            .join(Task, Task.id == TaskAssignment.task_id)
+            .where(TaskAssignment.draft_id == draft_id, TaskAssignment.assignee_id == owner_id)
+            .with_for_update(of=TaskAssignment)
+        ).one_or_none()
         row = get_owned_draft(db, owner_id, draft_id, for_update=True)
         if row is None:
             return None
@@ -150,6 +185,22 @@ def save_draft(
         draft.field_values = payload.field_values
         draft.version += 1
         draft.updated_at = datetime.now(UTC)
+        if assignment_row is not None:
+            assignment, workspace_id = assignment_row
+            if assignment.status == "assigned":
+                assignment.status = "in_progress"
+            assignment.updated_at = draft.updated_at
+            db.add(
+                ActivityEvent(
+                    workspace_id=workspace_id,
+                    task_id=assignment.task_id,
+                    actor_id=owner_id,
+                    event_type="DraftSaved",
+                    entity_type="draft",
+                    entity_id=draft.id,
+                    payload={"version": draft.version},
+                )
+            )
         db.flush()
         return editor_view(db, draft, template)
 

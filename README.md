@@ -45,6 +45,13 @@ A web application for Vietnamese administrative and organizational document prep
 6. PDF preview and export use a local LibreOffice (`LIBREOFFICE_BINARY`) by default. To use the optional Gotenberg `renderer` container instead (`DEC-022`), run `docker compose up -d renderer`, set `RENDER_SERVICE_URL=http://127.0.0.1:3100` in `.env`, and restart the API. A failed service call does not fall back to the local LibreOffice. For Times New Roman, see [fonts/README.md](fonts/README.md).
 7. Track verified slice implementation progress in [docs/management/IMPLEMENTATION_STATUS.md](docs/management/IMPLEMENTATION_STATUS.md).
 
+### Local Workspace walkthrough
+
+1. Set `AUTH_DEV_PROFILES=true` alongside `AUTH_DEV_BYPASS=true` in the local development environment, rerun `python -m app.core.seed` from `apps/api`, and restart the API. Use `localhost` for both the web and API URLs.
+2. Open `/app/workspace` as **Dev User**. Create a Workspace and add `recipient-a@example.test` and `recipient-b@example.test` as members.
+3. Choose a published Template, select both recipients, and set the deadline to create a Task. The seeded Tờ trình is available in `/app/forms`.
+4. Open the Workspace in separate browser profiles or private windows. Use **Tài khoản thử nghiệm** to select **Người nhận A** or **Người nhận B** and open **Việc được giao**. Each account can open and save its own Draft.
+
 ### DOCX Form Extraction
 
 The API saves uploaded template drafts and accepted fields in PostgreSQL and stores the original DOCX files in `STORAGE_LOCAL_DIR` with `STORAGE_BACKEND=local`. Use the same storage directory when restarting the API or importing older drafts.

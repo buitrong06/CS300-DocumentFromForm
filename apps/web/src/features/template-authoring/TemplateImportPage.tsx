@@ -176,7 +176,7 @@ export function TemplateImportPage() {
     try {
       const created = await uploadTemplate(file);
       // The route remounts per Template id and loads it there.
-      navigate(`/templates/${created.id}`, { replace: true });
+      navigate(`/app/forms/${created.id}`, { replace: true });
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -203,7 +203,7 @@ export function TemplateImportPage() {
         },
       });
       // The route remounts per Template id and loads it there.
-      navigate(`/templates/${created.id}`, { replace: true });
+      navigate(`/app/forms/${created.id}`, { replace: true });
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -334,7 +334,7 @@ export function TemplateImportPage() {
     setMessage(null);
     try {
       const editor = await createDraft(template.id, draftTitle.trim());
-      navigate(`/drafts/${editor.draft.id}`);
+      navigate(`/app/drafts/${editor.draft.id}`);
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -344,7 +344,7 @@ export function TemplateImportPage() {
 
   if (!template) {
     return (
-      <main className="pa04-shell">
+      <div className="pa04-shell">
         <section className="pa04-hero">
           <p className="pa04-eyebrow">UC-A02 · UC-A03 · UC-A05</p>
           <h1>Tạo Mẫu biểu</h1>
@@ -468,15 +468,14 @@ export function TemplateImportPage() {
             </p>
           )}
         </section>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="pa04-shell">
+    <div className="pa04-shell">
       <header className="pa04-page-header">
         <div>
-          <p className="pa04-eyebrow">UC-A03 · Cấu hình Field</p>
           <h1>{template.name}</h1>
           <p>
             {template.status === "published" ? "Đã xuất bản" : "Bản nháp"} · {acceptedCount} Field được
@@ -619,6 +618,6 @@ export function TemplateImportPage() {
           </div>
         </section>
       )}
-    </main>
+    </div>
   );
 }
