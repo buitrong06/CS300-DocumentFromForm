@@ -148,10 +148,6 @@ export function TemplateImportPage() {
   const previewHtml =
     sourcePreview && sourcePreview.templateId === template?.id ? sourcePreview.html : "";
   const selected = review?.candidates.find((candidate) => candidate.id === selectedId) ?? null;
-  const acceptedCount = useMemo(
-    () => review?.candidates.filter((candidate) => candidate.status === "accepted").length ?? 0,
-    [review],
-  );
   const unresolvedCount = useMemo(
     () => review?.candidates.filter((candidate) => candidate.status === "proposed").length ?? 0,
     [review],
@@ -346,12 +342,7 @@ export function TemplateImportPage() {
     return (
       <main className="pa04-shell">
         <section className="pa04-hero">
-          <p className="pa04-eyebrow">UC-A02 · UC-A03 · UC-A05</p>
           <h1>Tạo Mẫu biểu</h1>
-          <p>
-            Tạo một DocumentTemplate từ DOCX giữ nguyên định dạng, hoặc từ FormattingPreset được hỗ
-            trợ. Sau đó review Field, test-fill và xuất bản vào thư viện.
-          </p>
           <div className="pa04-tabs" role="tablist" aria-label="Nguồn Mẫu biểu">
             <button
               className={sourceMode === "upload" ? "active" : ""}
@@ -373,7 +364,6 @@ export function TemplateImportPage() {
           {sourceMode === "upload" ? (
             <div className="pa04-card pa04-create-card">
               <h2>DOCX nguồn</h2>
-              <p>Hệ thống nhận diện marker, comment, dòng chấm, gạch dưới và ô bảng trống.</p>
               <button disabled={busy} onClick={() => fileInput.current?.click()} className="pa04-primary">
                 {busy ? "Đang phân tích…" : "Chọn tệp DOCX"}
               </button>
@@ -475,14 +465,7 @@ export function TemplateImportPage() {
   return (
     <main className="pa04-shell">
       <header className="pa04-page-header">
-        <div>
-          <p className="pa04-eyebrow">UC-A03 · Cấu hình Field</p>
-          <h1>{template.name}</h1>
-          <p>
-            {template.status === "published" ? "Đã xuất bản" : "Bản nháp"} · {acceptedCount} Field được
-            chấp nhận · {unresolvedCount} Field chưa review
-          </p>
-        </div>
+        <h1>{template.name}</h1>
         <div className="pa04-actions">
           {template.status === "draft" && (
             <>
@@ -537,7 +520,6 @@ export function TemplateImportPage() {
         </section>
         <section className="pa04-card pa04-source-preview">
           <h2>DOCX nguồn</h2>
-          <p className="pa04-help">Nội dung cố định giữ nguyên; vùng xanh là Binding có thể điền.</p>
           {previewHtml ? (
             <div dangerouslySetInnerHTML={{ __html: previewHtml }} />
           ) : (
@@ -580,11 +562,7 @@ export function TemplateImportPage() {
       </div>
       {template.status === "draft" && testMode && (
         <section className="pa04-card pa04-test-fill">
-          <h2>Chế độ test (UC-A05)</h2>
-          <p>
-            Cùng kiểu ô nhập như người điền. Giá trị thử chỉ nằm trong trang này, không tạo
-            DocumentDraft.
-          </p>
+          <h2>Chế độ test</h2>
           <div className="pa04-draft-fields">
             {template.fields.map((field) => (
               <DraftFieldInput

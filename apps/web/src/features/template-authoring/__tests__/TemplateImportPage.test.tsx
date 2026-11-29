@@ -12,7 +12,9 @@ describe("TemplateImportPage", () => {
       </MemoryRouter>,
     );
 
-    expect(html).toContain("UC-A02");
+    expect(html).toContain("Tạo Mẫu biểu");
+    // Internal requirement IDs are not shown to Template creators.
+    expect(html).not.toMatch(/UC-[ABC]\d/);
     expect(html).toContain("Tải DOCX");
     expect(html).toContain("Tạo từ Preset");
     expect(html).toContain("Chọn tệp DOCX");

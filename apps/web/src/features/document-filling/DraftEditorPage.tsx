@@ -239,7 +239,6 @@ export function DraftEditorPage() {
     return (
       <main className="pa04-shell">
         <section className="pa04-hero">
-          <p className="pa04-eyebrow">UC-A06 · Điền biểu mẫu</p>
           <h1>Đang tải Bản nháp…</h1>
           {message && <p className="pa04-message">{message}</p>}
         </section>
@@ -256,14 +255,7 @@ export function DraftEditorPage() {
   return (
     <main className="pa04-shell">
       <header className="pa04-page-header">
-        <div>
-          <p className="pa04-eyebrow">UC-A06 · Điền biểu mẫu</p>
-          <h1>{editor.draft.title}</h1>
-          <p>
-            {editor.template_name} · Bản nháp v{editor.draft.version} · {editor.required_complete}/
-            {editor.required_total} Field bắt buộc đã hoàn tất
-          </p>
-        </div>
+        <h1>{editor.draft.title}</h1>
         <div className="pa04-actions">
           <span className={`pa04-save-state ${saveState}`}>{saveLabel(saveState)}</span>
           <button className="pa04-secondary" onClick={() => void saveCurrent()} disabled={saveState === "saving"}>
@@ -291,10 +283,7 @@ export function DraftEditorPage() {
       <div className={previewExpanded ? "pa04-draft-grid" : "pa04-draft-grid collapsed"}>
         <section className="pa04-card pa04-draft-form">
           <div className="pa04-panel-heading">
-            <div>
-              <h2>Biểu mẫu</h2>
-              <p>Hướng dẫn và trạng thái kiểm tra được hiển thị theo từng Field.</p>
-            </div>
+            <h2>Biểu mẫu</h2>
             <span className="pa04-progress">{editor.required_complete}/{editor.required_total}</span>
           </div>
           <div className="pa04-draft-fields">
@@ -312,10 +301,7 @@ export function DraftEditorPage() {
 
         <section className="pa04-card pa04-preview-panel">
           <div className="pa04-panel-heading">
-            <div>
-              <h2>PDF preview</h2>
-              <p>RenderSnapshot authoritative cho phiên bản Bản nháp hiện tại.</p>
-            </div>
+            <h2>PDF preview</h2>
             <button className="pa04-secondary" onClick={() => setPreviewExpanded((expanded) => !expanded)}>
               {previewExpanded ? "Thu gọn" : "Mở preview"}
             </button>
@@ -350,14 +336,7 @@ export function DraftEditorPage() {
       </div>
 
       <section className="pa04-card pa04-export-panel">
-        <div>
-          <p className="pa04-eyebrow">UC-A09 · Xuất văn bản</p>
-          <h2>Kiểm tra và xuất</h2>
-          <p>
-            Final export chỉ bị chặn bởi Field bắt buộc và quy tắc tự động. Cảnh báo ngữ nghĩa không chặn
-            xuất file.
-          </p>
-        </div>
+        <h2>Kiểm tra và xuất</h2>
         {failedFindings.length > 0 && (
           <ul className="pa04-findings" aria-label="Lỗi cần xử lý trước khi xuất bản cuối">
             {failedFindings.map((finding) => (

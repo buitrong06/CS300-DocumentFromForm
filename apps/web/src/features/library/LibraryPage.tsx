@@ -37,11 +37,7 @@ export function LibraryPage() {
   return (
     <main className="pa04-shell">
       <header className="pa04-page-header">
-        <div>
-          <p className="pa04-eyebrow">UC-A05 · UC-A06</p>
-          <h1>Thư viện</h1>
-          <p>Mở lại Mẫu biểu hoặc tiếp tục điền một Bản nháp cá nhân.</p>
-        </div>
+        <h1>Thư viện</h1>
       </header>
       {error && (
         <p className="pa04-message" role="alert">
