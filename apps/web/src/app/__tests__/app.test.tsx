@@ -14,7 +14,7 @@ describe("application shell", () => {
 
     expect(html).toContain("fapp-shell fapp-pa04");
     expect(html).toContain('href="/app/forms"');
-    expect(html).toContain("Prototype PA02 (mock)");
+    expect(html).not.toContain('href="/prototype"');
   });
 
   it("keeps the workspace prototype outside the PA04 layout", () => {

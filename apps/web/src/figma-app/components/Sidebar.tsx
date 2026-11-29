@@ -28,7 +28,6 @@ export function Sidebar() {
             <span>{label}</span>
           </Link>
         ))}
-        <Link to="/prototype" className="fapp-nav-item">Prototype PA02 (mock)</Link>
       </nav>
 
       <Link to="/app/workspace" className="fapp-workspace" aria-label="Chọn workspace">
