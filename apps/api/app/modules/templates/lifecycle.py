@@ -515,25 +515,25 @@ def _as_mapping(value: object) -> dict[str, Any]:
 def apply_preset_field_defaults(
     generation: FormGeneration, document_type_key: str
 ) -> FormGeneration:
-    """Give known preset slots stable keys, labels, types, and deterministic rules."""
+    """Give known preset slots stable keys, labels, types, and required flags."""
     if document_type_key != "to_trinh":
         return generation
-    defaults: dict[str, tuple[str, FieldType, bool, int | None, str | None]] = {
-        "trich_yeu": ("Trích yếu", FieldType.SHORT_TEXT, True, 10, None),
-        "kinh_gui": ("Kính gửi", FieldType.SHORT_TEXT, False, None, None),
-        "noi_dung_de_xuat": ("Nội dung đề xuất", FieldType.LONG_TEXT, True, 20, None),
-        "kinh_phi_du_kien": ("Kinh phí dự kiến", FieldType.MONEY, False, None, "VND"),
+    # Length limits are left to the Template creator: no requirement defines any.
+    defaults: dict[str, tuple[str, FieldType, bool, str | None]] = {
+        "trich_yeu": ("Trích yếu", FieldType.SHORT_TEXT, True, None),
+        "kinh_gui": ("Kính gửi", FieldType.SHORT_TEXT, False, None),
+        "noi_dung_de_xuat": ("Nội dung đề xuất", FieldType.LONG_TEXT, True, None),
+        "kinh_phi_du_kien": ("Kinh phí dự kiến", FieldType.MONEY, False, "VND"),
     }
     for candidate in generation.candidates:
         field = defaults.get(candidate.label.casefold())
         if field is None:
             continue
-        label, field_type, required, minimum_length, currency = field
+        label, field_type, required, currency = field
         candidate.id = candidate.label.casefold()
         candidate.label = label
         candidate.type = field_type
         candidate.rules.required = required
-        candidate.rules.min_length = minimum_length
         candidate.rules.currency = currency
     return generation
 
