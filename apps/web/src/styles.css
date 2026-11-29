@@ -59,7 +59,7 @@ button, input, textarea { font: inherit; }
 .pa04-field-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; width: 100%; margin: 4px 0; padding: 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #17212b; text-align: left; cursor: pointer; }
 .pa04-field-row:hover, .pa04-field-row.active { border-color: #9bc8eb; background: #edf7fe; }
 .pa04-field-row span { color: #687887; font-size: 12px; }
-.pa04-status { justify-self: end; }
+.pa04-status { grid-column: 1 / -1; justify-self: start; }
 .pa04-status.accepted { color: #0d7a46; }
 .pa04-status.rejected { color: #a73737; }
 .pa04-status.proposed { color: #8c6515; }
