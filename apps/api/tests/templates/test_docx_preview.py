@@ -17,6 +17,22 @@ def test_preview_keeps_word_alignment_and_renders_detected_regions_as_fields() -
     assert 'aria-label="Họ tên"' in html
 
 
+def test_preview_renders_every_binding_of_a_field_in_the_same_paragraph() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>Người ký: {{Họ tên}}; Người nộp: {{Họ </w:t></w:r>"
+        "<w:r><w:t>tên}}</w:t></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "repeated-field.docx")
+    [field] = generation.candidates
+    assert len(field.occurrences) == 2
+
+    html = DocxPreviewRenderer().render(source, generation)
+
+    assert html.count(f'data-field-id="{field.id}"') == 2
+    assert "{{" not in html
+    assert "}}" not in html
+
+
 def test_preview_ignores_a_malicious_word_color_attribute() -> None:
     source = docx_with_body(
         '<w:p><w:r><w:rPr><w:color w:val="000000&quot; onmouseover=&quot;alert(1)"/>'

@@ -1,19 +1,11 @@
-import { useState } from 'react';
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useState } from 'react';
+import { Link, matchPath, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { Sidebar } from './components/Sidebar';
 import {
-  INITIAL_EXTRACTED_FIELDS,
   INITIAL_FILL_VALUES,
-  type ExtractedFieldItem,
   type FillDocumentValues,
 } from './state';
 import { OverviewScreen } from './screens/OverviewScreen';
-import { FormsLibraryScreen } from './screens/FormsLibraryScreen';
-import { CreateFormScreen } from './screens/CreateFormScreen';
-import { FieldExtractScreen } from './screens/FieldExtractScreen';
-import { FieldConfigScreen } from './screens/FieldConfigScreen';
-import { ChecklistScreen } from './screens/ChecklistScreen';
-import { FinalizeFormScreen } from './screens/FinalizeFormScreen';
 import { TaskTrackScreen } from './screens/TaskTrackScreen';
 import { AssignTaskScreen } from './screens/AssignTaskScreen';
 import { FormFillingScreen } from './screens/FormFillingScreen';
@@ -24,6 +16,33 @@ import { TeamScreen } from './screens/TeamScreen';
 import { InboxScreen } from './screens/InboxScreen';
 import { LoginScreen, ProfileScreen, WorkspaceScreen } from './screens/AccountScreens';
 import './styles.css';
+import './pa04.css';
+
+const TemplateImportPage = lazy(async () => {
+  const module = await import('../features/template-authoring/TemplateImportPage');
+  return { default: module.TemplateImportPage };
+});
+
+const LibraryPage = lazy(async () => {
+  const module = await import('../features/library/LibraryPage');
+  return { default: module.LibraryPage };
+});
+
+const DraftEditorPage = lazy(async () => {
+  const module = await import('../features/document-filling/DraftEditorPage');
+  return { default: module.DraftEditorPage };
+});
+
+// Route keys keep unsaved editor state local to one template or Draft.
+function TemplatePage() {
+  const { templateId } = useParams();
+  return <TemplateImportPage key={templateId ?? 'new'} />;
+}
+
+function DraftPage() {
+  const { draftId } = useParams();
+  return <DraftEditorPage key={draftId} />;
+}
 
 interface PageMeta {
   breadcrumb: string;
@@ -34,12 +53,6 @@ interface PageMeta {
 const META_BY_PATH: Record<string, PageMeta> = {
   '/app': { breadcrumb: 'Workspace / Tổng quan', title: 'Tổng quan người giao', sub: 'Theo dõi tiến độ người nhận, hạn nộp, bài nộp lỗi và phản hồi.' },
   '/app/overview': { breadcrumb: 'Workspace / Tổng quan', title: 'Tổng quan người giao', sub: 'Theo dõi tiến độ người nhận, hạn nộp, bài nộp lỗi và phản hồi.' },
-  '/app/forms': { breadcrumb: 'Không gian làm việc / Biểu mẫu', title: 'Thư viện biểu mẫu', sub: 'Quản lý biểu mẫu nháp, đang duyệt và đã hoàn tất.' },
-  '/app/forms/new': { breadcrumb: 'Biểu mẫu / Tạo mới', title: 'Tạo biểu mẫu' },
-  '/app/forms/extract': { breadcrumb: 'Workspace / Form extraction', title: 'Trích xuất biểu mẫu', sub: 'Xác nhận các trường được phát hiện trước khi cấu hình biểu mẫu.' },
-  '/app/forms/config': { breadcrumb: 'Không gian làm việc / Cấu hình trường', title: 'Cấu hình trường', sub: 'Chỉnh sửa nhãn, kiểu dữ liệu và quy tắc trước khi kiểm tra.' },
-  '/app/forms/checklist': { breadcrumb: 'Biểu mẫu / Kiểm tra', title: 'Danh sách kiểm tra' },
-  '/app/forms/finalize': { breadcrumb: 'Biểu mẫu / Hoàn tất', title: 'Hoàn tất biểu mẫu' },
   '/app/tasks': { breadcrumb: 'Công việc / Theo dõi', title: 'Theo dõi công việc' },
   '/app/tasks/assign': { breadcrumb: 'Công việc / Giao việc', title: 'Giao việc', sub: 'Gửi biểu mẫu kèm bộ tài liệu cho người nhận.' },
   '/app/tasks/fill': { breadcrumb: 'Công việc / Điền biểu mẫu', title: 'Điền biểu mẫu' },
@@ -54,7 +67,6 @@ const META_BY_PATH: Record<string, PageMeta> = {
 
 export function FigmaApp() {
   const { pathname } = useLocation();
-  const [fields, setFields] = useState<ExtractedFieldItem[]>(INITIAL_EXTRACTED_FIELDS);
   const [fillValues, setFillValues] = useState<FillDocumentValues>(INITIAL_FILL_VALUES);
   const [toast, setToast] = useState<{ title: string; detail: string } | null>(null);
 
@@ -67,107 +79,66 @@ export function FigmaApp() {
     setTimeout(() => setToast(null), 3500);
   };
 
-  const toggleFieldStatus = (id: string) => {
-    setFields((prev) =>
-      prev.map((f) =>
-        f.id === id ? { ...f, status: f.status === 'approved' ? 'review' : 'approved' } : f,
-      ),
-    );
-  };
-
-  const addField = () => {
-    const idx = fields.length + 1;
-    setFields((prev) => [
-      ...prev,
-      {
-        id: 'custom_' + Date.now(),
-        label: `Trường mới ${idx}`,
-        type: 'short_text',
-        typeLabel: 'Văn bản ngắn',
-        confidence: '1,00',
-        status: 'review',
-        required: false,
-        instruction: 'Nhập thông tin bổ sung.',
-        sourceSpan: `Mục ${idx}: ........................................`,
-      },
-    ]);
-  };
-
-  const updateField = (id: string, patch: Partial<ExtractedFieldItem>) => {
-    setFields((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
-  };
-
+  const isPA04 = Boolean(matchPath('/app/forms/*', pathname) || matchPath('/app/drafts/:id', pathname));
   const meta = META_BY_PATH[pathname] ?? META_BY_PATH['/app/overview'];
 
   return (
-    <div className="fapp-shell" lang="vi">
+    <div className={isPA04 ? 'fapp-shell fapp-pa04' : 'fapp-shell'} lang="vi">
       <Sidebar />
 
       <main className="fapp-main">
-        <header className="fapp-page-header">
-          <div>
-            <div className="fapp-breadcrumb">{meta.breadcrumb}</div>
-            <h1 className="fapp-heading">{meta.title}</h1>
-            {meta.sub && <p className="fapp-subheading">{meta.sub}</p>}
-          </div>
+        {!isPA04 && (
+          <header className="fapp-page-header">
+            <div>
+              <div className="fapp-breadcrumb">{meta.breadcrumb}</div>
+              <h1 className="fapp-heading">{meta.title}</h1>
+              {meta.sub && <p className="fapp-subheading">{meta.sub}</p>}
+            </div>
 
-          <div className="fapp-header-right">
-            <Link to="/app/profile" className="fapp-avatar" title="Le Gia Phuc · Hồ sơ cá nhân">LP</Link>
-          </div>
-        </header>
+            <div className="fapp-header-right">
+              <Link to="/app/profile" className="fapp-avatar" title="Le Gia Phuc · Hồ sơ cá nhân">LP</Link>
+            </div>
+          </header>
+        )}
 
         <div className="fapp-page-body">
-          <Routes>
-            <Route index element={<OverviewScreen />} />
-            <Route path="overview" element={<OverviewScreen />} />
-            <Route path="forms" element={<FormsLibraryScreen />} />
-            <Route path="forms/new" element={<CreateFormScreen />} />
-            <Route
-              path="forms/extract"
-              element={
-                <FieldExtractScreen
-                  fields={fields}
-                  onToggleFieldStatus={toggleFieldStatus}
-                  onAddField={addField}
-                />
-              }
-            />
-            <Route
-              path="forms/config"
-              element={
-                <FieldConfigScreen
-                  fields={fields}
-                  onUpdateField={updateField}
-                  previewValues={fillValues}
-                />
-              }
-            />
-            <Route path="forms/checklist" element={<ChecklistScreen />} />
-            <Route path="forms/finalize" element={<FinalizeFormScreen />} />
-            <Route path="tasks" element={<TaskTrackScreen />} />
-            <Route path="tasks/assign" element={<AssignTaskScreen />} />
-            <Route
-              path="tasks/fill"
-              element={
-                <FormFillingScreen
-                  values={fillValues}
-                  onChange={(patch) => setFillValues((prev) => ({ ...prev, ...patch }))}
-                  onNotify={notify}
-                />
-              }
-            />
-            <Route path="tasks/check" element={<ContentCheckResultScreen values={fillValues} />} />
-            <Route
-              path="tasks/export"
-              element={<ExportDocumentScreen values={fillValues} onNotify={notify} />}
-            />
-            <Route path="presets" element={<PresetsScreen />} />
-            <Route path="team" element={<TeamScreen onNotify={notify} />} />
-            <Route path="inbox" element={<InboxScreen />} />
-            <Route path="workspace" element={<WorkspaceScreen />} />
-            <Route path="profile" element={<ProfileScreen />} />
-            <Route path="*" element={<Navigate to="/app/overview" replace />} />
-          </Routes>
+          <Suspense fallback={<p role="status">Đang tải…</p>}>
+            <Routes>
+              <Route index element={<OverviewScreen />} />
+              <Route path="overview" element={<OverviewScreen />} />
+              <Route path="forms" element={<LibraryPage />} />
+              <Route path="forms/new" element={<TemplatePage />} />
+              <Route path="forms/extract" element={<Navigate to="/app/forms/new" replace />} />
+              <Route path="forms/config" element={<Navigate to="/app/forms" replace />} />
+              <Route path="forms/checklist" element={<Navigate to="/app/forms" replace />} />
+              <Route path="forms/finalize" element={<Navigate to="/app/forms" replace />} />
+              <Route path="forms/:templateId" element={<TemplatePage />} />
+              <Route path="drafts/:draftId" element={<DraftPage />} />
+              <Route path="tasks" element={<TaskTrackScreen />} />
+              <Route path="tasks/assign" element={<AssignTaskScreen />} />
+              <Route
+                path="tasks/fill"
+                element={
+                  <FormFillingScreen
+                    values={fillValues}
+                    onChange={(patch) => setFillValues((prev) => ({ ...prev, ...patch }))}
+                    onNotify={notify}
+                  />
+                }
+              />
+              <Route path="tasks/check" element={<ContentCheckResultScreen values={fillValues} />} />
+              <Route
+                path="tasks/export"
+                element={<ExportDocumentScreen values={fillValues} onNotify={notify} />}
+              />
+              <Route path="presets" element={<PresetsScreen />} />
+              <Route path="team" element={<TeamScreen onNotify={notify} />} />
+              <Route path="inbox" element={<InboxScreen />} />
+              <Route path="workspace" element={<WorkspaceScreen />} />
+              <Route path="profile" element={<ProfileScreen />} />
+              <Route path="*" element={<Navigate to="/app/overview" replace />} />
+            </Routes>
+          </Suspense>
         </div>
       </main>
 

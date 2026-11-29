@@ -33,6 +33,14 @@ export function bindingText(blocks: DocumentBlock[], binding: SourceLocation): s
   return `${before}[${marked}]${after}`;
 }
 
+export function nextPendingFieldId(candidates: FieldCandidate[], currentId: string): string | null {
+  const currentIndex = candidates.findIndex((candidate) => candidate.id === currentId);
+  const isPending = (candidate: FieldCandidate) => candidate.status === "proposed";
+  const next = candidates.slice(currentIndex + 1).find(isPending)
+    ?? candidates.slice(0, Math.max(0, currentIndex)).find(isPending);
+  return next?.id ?? null;
+}
+
 export function manualField(id: string, label: string, binding: SourceLocation): FieldCandidate {
   return {
     id,

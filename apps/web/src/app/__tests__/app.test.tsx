@@ -5,14 +5,26 @@ import { describe, expect, it } from "vitest";
 import { AppRoutes } from "../App";
 
 describe("application shell", () => {
-  it("owns top-level routes without importing feature internals eagerly", () => {
+  it("renders the Figma sidebar before the PA04 authoring page loads", () => {
     const html = renderToString(
-      <MemoryRouter initialEntries={["/templates/import"]}>
+      <MemoryRouter initialEntries={["/app/forms/new"]}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
-    expect(html).toContain("Tạo Mẫu biểu");
-    expect(html).toContain("Prototype PA02 (mock)");
+    expect(html).toContain("fapp-shell fapp-pa04");
+    expect(html).toContain('href="/app/forms"');
+    expect(html).not.toContain('href="/prototype"');
+  });
+
+  it("keeps the workspace prototype outside the PA04 layout", () => {
+    const html = renderToString(
+      <MemoryRouter initialEntries={["/app/workspace"]}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain("Chọn workspace");
+    expect(html).not.toContain("fapp-pa04");
   });
 });

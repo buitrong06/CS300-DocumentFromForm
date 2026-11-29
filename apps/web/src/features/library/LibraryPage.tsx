@@ -35,13 +35,12 @@ export function LibraryPage() {
   }, []);
 
   return (
-    <main className="pa04-shell">
+    <div className="pa04-shell">
       <header className="pa04-page-header">
         <div>
-          <p className="pa04-eyebrow">UC-A05 · UC-A06</p>
-          <h1>Thư viện</h1>
-          <p>Mở lại Mẫu biểu hoặc tiếp tục điền một Bản nháp cá nhân.</p>
+          <h1>Thư viện biểu mẫu</h1>
         </div>
+        <Link className="fapp-btn fapp-btn-primary" to="/app/forms/new">Tạo mẫu biểu</Link>
       </header>
       {error && (
         <p className="pa04-message" role="alert">
@@ -56,7 +55,7 @@ export function LibraryPage() {
           <ul>
             {templates?.map((template) => (
               <li key={template.id}>
-                <Link to={`/templates/${template.id}`}>{template.name}</Link>
+                <Link to={`/app/forms/${template.id}`}>{template.name}</Link>
                 <span>
                   {STATUS_LABELS[template.status]} · v{template.version}
                 </span>
@@ -73,7 +72,7 @@ export function LibraryPage() {
           <ul>
             {drafts?.map((draft) => (
               <li key={draft.id}>
-                <Link to={`/drafts/${draft.id}`}>{draft.title}</Link>
+                <Link to={`/app/drafts/${draft.id}`}>{draft.title}</Link>
                 <span>
                   {draft.template_name} · v{draft.version} ·{" "}
                   {new Date(draft.updated_at).toLocaleString("vi-VN")}
@@ -83,6 +82,6 @@ export function LibraryPage() {
           </ul>
         </section>
       </div>
-    </main>
+    </div>
   );
 }
