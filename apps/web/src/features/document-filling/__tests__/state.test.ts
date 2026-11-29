@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canExportPersistedDraft, hasUnsavedDraftEdits, isRetryableSaveStatus, saveRetryDelayMs, isRealEdit } from "../state";
+import { canExportPersistedDraft, hasUnsavedDraftEdits, isRetryableSaveStatus, saveRetryDelayMs, isRealEdit, previewDelayMs, PREVIEW_DEBOUNCE_MS } from "../state";
 
 describe("Draft editor state", () => {
   it("detects local values that have not reached the persisted Draft", () => {
@@ -45,5 +45,29 @@ describe("editor change events", () => {
   it("keeps real edits, including clearing a value", () => {
     expect(isRealEdit({}, "body", "a")).toBe(true);
     expect(isRealEdit({ body: "a" }, "body", "")).toBe(true);
+  });
+});
+
+describe("preview debounce", () => {
+  it("renders at once when the filler has not typed, such as on opening a Draft", () => {
+    expect(previewDelayMs("saved", null, 10_000)).toBe(0);
+  });
+
+  it("waits out the rest of two seconds counted from the last edit", () => {
+    expect(PREVIEW_DEBOUNCE_MS).toBe(2000);
+    expect(previewDelayMs("saved", 10_000, 10_000)).toBe(2000);
+    expect(previewDelayMs("saved", 10_000, 10_750)).toBe(1250);
+    expect(previewDelayMs("saved", 10_000, 15_000)).toBe(0);
+  });
+
+  it("schedules nothing while edits have not reached the persisted Draft", () => {
+    expect(previewDelayMs("unsaved", 10_000, 20_000)).toBeNull();
+    expect(previewDelayMs("saving", 10_000, 20_000)).toBeNull();
+    expect(previewDelayMs("loading", null, 20_000)).toBeNull();
+  });
+
+  it("still previews the persisted version after a failed or conflicting save", () => {
+    expect(previewDelayMs("error", 10_000, 20_000)).toBe(0);
+    expect(previewDelayMs("conflict", 10_000, 10_500)).toBe(1500);
   });
 });

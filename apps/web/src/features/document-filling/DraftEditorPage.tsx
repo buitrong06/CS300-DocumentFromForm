@@ -10,6 +10,7 @@ import {
   isRealEdit,
   isRetryableSaveStatus,
   saveRetryDelayMs,
+  previewDelayMs,
   type DraftSaveState,
 } from "./state";
 import type { DraftEditor, RenderSnapshot } from "./types";
@@ -71,6 +72,7 @@ export function DraftEditorPage() {
   const [previewSettled, setPreviewSettled] = useState(0);
   const previewInFlight = useRef(false);
   const requestedPreview = useRef("");
+  const lastEditAt = useRef<number | null>(null);
 
   const assignEditor = useCallback((next: DraftEditor) => {
     editorRef.current = next;
@@ -177,8 +179,11 @@ export function DraftEditorPage() {
   const canPreview = editor !== null;
 
   // One preview at a time: versions saved while one renders collapse into the latest one.
+  // Every edit restarts the debounce, so no render starts while the filler is still typing.
   useEffect(() => {
     if (!previewDraftId || !previewVersion || !canPreview) return;
+    const delay = previewDelayMs(saveState, lastEditAt.current, Date.now());
+    if (delay === null) return;
     const timer = window.setTimeout(() => {
       const key = `${previewDraftId}:${previewVersion}:${previewAttempt}`;
       if (previewInFlight.current || requestedPreview.current === key) return;
@@ -196,16 +201,20 @@ export function DraftEditorPage() {
           previewInFlight.current = false;
           setPreviewSettled((count) => count + 1);
         });
-    }, 0);
+    }, delay);
     return () => window.clearTimeout(timer);
-  }, [canPreview, previewAttempt, previewDraftId, previewSettled, previewVersion]);
+  }, [canPreview, previewAttempt, previewDraftId, previewSettled, previewVersion, saveState, values]);
 
-  function updateValue(fieldKey: string, value: string): void {
-    if (!isRealEdit(valuesRef.current, fieldKey, value)) return;
-    dirtyRef.current = true;
-    assignValues({ ...valuesRef.current, [fieldKey]: value });
-    setSaveState("unsaved");
-  }
+  const updateValue = useCallback(
+    (fieldKey: string, value: string): void => {
+      if (!isRealEdit(valuesRef.current, fieldKey, value)) return;
+      dirtyRef.current = true;
+      lastEditAt.current = Date.now();
+      assignValues({ ...valuesRef.current, [fieldKey]: value });
+      setSaveState("unsaved");
+    },
+    [assignValues],
+  );
 
   async function downloadExport(format: "docx" | "pdf", purpose: "draft_export" | "final_export"): Promise<void> {
     if (!editor) return;
@@ -325,7 +334,10 @@ export function DraftEditorPage() {
                   {displayedPreviewError && (
                     <button
                       className="pa04-secondary"
-                      onClick={() => setPreviewAttempt((attempt) => attempt + 1)}
+                      onClick={() => {
+                        lastEditAt.current = null; // an explicit retry does not wait
+                        setPreviewAttempt((attempt) => attempt + 1);
+                      }}
                     >
                       Thử tạo lại preview
                     </button>

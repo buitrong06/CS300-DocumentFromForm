@@ -35,3 +35,19 @@ export function isRealEdit(
 ): boolean {
   return (values[fieldKey] ?? "") !== next;
 }
+
+export const PREVIEW_DEBOUNCE_MS = 2_000;
+
+/**
+ * How long to wait before rendering a preview, or null to schedule nothing yet.
+ * The wait counts from the last edit, so the autosave delay is part of it.
+ */
+export function previewDelayMs(
+  state: DraftSaveState,
+  lastEditAt: number | null,
+  now: number,
+): number | null {
+  if (state === "loading" || state === "unsaved" || state === "saving") return null;
+  if (lastEditAt === null) return 0;
+  return Math.max(0, PREVIEW_DEBOUNCE_MS - (now - lastEditAt));
+}
