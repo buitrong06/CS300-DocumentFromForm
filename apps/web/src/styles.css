@@ -29,13 +29,10 @@ button, input, textarea { font: inherit; }
 .pa04-eyebrow { margin: 0 0 8px; color: #0f6cbd; font-size: 12px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
 .pa04-card { border: 1px solid #d4dce4; border-radius: 12px; background: #fff; box-shadow: 0 2px 7px rgb(12 31 48 / 5%); }
 .pa04-create-card { margin-top: 24px; padding: 24px; }
-.pa04-tabs { display: flex; gap: 6px; margin-top: 28px; border-bottom: 1px solid #d4dce4; }
-.pa04-tabs button, .pa04-secondary, .pa04-primary, .pa04-export-actions button, .pa04-rich-toolbar button { border: 1px solid #b7c5d1; border-radius: 7px; padding: 9px 13px; background: #fff; color: #173b5e; cursor: pointer; font-weight: 650; }
-.pa04-tabs button { border: 0; border-radius: 7px 7px 0 0; color: #526270; }
-.pa04-tabs button.active { background: #e9f3fc; color: #075c9f; }
+.pa04-secondary, .pa04-primary, .pa04-export-actions button, .pa04-rich-toolbar button { border: 1px solid #b7c5d1; border-radius: 7px; padding: 9px 13px; background: #fff; color: #173b5e; cursor: pointer; font-weight: 650; }
 .pa04-primary { border-color: #0f6cbd; background: #0f6cbd; color: #fff; }
 .pa04-secondary { background: #f8fafc; }
-.pa04-primary:disabled, .pa04-secondary:disabled, .pa04-tabs button:disabled, .pa04-export-actions button:disabled, .pa04-rich-toolbar button:disabled { cursor: not-allowed; opacity: .56; }
+.pa04-primary:disabled, .pa04-secondary:disabled, .pa04-export-actions button:disabled, .pa04-rich-toolbar button:disabled { cursor: not-allowed; opacity: .56; }
 .pa04-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
 .pa04-form-grid label, .pa04-draft-field { display: flex; flex-direction: column; gap: 6px; color: #2c3d4d; font-size: 14px; font-weight: 650; }
 .pa04-form-grid input, .pa04-form-grid select, .pa04-form-grid textarea, .pa04-actions input, .pa04-draft-field input, .pa04-draft-field select { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid #aebfce; border-radius: 6px; background: #fff; color: #17212b; font: inherit; font-weight: 400; }

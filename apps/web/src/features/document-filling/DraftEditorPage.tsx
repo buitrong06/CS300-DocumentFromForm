@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
 import { apiUrl, ApiError } from "../../shared/api/http";
 import { exportDraft, getDraft, requestPreview, saveDraft } from "./api";
@@ -228,13 +228,13 @@ export function DraftEditorPage() {
 
   if (!editor) {
     return (
-      <main className="pa04-shell">
+      <div className="pa04-shell">
         <section className="pa04-hero">
           <p className="pa04-eyebrow">UC-A06 · Điền biểu mẫu</p>
           <h1>Đang tải Bản nháp…</h1>
           {message && <p className="pa04-message">{message}</p>}
         </section>
-      </main>
+      </div>
     );
   }
 
@@ -245,10 +245,10 @@ export function DraftEditorPage() {
   const exportAllowed = canExportPersistedDraft(saveState, values, editor.draft.field_values);
 
   return (
-    <main className="pa04-shell">
+    <div className="pa04-shell">
       <header className="pa04-page-header">
         <div>
-          <p className="pa04-eyebrow">UC-A06 · Điền biểu mẫu</p>
+          <Link className="fapp-breadcrumb" to="/app/forms">Thư viện biểu mẫu</Link>
           <h1>{editor.draft.title}</h1>
           <p>
             {editor.template_name} · Bản nháp v{editor.draft.version} · {editor.required_complete}/
@@ -388,6 +388,6 @@ export function DraftEditorPage() {
           </button>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

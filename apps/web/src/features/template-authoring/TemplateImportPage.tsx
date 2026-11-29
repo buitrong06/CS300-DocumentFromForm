@@ -176,7 +176,7 @@ export function TemplateImportPage() {
     try {
       const created = await uploadTemplate(file);
       // The route remounts per Template id and loads it there.
-      navigate(`/templates/${created.id}`, { replace: true });
+      navigate(`/app/forms/${created.id}`, { replace: true });
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -203,7 +203,7 @@ export function TemplateImportPage() {
         },
       });
       // The route remounts per Template id and loads it there.
-      navigate(`/templates/${created.id}`, { replace: true });
+      navigate(`/app/forms/${created.id}`, { replace: true });
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -334,7 +334,7 @@ export function TemplateImportPage() {
     setMessage(null);
     try {
       const editor = await createDraft(template.id, draftTitle.trim());
-      navigate(`/drafts/${editor.draft.id}`);
+      navigate(`/app/drafts/${editor.draft.id}`);
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -344,30 +344,26 @@ export function TemplateImportPage() {
 
   if (!template) {
     return (
-      <main className="pa04-shell">
-        <section className="pa04-hero">
+      <div className="pa04-shell">
+        <section className="pa04-create">
           <p className="pa04-eyebrow">UC-A02 · UC-A03 · UC-A05</p>
           <h1>Tạo Mẫu biểu</h1>
-          <p>
-            Tạo một DocumentTemplate từ DOCX giữ nguyên định dạng, hoặc từ FormattingPreset được hỗ
-            trợ. Sau đó review Field, test-fill và xuất bản vào thư viện.
-          </p>
-          <div className="pa04-tabs" role="tablist" aria-label="Nguồn Mẫu biểu">
+          <div className="fapp-source-options" aria-label="Nguồn Mẫu biểu" role="group">
             <button
-              className={sourceMode === "upload" ? "active" : ""}
+              className="fapp-card"
               onClick={() => setSourceMode("upload")}
-              role="tab"
-              aria-selected={sourceMode === "upload"}
+              aria-pressed={sourceMode === "upload"}
             >
-              Tải DOCX
+              <span className="fapp-section-title">Tải DOCX</span>
+              <span className="fapp-section-help">Dùng một văn bản có sẵn và giữ định dạng gốc.</span>
             </button>
             <button
-              className={sourceMode === "preset" ? "active" : ""}
+              className="fapp-card"
               onClick={() => setSourceMode("preset")}
-              role="tab"
-              aria-selected={sourceMode === "preset"}
+              aria-pressed={sourceMode === "preset"}
             >
-              Tạo từ Preset
+              <span className="fapp-section-title">Tạo từ Preset</span>
+              <span className="fapp-section-help">Sinh mẫu Tờ trình từ bộ định dạng có sẵn.</span>
             </button>
           </div>
           {sourceMode === "upload" ? (
@@ -468,12 +464,12 @@ export function TemplateImportPage() {
             </p>
           )}
         </section>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="pa04-shell">
+    <div className="pa04-shell">
       <header className="pa04-page-header">
         <div>
           <p className="pa04-eyebrow">UC-A03 · Cấu hình Field</p>
@@ -619,6 +615,6 @@ export function TemplateImportPage() {
           </div>
         </section>
       )}
-    </main>
+    </div>
   );
 }

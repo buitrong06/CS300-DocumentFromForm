@@ -41,7 +41,7 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
     label: 'Biểu mẫu',
     icon: '▣',
     path: '/app/forms',
-    matchPrefixes: ['/app/forms'],
+    matchPrefixes: ['/app/forms', '/app/drafts/'],
   },
   {
     id: 'tasks',
