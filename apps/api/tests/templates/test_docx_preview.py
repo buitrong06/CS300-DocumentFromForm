@@ -196,3 +196,44 @@ def test_preview_handles_decimal_ooxml_table_and_layout_dimensions() -> None:
     assert '<table class="docx-preview-table"' in html
     assert 'aria-label="Họ tên"' in html
     assert "font-size:12pt" in html
+
+
+def test_preview_renders_zero_width_manual_binding_at_run_boundary() -> None:
+    from app.modules.templates.schemas import (
+        CandidateStatus,
+        DetectionMethod,
+        FieldCandidate,
+        FieldType,
+        SourceLocation,
+    )
+
+    source = docx_with_body(
+        '<w:p><w:r><w:t>- Thời gian triển khai:</w:t></w:r>'
+        '<w:r><w:t xml:space="preserve"> </w:t></w:r></w:p>'
+    )
+    generation = DocxAnalyzer().analyze(source, "manual-insert.docx")
+    block = generation.blocks[0]
+    boundary = len("- Thời gian triển khai:")
+    manual = FieldCandidate(
+        id="manual-time-1",
+        label="Thời gian triển khai",
+        type=FieldType.SHORT_TEXT,
+        status=CandidateStatus.ACCEPTED,
+        occurrences=[
+            SourceLocation(
+                block_id=block.id,
+                start=boundary,
+                end=boundary,
+                path=block.path,
+                excerpt=block.text,
+            )
+        ],
+        methods=[DetectionMethod.MANUAL],
+        confidence=1.0,
+    )
+    generation.candidates.append(manual)
+
+    html = DocxPreviewRenderer().render(source, generation)
+
+    assert 'data-field-id="manual-time-1"' in html
+    assert 'aria-label="Thời gian triển khai"' in html

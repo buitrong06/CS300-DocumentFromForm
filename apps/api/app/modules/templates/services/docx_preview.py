@@ -545,7 +545,10 @@ class DocxPreviewRenderer:
         parts: list[str] = []
         position = 0
         for start, end, label, field_id in sorted(highlights):
-            if end <= offset or start >= offset + len(text):
+            if start == end:
+                if start < offset or start >= offset + len(text):
+                    continue
+            elif end <= offset or start >= offset + len(text):
                 continue
             local_start = max(0, start - offset)
             local_end = min(len(text), end - offset)

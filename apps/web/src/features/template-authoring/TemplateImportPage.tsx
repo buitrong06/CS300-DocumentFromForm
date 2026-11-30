@@ -273,31 +273,31 @@ export function TemplateImportPage() {
     if (nextId !== null) setSelectedId(nextId);
   }
 
-  function createManualField(label: string, binding: SourceLocation): void {
-    if (!review) return;
-    const created = manualField(`manual-${crypto.randomUUID()}`, label, binding);
-    setCandidates([...review.candidates, created]);
-    setSelectedId(created.id);
-  }
-
-  function deleteSelected(): void {
-    if (!review || !selected) return;
-    setCandidates(review.candidates.filter((candidate) => candidate.id !== selected.id));
-    setSelectedId(null);
-  }
-
-  async function saveReview(): Promise<TemplateDraft | null> {
+  async function saveCandidates(
+    nextCandidates: FieldCandidate[],
+    successMessage = "Đã lưu cấu hình Field.",
+    nextSelectedId?: string | null,
+  ): Promise<TemplateDraft | null> {
     if (!template || !review) return null;
+    setCandidates(nextCandidates);
+    if (nextSelectedId !== undefined) setSelectedId(nextSelectedId);
     setBusy(true);
     setMessage(null);
     try {
       const saved = await saveTemplateReview(
         template.id,
         review.revision,
-        prepareForSave(review.candidates),
+        prepareForSave(nextCandidates),
       );
       replaceTemplate(saved);
-      setMessage("Đã lưu cấu hình Field.");
+      if (nextSelectedId !== undefined) {
+        setSelectedId(
+          nextSelectedId && saved.review?.candidates.some((c) => c.id === nextSelectedId)
+            ? nextSelectedId
+            : (saved.review?.candidates[0]?.id ?? null),
+        );
+      }
+      setMessage(successMessage);
       return saved;
     } catch (error) {
       setMessage(errorMessage(error));
@@ -305,6 +305,30 @@ export function TemplateImportPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function createManualField(label: string, binding: SourceLocation): void {
+    if (!review) return;
+    const created = manualField(`manual-${crypto.randomUUID()}`, label, binding);
+    void saveCandidates(
+      [...review.candidates, created],
+      `Đã tạo và lưu Field "${label}".`,
+      created.id,
+    );
+  }
+
+  function deleteSelected(): void {
+    if (!review || !selected) return;
+    void saveCandidates(
+      review.candidates.filter((candidate) => candidate.id !== selected.id),
+      "Đã xóa Field và cập nhật bản xem trước.",
+      null,
+    );
+  }
+
+  async function saveReview(): Promise<TemplateDraft | null> {
+    if (!template || !review) return null;
+    return saveCandidates(review.candidates);
   }
 
   async function openTestMode(): Promise<void> {
@@ -617,11 +641,17 @@ export function TemplateImportPage() {
                 disabled={template.status !== "draft"}
                 onChange={updateCandidate}
                 onRemoveBinding={(index) =>
-                  setCandidates(removeBinding(review.candidates, selected.id, index))
+                  void saveCandidates(
+                    removeBinding(review.candidates, selected.id, index),
+                    "Đã gỡ vị trí và cập nhật bản xem trước.",
+                  )
                 }
                 onMergeInto={(targetId) => {
-                  setCandidates(mergeFields(review.candidates, review.blocks, selected.id, targetId));
-                  setSelectedId(targetId);
+                  void saveCandidates(
+                    mergeFields(review.candidates, review.blocks, selected.id, targetId),
+                    "Đã gộp Field và cập nhật bản xem trước.",
+                    targetId,
+                  );
                 }}
                 onDelete={deleteSelected}
               />
@@ -634,7 +664,11 @@ export function TemplateImportPage() {
                 selectedLabel={selected?.label ?? null}
                 onCreate={createManualField}
                 onAttach={(binding) =>
-                  selected && setCandidates(addBinding(review.candidates, selected.id, binding))
+                  selected &&
+                  void saveCandidates(
+                    addBinding(review.candidates, selected.id, binding),
+                    "Đã thêm vị trí và cập nhật bản xem trước.",
+                  )
                 }
               />
             )}
