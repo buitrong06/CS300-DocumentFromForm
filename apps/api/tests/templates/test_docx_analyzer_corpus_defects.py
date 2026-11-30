@@ -243,19 +243,19 @@ def test_below_heading_dotted_and_bulleted_blanks_keep_document_order() -> None:
     assert labels == [
         "Chủ nhiệm",
         "Thành viên",
-        "4. Tóm tắt nội dung chính (1)",
-        "4. Tóm tắt nội dung chính (2)",
+        "4. Tóm tắt nội dung chính",
         "17. Hoàn cảnh cá nhân",
     ]
     assert result.warnings == []
 
-    bullet_one = result.candidates[2]
+    summary_field = result.candidates[2]
     blocks = {block.id: block.text for block in result.blocks}
-    occ = bullet_one.occurrences[0]
-    assert blocks[occ.block_id][: occ.start] == "- "
-    assert bullet_one.type is FieldType.SHORT_TEXT
+    occ = summary_field.occurrences[0]
+    assert blocks[occ.block_id][occ.start : occ.end].startswith("- ")
+    assert summary_field.type is FieldType.LONG_TEXT
+    assert len(summary_field.occurrences) == 1
 
-    personal_story = result.candidates[4]
+    personal_story = result.candidates[3]
     assert personal_story.type is FieldType.LONG_TEXT
     assert len(personal_story.occurrences) == 1
     assert personal_story.instructions[0].text == "hoàn cảnh kinh tế, thu nhập, …"

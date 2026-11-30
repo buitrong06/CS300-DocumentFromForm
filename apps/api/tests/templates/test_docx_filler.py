@@ -96,3 +96,39 @@ def test_fills_multiline_dotted_long_text_and_clears_trailing_dotted_lines() -> 
     assert "Gia đình làm nông, có hai anh em đang đi học." in xml
     assert "………………………………" not in xml
     assert "Tôi xin cam đoan lời khai là đúng." in xml
+
+
+def test_fills_bulleted_long_text_with_arbitrary_item_count_and_preserves_alignment() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>1. Mặt được:</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr>'
+        "<w:r><w:t>- ………………………………</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr>'
+        "<w:r><w:t>- ………………………………</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>2. Mặt chưa được:</w:t></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "bullets.docx")
+    field = generation.candidates[0].model_copy(update={"status": CandidateStatus.ACCEPTED})
+    generation.candidates = [field]
+    tiptap_bullets = (
+        '{"type":"doc","content":[{"type":"bulletList","content":['
+        '{"type":"listItem","content":[{"type":"paragraph","content":['
+        '{"type":"text","text":"Đúng tiến độ"}]}]},'
+        '{"type":"listItem","content":[{"type":"paragraph","content":['
+        '{"type":"text","text":"Đông đảo ","marks":[{"type":"bold"}]},'
+        '{"type":"text","text":"đoàn viên tham gia"}]}]},'
+        '{"type":"listItem","content":[{"type":"paragraph","content":['
+        '{"type":"text","text":"Tiết kiệm chi phí"}]}]}]}]}'
+    )
+
+    output = DocxFiller().fill(source, generation, FillRequest(values={field.id: tiptap_bullets}))
+    xml = word_document_text(output)
+
+    assert "- Đúng tiến độ" in xml
+    assert "- Đông đảo " in xml
+    assert "đoàn viên tham gia" in xml
+    assert "- Tiết kiệm chi phí" in xml
+    assert "<w:b" in xml
+    assert xml.count('w:firstLine="720"') == 3
+    assert "………………………………" not in xml
+    assert "2. Mặt chưa được:" in xml

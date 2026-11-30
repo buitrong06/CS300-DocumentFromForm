@@ -13,6 +13,7 @@ from app.modules.templates.schemas import FormGeneration
 from app.modules.templates.services.docx_analyzer import NS, W
 
 DOTTED_BLANK_RE = re.compile(r"(?:[.…·]\s*){8,}")
+BULLETED_DOTTED_LINE_RE = re.compile(r"^\s*[-+•–—]\s*(?:[.…·]\s*){3,}\s*$")
 SAFE_XML_PARSER = etree.XMLParser(resolve_entities=False, no_network=True)
 
 
@@ -111,7 +112,7 @@ class DocxPreviewRenderer:
             if child.tag == f"{{{W}}}p":
                 block_id = f"{path}/p:{paragraph_index}"
                 text = self._paragraph_text(child)
-                # A run of paragraphs made solely of dotted lines is one large
+                # A run of paragraphs made solely of dotted or bulleted-dotted lines is one large
                 # multiline answer area in the source form, not many fields.
                 area_end = index + 1
                 area_paragraphs = [child]
@@ -121,6 +122,15 @@ class DocxPreviewRenderer:
                         and children[area_end].tag == f"{{{W}}}p"
                         and not highlights.get(f"{path}/p:{paragraph_index + len(area_paragraphs)}")
                         and re.fullmatch(r"[\s.…·]{8,}", self._paragraph_text(children[area_end]))
+                    ):
+                        area_paragraphs.append(children[area_end])
+                        area_end += 1
+                elif highlights.get(block_id) and BULLETED_DOTTED_LINE_RE.match(text):
+                    while (
+                        area_end < len(children)
+                        and children[area_end].tag == f"{{{W}}}p"
+                        and not highlights.get(f"{path}/p:{paragraph_index + len(area_paragraphs)}")
+                        and BULLETED_DOTTED_LINE_RE.match(self._paragraph_text(children[area_end]))
                     ):
                         area_paragraphs.append(children[area_end])
                         area_end += 1

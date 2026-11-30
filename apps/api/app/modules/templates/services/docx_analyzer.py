@@ -1154,37 +1154,38 @@ class DocxAnalyzer:
                         )
                         if label:
                             run_blocks = container_blocks[index:run_end]
-                            for item_number, bullet_block in enumerate(run_blocks, start=1):
-                                bullet_match = BULLETED_DOTTED_LINE_RE.match(bullet_block.text)
-                                if bullet_match is None:
-                                    continue
-                                dots_start = bullet_match.start(2)
-                                dots_end = dots_start + len(bullet_match.group(2).rstrip())
-                                field_label = (
-                                    label if len(run_blocks) == 1 else f"{label} ({item_number})"
-                                )
+                            first = run_blocks[0]
+                            bullet_match = BULLETED_DOTTED_LINE_RE.match(first.text)
+                            if bullet_match is not None:
+                                start = bullet_match.start(1)
+                                end = bullet_match.start(2) + len(bullet_match.group(2).rstrip())
                                 candidate = self._new_candidate(
-                                    bullet_block,
-                                    dots_start,
-                                    dots_end,
-                                    field_label,
+                                    first,
+                                    start,
+                                    end,
+                                    label,
                                     DetectionMethod.DOTTED_LINE,
-                                    0.66,
+                                    0.68,
                                 )
-                                if len(run_blocks) > 1 and candidate.type is FieldType.LONG_TEXT:
-                                    candidate.type = FieldType.SHORT_TEXT
-                                elif len(run_blocks) == 1 and (dots_end - dots_start) >= 60:
-                                    candidate.type = FieldType.LONG_TEXT
-                                candidate.evidence.append(
-                                    f"Detected bulleted answer line under heading '{label}'."
-                                )
-                                self._apply_parenthetical_hint(candidate, hint)
+                                candidate.type = FieldType.LONG_TEXT
+                                candidate.options = []
+                                if hint:
+                                    candidate.instructions.append(Instruction(text=hint))
+                                if len(run_blocks) > 1:
+                                    candidate.evidence.append(
+                                        f"Detected {len(run_blocks)} bulleted answer lines "
+                                        f"under heading '{label}'."
+                                    )
+                                else:
+                                    candidate.evidence.append(
+                                        f"Detected bulleted answer line under heading '{label}'."
+                                    )
                                 self._attach_comments(
-                                    candidate, comment_by_block.get(bullet_block.id, [])
+                                    candidate, comment_by_block.get(first.id, [])
                                 )
                                 candidates.append(candidate)
-                                blocks_with_candidates.add(bullet_block.id)
-                                resolved_warning_blocks.add(bullet_block.id)
+                                blocks_with_candidates.add(first.id)
+                                resolved_warning_blocks.update(item.id for item in run_blocks)
                     index = run_end
                     continue
 
