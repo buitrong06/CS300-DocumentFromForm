@@ -160,3 +160,33 @@ def test_adds_space_when_label_touches_blank_without_whitespace() -> None:
     assert "BCH CHI ĐOÀN 24A01" in xml
     assert "Họ tên: Nguyễn An" in xml
     assert "Họ tên:  Nguyễn An" not in xml
+
+
+def test_formats_money_values_with_vietnamese_separators_and_avoids_duplicate_unit() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>Kinh phí dự kiến: {{kinh_phi}}</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>Hỗ trợ thêm: {{ho_tro}} đồng</w:t></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "money-format.docx")
+    fields = [
+        field.model_copy(
+            update={
+                "status": CandidateStatus.ACCEPTED,
+                "type": FieldType.MONEY,
+                "rules": field.rules.model_copy(update={"currency": "VND"}),
+            }
+        )
+        for field in generation.candidates
+    ]
+    generation.candidates = fields
+
+    output = DocxFiller().fill(
+        source,
+        generation,
+        FillRequest(values={fields[0].id: "10000000", fields[1].id: "1250000.5"}),
+    )
+    xml = word_document_text(output)
+
+    assert "Kinh phí dự kiến: 10.000.000 VND" in xml
+    assert "Hỗ trợ thêm: 1.250.000,5 đồng" in xml
+    assert "VND đồng" not in xml

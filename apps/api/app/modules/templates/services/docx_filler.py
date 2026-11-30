@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from copy import deepcopy
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -33,6 +34,9 @@ ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 PURE_DOTTED_PARAGRAPH_RE = re.compile(r"[\s.…·]{8,}")
 BULLETED_DOTTED_PARAGRAPH_RE = re.compile(r"^(\s*)([-+•–—])(\s*)(?:[.…·]\s*){3,}\s*$")
 EXISTING_ITEM_PREFIX_RE = re.compile(r"^(?:[-+•–—]\s|\d+[.)]\s)")
+TRAILING_CURRENCY_RE = re.compile(
+    r"^\s*(?:vn[dđ]|đồng|đ\b|usd|eur|\$|€)", flags=re.IGNORECASE
+)
 
 
 class DocxFillError(ValueError):
@@ -47,6 +51,30 @@ def format_date_value(value: str) -> str:
         return date.fromisoformat(value).strftime("%d/%m/%Y")
     except ValueError:
         return value
+
+
+def format_money_value(value: str, currency: str | None) -> str:
+    """Format a stored numeric money value with Vietnamese separators and optional currency."""
+    cleaned = value.strip()
+    if not cleaned:
+        return ""
+    try:
+        amount = Decimal(cleaned)
+    except InvalidOperation:
+        return value
+    if not amount.is_finite():
+        return value
+    sign = "-" if amount < 0 else ""
+    plain = f"{abs(amount):f}"
+    if "." in plain:
+        whole, frac = plain.split(".", 1)
+        frac = frac.rstrip("0")
+    else:
+        whole, frac = plain, ""
+    grouped = f"{int(whole):,}".replace(",", ".")
+    formatted = f"{sign}{grouped},{frac}" if frac else f"{sign}{grouped}"
+    unit = (currency or "").strip()
+    return f"{formatted} {unit}" if unit else formatted
 
 
 class DocxFiller:
@@ -100,6 +128,23 @@ class DocxFiller:
             elif field.type is FieldType.DATE:
                 assert isinstance(value, str)
                 value = format_date_value(value)
+            elif field.type is FieldType.MONEY:
+                assert isinstance(value, str)
+                for occurrence in field.occurrences:
+                    paragraph = paragraphs.get(occurrence.block_id)
+                    trailing = (
+                        self._plain_paragraph_text(paragraph)[occurrence.end :]
+                        if paragraph is not None
+                        else ""
+                    )
+                    currency = (
+                        None if TRAILING_CURRENCY_RE.match(trailing) else field.rules.currency
+                    )
+                    formatted_money = format_money_value(value, currency)
+                    replacements[occurrence.block_id].append(
+                        (occurrence.start, occurrence.end, formatted_money)
+                    )
+                continue
             elif (
                 field.type is FieldType.LONG_TEXT
                 and isinstance(value, str)

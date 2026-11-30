@@ -1,6 +1,21 @@
 import type { DraftField, ValidationFinding } from "../types";
 import { RichTextField } from "./RichTextField";
 
+function currencyFor(field: DraftField): string | null {
+  if (field.field_type !== "amount_of_money") return null;
+  const rule = field.automatic_rules.find((item) => item.rule_type === "currency");
+  return typeof rule?.value === "string" && rule.value.trim() ? rule.value.trim() : null;
+}
+
+function formatMoneyPreview(value: string, currency: string | null): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const numeric = Number(trimmed);
+  if (!Number.isFinite(numeric)) return null;
+  const formatted = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 6 }).format(numeric);
+  return currency ? `${formatted} ${currency}` : formatted;
+}
+
 export function DraftFieldInput({
   field,
   value,
@@ -15,12 +30,16 @@ export function DraftFieldInput({
   const fieldId = `field-${field.id}`;
   const errors = findings.filter((finding) => finding.status === "failed");
   const helpId = `${fieldId}-help`;
+  const currency = currencyFor(field);
+  const moneyPreview =
+    field.field_type === "amount_of_money" ? formatMoneyPreview(value, currency) : null;
   // A wrapping <label> would forward clicks to the rich-text toolbar buttons.
   const Wrapper = field.field_type === "long_text" ? "div" : "label";
   return (
     <Wrapper className="pa04-draft-field" htmlFor={Wrapper === "label" ? fieldId : undefined}>
       <span>
-        {field.label} {field.is_required && <b aria-label="Bắt buộc">*</b>}
+        {field.label}
+        {currency && ` (${currency})`} {field.is_required && <b aria-label="Bắt buộc">*</b>}
       </span>
       {field.instructions && <small id={helpId}>{field.instructions}</small>}
       {field.field_type === "long_text" ? (
@@ -40,10 +59,12 @@ export function DraftFieldInput({
           aria-describedby={helpId}
           type={field.field_type === "date" ? "date" : field.field_type === "number" || field.field_type === "amount_of_money" ? "number" : "text"}
           step={field.field_type === "number" || field.field_type === "amount_of_money" ? "any" : undefined}
+          placeholder={currency ? `Nhập số tiền (${currency})` : undefined}
           value={value}
           onChange={(event) => onChange(event.target.value)}
         />
       )}
+      {moneyPreview && <small>Hiển thị trên văn bản: {moneyPreview}</small>}
       {errors.map((finding) => (
         <small className="pa04-field-error" key={finding.code}>
           {finding.message}

@@ -105,6 +105,28 @@ export function FieldEditor({
           />
         </label>
       ))}
+      {field.type === "money" && (
+        <label>
+          Đơn vị tiền
+          <select
+            disabled={disabled}
+            value={field.rules.currency ?? ""}
+            onChange={(event) =>
+              onChange({
+                rules: {
+                  ...field.rules,
+                  currency: event.target.value === "" ? null : event.target.value,
+                },
+              })
+            }
+          >
+            <option value="">Không ghi đơn vị</option>
+            <option value="VND">VND</option>
+            <option value="USD">USD</option>
+            <option value="EUR">EUR</option>
+          </select>
+        </label>
+      )}
       <label className="pa04-check-label">
         <input
           disabled={disabled}
