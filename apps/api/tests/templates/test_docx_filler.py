@@ -132,3 +132,31 @@ def test_fills_bulleted_long_text_with_arbitrary_item_count_and_preserves_alignm
     assert xml.count('w:firstLine="720"') == 3
     assert "………………………………" not in xml
     assert "2. Mặt chưa được:" in xml
+
+
+def test_adds_space_when_label_touches_blank_without_whitespace() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>ĐOÀN KHOA</w:t></w:r><w:r><w:t>……………………</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>BCH CHI ĐOÀN………………….</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>Họ tên: ……………………</w:t></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "tight-labels.docx")
+    accepted = [
+        field.model_copy(update={"status": CandidateStatus.ACCEPTED})
+        for field in generation.candidates
+    ]
+    generation.candidates = accepted
+    values = {
+        accepted[0].id: "Công nghệ Thông tin",
+        accepted[1].id: "24A01",
+        accepted[2].id: "Nguyễn An",
+    }
+
+    output = DocxFiller().fill(source, generation, FillRequest(values=values))
+    xml = word_document_text(output)
+
+    assert "ĐOÀN KHOA" in xml
+    assert " Công nghệ Thông tin" in xml
+    assert "BCH CHI ĐOÀN 24A01" in xml
+    assert "Họ tên: Nguyễn An" in xml
+    assert "Họ tên:  Nguyễn An" not in xml

@@ -274,6 +274,7 @@ class DocxFiller:
         if isinstance(value, list):
             self._replace_rich_text_range(nodes, start, end, value)
             return
+        value = self._pad_adjacent_spacing(nodes, start, end, value)
         if start == end:
             for node, node_start, node_end in nodes:
                 if node_start <= start <= node_end:
@@ -515,6 +516,60 @@ class DocxFiller:
         if leading_ws:
             runs.insert(0, RichTextRun(text=leading_ws))
         return runs
+
+    def _pad_adjacent_spacing(
+        self,
+        nodes: list[tuple[etree._Element, int, int]],
+        start: int,
+        end: int,
+        value: str,
+    ) -> str:
+        if not value or value in {"☒", "☐"}:
+            return value
+        before = self._char_before(nodes, start)
+        after = self._char_after(nodes, end)
+        if (
+            before is not None
+            and not value[0].isspace()
+            and not (before.isdigit() and value[0].isdigit())
+            and (before.isalpha() or before in {":", "："})
+            and (value[0].isalnum() or value[0] in {"(", '"', "“"})
+        ):
+            value = " " + value
+        if (
+            after is not None
+            and not value[-1].isspace()
+            and after.isalpha()
+            and value[-1].isalnum()
+        ):
+            value = value + " "
+        return value
+
+    def _char_before(
+        self, nodes: list[tuple[etree._Element, int, int]], position: int
+    ) -> str | None:
+        if position <= 0:
+            return None
+        for node, node_start, node_end in nodes:
+            if node_start < position <= node_end:
+                if node.tag != f"{{{W}}}t":
+                    return None
+                text = node.text or ""
+                idx = position - node_start - 1
+                return text[idx] if 0 <= idx < len(text) else None
+        return None
+
+    def _char_after(
+        self, nodes: list[tuple[etree._Element, int, int]], position: int
+    ) -> str | None:
+        for node, node_start, node_end in nodes:
+            if node_start <= position < node_end:
+                if node.tag != f"{{{W}}}t":
+                    return None
+                text = node.text or ""
+                idx = position - node_start
+                return text[idx] if 0 <= idx < len(text) else None
+        return None
 
     def _plain_paragraph_text(self, paragraph: etree._Element) -> str:
         parts: list[str] = []
