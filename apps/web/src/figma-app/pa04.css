@@ -106,6 +106,50 @@
   background: #f5f1ff;
 }
 
+@media (min-width: 1121px) {
+  .fapp-pa04 .pa04-draft-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+    grid-auto-rows: max(44rem, calc(100dvh - 9.5rem));
+  }
+
+  .fapp-pa04 .pa04-draft-grid.collapsed {
+    grid-template-columns: 1fr auto;
+    align-items: start;
+    grid-auto-rows: auto;
+  }
+
+  .fapp-pa04 .pa04-draft-form,
+  .fapp-pa04 .pa04-preview-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .fapp-pa04 .pa04-draft-grid.collapsed .pa04-draft-form {
+    max-height: max(44rem, calc(100dvh - 9.5rem));
+  }
+
+  .fapp-pa04 .pa04-draft-grid.collapsed .pa04-preview-panel {
+    height: auto;
+  }
+
+  .fapp-pa04 .pa04-draft-form .pa04-draft-fields {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 6px;
+  }
+
+  .fapp-pa04 .pa04-preview-panel .pa04-pdf-frame {
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+  }
+}
+
 @media (min-width: 1261px) {
   .fapp-pa04 .pa04-authoring-grid {
     align-items: stretch;
