@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { canExportPersistedDraft, hasUnsavedDraftEdits, isRetryableSaveStatus, saveRetryDelayMs, isRealEdit } from "../state";
+import {
+  canExportPersistedDraft,
+  hasUnsavedDraftEdits,
+  isRealEdit,
+  isRetryableSaveStatus,
+  previewRefreshDelayMs,
+  saveRetryDelayMs,
+} from "../state";
 
 describe("Draft editor state", () => {
   it("detects local values that have not reached the persisted Draft", () => {
@@ -45,5 +52,18 @@ describe("editor change events", () => {
   it("keeps real edits, including clearing a value", () => {
     expect(isRealEdit({}, "body", "a")).toBe(true);
     expect(isRealEdit({ body: "a" }, "body", "")).toBe(true);
+  });
+});
+
+describe("preview refresh scheduling", () => {
+  it("renders immediately when no preview exists yet", () => {
+    expect(previewRefreshDelayMs(false, "loading")).toBeNull();
+    expect(previewRefreshDelayMs(false, "saved")).toBe(0);
+  });
+
+  it("pauses while editing or saving and debounces after save settles", () => {
+    expect(previewRefreshDelayMs(true, "unsaved")).toBeNull();
+    expect(previewRefreshDelayMs(true, "saving")).toBeNull();
+    expect(previewRefreshDelayMs(true, "saved")).toBe(1200);
   });
 });

@@ -35,3 +35,17 @@ export function isRealEdit(
 ): boolean {
   return (values[fieldKey] ?? "") !== next;
 }
+
+/**
+ * Delay before requesting a new PDF preview snapshot.
+ * Renders immediately on initial open, pauses while typing/saving, and debounces after autosave.
+ */
+export function previewRefreshDelayMs(
+  hasExistingPreview: boolean,
+  saveState: DraftSaveState,
+): number | null {
+  if (saveState === "loading") return null;
+  if (!hasExistingPreview) return 0;
+  if (saveState === "unsaved" || saveState === "saving") return null;
+  return 1_200;
+}
