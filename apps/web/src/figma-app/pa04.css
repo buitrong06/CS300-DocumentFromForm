@@ -52,11 +52,32 @@
   background: #edf0f9;
 }
 
+.fapp-pa04 .pa04-source-paper .pa04-binding-proposed {
+  border: 1px dashed #d97706;
+  background-color: #fffbeb;
+  color: #92400e;
+}
+
+.fapp-pa04 .pa04-source-paper .pa04-binding-accepted {
+  border: 1px solid #16a34a;
+  background-color: #f0fdf4;
+  color: #14532d;
+}
+
+.fapp-pa04 .pa04-source-paper .pa04-binding-rejected {
+  border: 1px dashed #9ca3af;
+  background-color: #f3f4f6;
+  color: #6b7280;
+  opacity: 0.55;
+}
+
 .fapp-pa04 .pa04-source-paper .pa04-selected-binding {
+  border-style: solid;
   border-color: #4f38c7;
   outline: 2px solid #4f38c7;
   outline-offset: -1px;
   background-color: #f1eafe;
+  opacity: 1;
 }
 
 .fapp-pa04 .pa04-library-panel a,

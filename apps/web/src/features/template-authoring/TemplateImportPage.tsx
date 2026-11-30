@@ -6,7 +6,10 @@ import { DraftFieldInput } from "../document-filling/components/DraftFieldInput"
 import { BindingPicker } from "./components/BindingPicker";
 import { FieldEditor } from "./components/FieldEditor";
 import { FieldReviewActions } from "./components/FieldReviewActions";
-import { syncSourcePreviewSelection } from "./sourcePreviewSelection";
+import {
+  syncSourcePreviewSelection,
+  syncSourcePreviewStatuses,
+} from "./sourcePreviewSelection";
 import {
   addBinding,
   manualField,
@@ -175,6 +178,14 @@ export function TemplateImportPage() {
       syncSourcePreviewSelection(sourcePreviewScroll.current, selectedId);
     }
   }, [previewHtml, selectedId]);
+
+  useEffect(() => {
+    if (!sourcePreviewScroll.current || !previewHtml) return;
+    const statuses = new Map(
+      (review?.candidates ?? []).map((candidate) => [candidate.id, candidate.status]),
+    );
+    syncSourcePreviewStatuses(sourcePreviewScroll.current, statuses);
+  }, [previewHtml, review?.candidates]);
 
   useEffect(() => {
     if (fieldSettingsScroll.current) fieldSettingsScroll.current.scrollTop = 0;
@@ -610,7 +621,9 @@ export function TemplateImportPage() {
         <section className="pa04-card pa04-review-panel pa04-source-preview">
           <header className="pa04-review-heading">
             <h2>DOCX nguồn</h2>
-            <p className="pa04-help">Viền tím đánh dấu vị trí của Field đang chọn.</p>
+            <p className="pa04-help">
+              Vàng: chờ duyệt · Xanh lá: đã duyệt · Xám: giữ cố định · Viền tím: đang chọn.
+            </p>
           </header>
           <div ref={sourcePreviewScroll} className="pa04-review-scroll pa04-preview-scroll" role="region" aria-label="Bản xem trước DOCX nguồn" tabIndex={0}>
             {previewHtml ? (
