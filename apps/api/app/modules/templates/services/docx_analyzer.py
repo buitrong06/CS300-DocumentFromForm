@@ -43,6 +43,19 @@ DATE_CHAIN_RE = re.compile(
     rf"(?:\s*20(?=\s*[.…·_]))?\s*{DATE_BLANK}",
     flags=re.IGNORECASE,
 )
+YEAR_RANGE_BLANK_RE = re.compile(
+    r"(?:19|20)(?:…|[._·]{2,})\s*[-–/]\s*(?:19|20)(?:…|[._·]{2,})"
+)
+RATIO_BLANK_RE = re.compile(r"(?:…|[._·]{2,})\s*/\s*(?:…|[._·]{2,})")
+PURE_DOTTED_LINE_RE = re.compile(r"^\s*(?:[.…·]\s*){3,}$")
+BULLETED_DOTTED_LINE_RE = re.compile(r"^\s*([-+•–—])\s*((?:[.…·]\s*){3,})\s*$")
+TRAILING_PAREN_RE = re.compile(r"^(.*?)\s*\(([^()]+)\)\s*$")
+SIGNATORY_HINT_RE = re.compile(r"^\s*\(\s*(?:ký|ghi rõ)", flags=re.IGNORECASE)
+SIGNATORY_HEADING_RE = re.compile(
+    r"(?:chủ nhiệm|người làm đơn|người đề nghị|người báo cáo|bí thư|"
+    r"hiệu trưởng|giám đốc|trưởng\s+(?:phòng|ban|khoa)|tm\.|đại diện)",
+    flags=re.IGNORECASE,
+)
 MAX_BRACKET_CHARS = 600
 MAX_BRACKET_LABEL = 80
 LONG_BRACKET_HINTS = ("chi tiết", "trình bày", "mở đầu", "nêu ")
@@ -429,7 +442,7 @@ class DocxAnalyzer:
                     for candidate in candidates
                 ):
                     continue
-                label = self._label_before_blank(block.text, start)
+                label, hint = self._extract_label_and_hint(block.text, start)
                 if label is None:
                     warnings.append(
                         AnalysisWarning(
@@ -442,9 +455,14 @@ class DocxAnalyzer:
                 if self._is_heading_placeholder(block.text, start, end, label):
                     continue
                 candidate = self._new_candidate(block, start, end, label, method, 0.62)
+                self._apply_parenthetical_hint(candidate, hint)
                 self._attach_comments(candidate, comment_by_block.get(block.id, []))
                 candidates.append(candidate)
+            self._detect_short_structured_blanks(
+                block, claimed, dated, candidates, comment_by_block
+            )
 
+        self._detect_below_heading_blanks(blocks, candidates, warnings, comment_by_block)
         self._detect_empty_cells(blocks, candidates, by_label, warnings)
         self._detect_signature_fields(blocks, candidates)
         signature_cells = {
@@ -944,23 +962,37 @@ class DocxAnalyzer:
             by_label[normalized] = candidate
 
     def _normal_label(self, raw: str) -> str:
-        label = re.sub(r"\s+", " ", raw.strip().strip(":.-_"))
+        cleaned = re.sub(r"^\s*[-+•–—]\s+", "", raw)
+        label = re.sub(r"\s+", " ", cleaned.strip().strip(":.-_")).strip()
         return label[:255] or "Untitled field"
 
     def _label_before_blank(self, text: str, start: int) -> str | None:
+        label, _ = self._extract_label_and_hint(text, start)
+        return label
+
+    def _extract_label_and_hint(self, text: str, start: int) -> tuple[str | None, str | None]:
         prefix = text[:start].rstrip()
         prefix = prefix.rstrip("\t ")
-        prefix = re.sub(r"[:\-–]\s*$", "", prefix)
+        prefix = re.sub(r"[:：\-–]\s*$", "", prefix)
         if not prefix:
-            return None
+            return None, None
         # A blank is a boundary: only the nearest label segment belongs to it.
         tail = re.split(r"[\n;\t]", prefix)[-1].strip()
         tail = re.sub(r"(?:[.…·]\s*){2,}$", "", tail).strip()
         previous_blanks = list(re.finditer(r"(?:[.…·]\s*){3,}|_{3,}", tail))
         if previous_blanks:
             tail = tail[previous_blanks[-1].end() :].strip()
-        if ":" in tail:
-            tail = tail.rsplit(":", 1)[-1].strip() or tail.rsplit(":", 1)[0].strip()
+        hint: str | None = None
+        if ":" in tail or "：" in tail:
+            colon_pos = max(tail.rfind(":"), tail.rfind("："))
+            before_colon = tail[:colon_pos]
+            after_colon = tail[colon_pos + 1 :]
+            if re.fullmatch(r"\s*\([^()]+\)\s*", after_colon) and before_colon.strip():
+                hint = after_colon.strip()[1:-1].strip() or None
+                tail = before_colon.strip()
+        if ":" in tail or "：" in tail:
+            colon_pos = max(tail.rfind(":"), tail.rfind("："))
+            tail = tail[colon_pos + 1 :].strip() or tail[:colon_pos].strip()
         # When numbered fields share a paragraph, keep the nearest numbered label.
         numbered = list(
             re.finditer(r"(?:^|\s)(\d{1,2})\.\s+([^:;\t]+?)(?=\s+\d{1,2}\.\s+|$)", tail)
@@ -968,8 +1000,316 @@ class DocxAnalyzer:
         if numbered:
             tail = f"{numbered[-1].group(1)}. {numbered[-1].group(2).strip()}"
         if not any(character.isalnum() for character in tail):
-            return None
-        return self._normal_label(tail) if len(tail) <= 120 else None
+            return None, None
+        if len(tail) > 120:
+            return None, None
+        return self._normal_label(tail), hint
+
+    def _apply_parenthetical_hint(self, candidate: FieldCandidate, hint: str | None) -> None:
+        if not hint:
+            return
+        candidate.instructions.append(Instruction(text=hint))
+        options = self._choice_options_from_hint(hint)
+        if options:
+            candidate.type = FieldType.CHOICE
+            candidate.options = options
+
+    def _choice_options_from_hint(self, hint: str) -> list[ChoiceOption]:
+        lowered = hint.casefold()
+        disqualifiers = ("?", "…", "...", "ví dụ", "vd:", "ghi rõ", "ghi cụ thể")
+        if any(token in lowered for token in disqualifiers):
+            return []
+        if not re.search(r"\b(?:hoặc|hay)\b", lowered):
+            return []
+        parts = [
+            re.sub(r"\s+", " ", part).strip(" .,:;-")
+            for part in re.split(r"\s*(?:,|;|\bhoặc\b|\bhay\b)\s*", hint, flags=re.IGNORECASE)
+        ]
+        parts = [part for part in parts if part]
+        if not (2 <= len(parts) <= 6):
+            return []
+        if any(len(part) > 45 or len(part.split()) > 8 for part in parts):
+            return []
+        return [
+            ChoiceOption(value=re.sub(r"\s+", "_", part.casefold()), label=part)
+            for part in parts
+        ]
+
+    def _detect_short_structured_blanks(
+        self,
+        block: DocumentBlock,
+        claimed: list[tuple[int, int]],
+        dated: list[tuple[int, int]],
+        candidates: list[FieldCandidate],
+        comment_by_block: dict[str, list[tuple[CommentAnchor, str]]],
+    ) -> None:
+        existing_spans = [
+            (occ.start, occ.end)
+            for field in candidates
+            for occ in field.occurrences
+            if occ.block_id == block.id
+        ]
+        occupied = [*claimed, *dated, *existing_spans]
+
+        for match in YEAR_RANGE_BLANK_RE.finditer(block.text):
+            start, end = match.start(), match.end()
+            if self._overlaps(start, end, occupied):
+                continue
+            label, hint = self._extract_label_and_hint(block.text, start)
+            if label is None:
+                continue
+            candidate = self._new_candidate(
+                block, start, end, label, DetectionMethod.DOTTED_LINE, 0.72
+            )
+            candidate.type = FieldType.SHORT_TEXT
+            candidate.options = []
+            candidate.evidence.append("Detected a year/term range placeholder.")
+            self._apply_parenthetical_hint(candidate, hint)
+            self._attach_comments(candidate, comment_by_block.get(block.id, []))
+            candidates.append(candidate)
+            occupied.append((start, end))
+
+        for match in RATIO_BLANK_RE.finditer(block.text):
+            start, end = match.start(), match.end()
+            if self._overlaps(start, end, occupied):
+                continue
+            if not block.text[:start].rstrip().endswith((":", "：")):
+                continue
+            label, hint = self._extract_label_and_hint(block.text, start)
+            if label is None:
+                continue
+            candidate = self._new_candidate(
+                block, start, end, label, DetectionMethod.DOTTED_LINE, 0.68
+            )
+            candidate.type = FieldType.SHORT_TEXT
+            candidate.options = []
+            candidate.evidence.append("Detected a ratio placeholder (…/…).")
+            self._apply_parenthetical_hint(candidate, hint)
+            self._attach_comments(candidate, comment_by_block.get(block.id, []))
+            candidates.append(candidate)
+            occupied.append((start, end))
+
+    def _heading_label_and_hint(self, block: DocumentBlock) -> tuple[str | None, str | None]:
+        text = block.text.strip()
+        if not text or ENDS_WITH_BLANK_RE.search(text):
+            return None, None
+        if text.endswith((":", "：")):
+            raw = text[:-1].strip()
+            hint: str | None = None
+            paren_match = TRAILING_PAREN_RE.match(raw)
+            if paren_match and paren_match.group(1).rstrip().endswith((":", "：")):
+                raw = paren_match.group(1).rstrip()[:-1].strip()
+                hint = paren_match.group(2).strip() or None
+            if not any(ch.isalnum() for ch in raw) or len(raw) > 160:
+                return None, None
+            return self._normal_label(raw), hint
+        paren_match = TRAILING_PAREN_RE.match(text)
+        if paren_match and paren_match.group(1).rstrip().endswith((":", "：")):
+            raw = paren_match.group(1).rstrip()[:-1].strip()
+            hint = paren_match.group(2).strip() or None
+            if not any(ch.isalnum() for ch in raw) or len(raw) > 160:
+                return None, None
+            return self._normal_label(raw), hint
+        return None, None
+
+    def _detect_below_heading_blanks(
+        self,
+        blocks: list[DocumentBlock],
+        candidates: list[FieldCandidate],
+        warnings: list[AnalysisWarning],
+        comment_by_block: dict[str, list[tuple[CommentAnchor, str]]],
+    ) -> None:
+        containers: dict[str, list[DocumentBlock]] = defaultdict(list)
+        for block in blocks:
+            container_path = re.sub(r"/p:\d+$", "", block.id)
+            containers[container_path].append(block)
+
+        blocks_with_candidates = {
+            occ.block_id for field in candidates for occ in field.occurrences
+        }
+        resolved_warning_blocks: set[str] = set()
+
+        for container_blocks in containers.values():
+            index = 0
+            while index < len(container_blocks):
+                block = container_blocks[index]
+                if block.id in blocks_with_candidates:
+                    index += 1
+                    continue
+
+                if BULLETED_DOTTED_LINE_RE.match(block.text):
+                    run_end = index + 1
+                    while (
+                        run_end < len(container_blocks)
+                        and container_blocks[run_end].id not in blocks_with_candidates
+                        and BULLETED_DOTTED_LINE_RE.match(container_blocks[run_end].text)
+                    ):
+                        run_end += 1
+                    if index > 0:
+                        heading = container_blocks[index - 1]
+                        label, hint = (
+                            (None, None)
+                            if heading.id in blocks_with_candidates
+                            else self._heading_label_and_hint(heading)
+                        )
+                        if label:
+                            run_blocks = container_blocks[index:run_end]
+                            for item_number, bullet_block in enumerate(run_blocks, start=1):
+                                bullet_match = BULLETED_DOTTED_LINE_RE.match(bullet_block.text)
+                                if bullet_match is None:
+                                    continue
+                                dots_start = bullet_match.start(2)
+                                dots_end = dots_start + len(bullet_match.group(2).rstrip())
+                                field_label = (
+                                    label if len(run_blocks) == 1 else f"{label} ({item_number})"
+                                )
+                                candidate = self._new_candidate(
+                                    bullet_block,
+                                    dots_start,
+                                    dots_end,
+                                    field_label,
+                                    DetectionMethod.DOTTED_LINE,
+                                    0.66,
+                                )
+                                if len(run_blocks) > 1 and candidate.type is FieldType.LONG_TEXT:
+                                    candidate.type = FieldType.SHORT_TEXT
+                                elif len(run_blocks) == 1 and (dots_end - dots_start) >= 60:
+                                    candidate.type = FieldType.LONG_TEXT
+                                candidate.evidence.append(
+                                    f"Detected bulleted answer line under heading '{label}'."
+                                )
+                                self._apply_parenthetical_hint(candidate, hint)
+                                self._attach_comments(
+                                    candidate, comment_by_block.get(bullet_block.id, [])
+                                )
+                                candidates.append(candidate)
+                                blocks_with_candidates.add(bullet_block.id)
+                                resolved_warning_blocks.add(bullet_block.id)
+                    index = run_end
+                    continue
+
+                if PURE_DOTTED_LINE_RE.match(block.text):
+                    run_end = index + 1
+                    while (
+                        run_end < len(container_blocks)
+                        and container_blocks[run_end].id not in blocks_with_candidates
+                        and PURE_DOTTED_LINE_RE.match(container_blocks[run_end].text)
+                    ):
+                        run_end += 1
+                    run_blocks = container_blocks[index:run_end]
+                    first = run_blocks[0]
+                    dots_match = DOTTED_RE.search(first.text)
+                    if dots_match is None:
+                        index = run_end
+                        continue
+                    dots_start, dots_end = dots_match.start(), self._trimmed_end(dots_match)
+
+                    heading_label: str | None = None
+                    heading_hint: str | None = None
+                    if index > 0:
+                        heading = container_blocks[index - 1]
+                        if heading.id not in blocks_with_candidates:
+                            heading_label, heading_hint = self._heading_label_and_hint(heading)
+
+                    if heading_label:
+                        candidate = self._new_candidate(
+                            first,
+                            dots_start,
+                            dots_end,
+                            heading_label,
+                            DetectionMethod.DOTTED_LINE,
+                            0.68,
+                        )
+                        if len(run_blocks) > 1 or (dots_end - dots_start) >= 60:
+                            candidate.type = FieldType.LONG_TEXT
+                            candidate.options = []
+                            if heading_hint:
+                                candidate.instructions.append(Instruction(text=heading_hint))
+                        else:
+                            self._apply_parenthetical_hint(candidate, heading_hint)
+                        if len(run_blocks) > 1:
+                            candidate.evidence.append(
+                                f"Detected {len(run_blocks)} consecutive dotted answer lines "
+                                f"under heading '{heading_label}'."
+                            )
+                        else:
+                            candidate.evidence.append(
+                                f"Detected dotted answer line under heading '{heading_label}'."
+                            )
+                        self._attach_comments(candidate, comment_by_block.get(first.id, []))
+                        candidates.append(candidate)
+                        blocks_with_candidates.add(first.id)
+                        resolved_warning_blocks.update(item.id for item in run_blocks)
+                    elif first.kind == "table_cell" and len(run_blocks) == 1:
+                        sig_heading = next(
+                            (
+                                prev
+                                for prev in reversed(container_blocks[:index])
+                                if prev.text.strip() and not prev.text.strip().startswith("(")
+                            ),
+                            None,
+                        )
+                        next_block = (
+                            container_blocks[run_end] if run_end < len(container_blocks) else None
+                        )
+                        has_sig_heading = sig_heading is not None and bool(
+                            SIGNATORY_HEADING_RE.search(sig_heading.text)
+                        )
+                        has_sig_hint = next_block is not None and bool(
+                            SIGNATORY_HINT_RE.match(next_block.text)
+                        )
+                        if has_sig_heading or has_sig_hint:
+                            sig_label = (
+                                self._normal_label(sig_heading.text)
+                                if sig_heading is not None
+                                else "Người ký"
+                            )
+                            candidate = self._new_candidate(
+                                first,
+                                dots_start,
+                                dots_end,
+                                sig_label,
+                                DetectionMethod.DOTTED_LINE,
+                                0.64,
+                            )
+                            candidate.type = FieldType.SHORT_TEXT
+                            candidate.options = []
+                            if has_sig_hint and next_block is not None:
+                                sig_hint = next_block.text.strip().strip("()").strip()
+                                if sig_hint:
+                                    candidate.instructions.append(Instruction(text=sig_hint))
+                            candidate.evidence.append(
+                                "Detected dotted signatory line inside a signature block."
+                            )
+                            self._attach_comments(candidate, comment_by_block.get(first.id, []))
+                            candidates.append(candidate)
+                            blocks_with_candidates.add(first.id)
+                            resolved_warning_blocks.add(first.id)
+
+                    index = run_end
+                    continue
+
+                index += 1
+
+        if resolved_warning_blocks:
+            warnings[:] = [
+                warning
+                for warning in warnings
+                if not (
+                    warning.code == "ambiguous_blank"
+                    and warning.block_id in resolved_warning_blocks
+                )
+            ]
+
+        block_order = {block.id: pos for pos, block in enumerate(blocks)}
+        candidates.sort(
+            key=lambda field: (
+                block_order.get(field.occurrences[0].block_id, len(blocks))
+                if field.occurrences
+                else len(blocks),
+                field.occurrences[0].start if field.occurrences else 0,
+            )
+        )
 
     def _is_heading_placeholder(self, text: str, start: int, end: int, label: str) -> bool:
         """Skip a blank embedded in an all-caps heading with a parenthetical note."""

@@ -57,6 +57,7 @@ def test_consecutive_unlabeled_dotted_lines_render_as_one_large_field() -> None:
     html = DocxPreviewRenderer().render(source, generation)
     assert html.count("<textarea") == 1
     assert "height:114px" in html
+    assert f'data-field-id="{generation.candidates[0].id}"' in html
     assert "docx-form-field-number-cells" not in html
     assert "……………………" not in html
 
@@ -172,3 +173,26 @@ def test_identifier_application_resolves_reference_blanks_and_wingdings_checkbox
     assert 'class="docx-form-field docx-form-field-character-cells"' in html
     assert "BẢN KHAI …" not in html
     assert "…… (2) đề nghị" not in html
+
+
+def test_preview_handles_decimal_ooxml_table_and_layout_dimensions() -> None:
+    source = docx_with_body(
+        "<w:tbl>"
+        '<w:tblPr><w:tblW w:w="9000.5" w:type="dxa"/></w:tblPr>'
+        '<w:tblGrid><w:gridCol w:w="5409.000000000001"/><w:gridCol w:w="3591.5"/></w:tblGrid>'
+        "<w:tr><w:tc>"
+        '<w:p><w:pPr><w:spacing w:before="120.5" w:after="60.2"/>'
+        '<w:ind w:left="180.4" w:firstLine="90.1"/></w:pPr>'
+        '<w:r><w:rPr><w:sz w:val="24.0"/></w:rPr><w:t>Họ tên: {{Họ tên}}</w:t></w:r></w:p>'
+        "</w:tc><w:tc><w:p><w:r><w:t>Ghi chú</w:t></w:r></w:p></w:tc></w:tr>"
+        "</w:tbl>"
+        '<w:sectPr><w:pgSz w:w="11906.2" w:h="16838.4"/>'
+        '<w:pgMar w:top="1134.5" w:right="1134.5" w:bottom="1134.5" w:left="1701.5"/></w:sectPr>'
+    )
+    generation = DocxAnalyzer().analyze(source, "decimal-dimensions.docx")
+
+    html = DocxPreviewRenderer().render(source, generation)
+
+    assert '<table class="docx-preview-table"' in html
+    assert 'aria-label="Họ tên"' in html
+    assert "font-size:12pt" in html

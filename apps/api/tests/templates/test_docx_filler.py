@@ -72,3 +72,27 @@ def test_fills_supported_long_rich_text_as_formatted_word_runs() -> None:
     assert "nghiêng" in xml
     assert "<w:b" in xml
     assert "<w:i" in xml
+
+
+def test_fills_multiline_dotted_long_text_and_clears_trailing_dotted_lines() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>17. Hoàn cảnh cá nhân:</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>………………………………</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>………………………………</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>………………………………</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>Tôi xin cam đoan lời khai là đúng.</w:t></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "multiline.docx")
+    field = generation.candidates[0].model_copy(update={"status": CandidateStatus.ACCEPTED})
+    generation.candidates = [field]
+
+    output = DocxFiller().fill(
+        source,
+        generation,
+        FillRequest(values={field.id: "Gia đình làm nông, có hai anh em đang đi học."}),
+    )
+    xml = word_document_text(output)
+
+    assert "Gia đình làm nông, có hai anh em đang đi học." in xml
+    assert "………………………………" not in xml
+    assert "Tôi xin cam đoan lời khai là đúng." in xml

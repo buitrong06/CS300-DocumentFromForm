@@ -217,3 +217,112 @@ def test_a_rule_of_box_drawing_characters_is_not_a_label() -> None:
     candidates, _ = detect(paragraph("──────────...\t"))
 
     assert candidates == []
+
+
+# --- Below-heading blanks, parenthetical hints/choices, and short blanks ------
+
+
+def test_below_heading_dotted_and_bulleted_blanks_keep_document_order() -> None:
+    body = (
+        paragraph("- Chủ nhiệm: …………………………")
+        + paragraph("- Thành viên: ")
+        + paragraph("………………………………………")
+        + paragraph("4. Tóm tắt nội dung chính:")
+        + paragraph("- …………………………………………………")
+        + paragraph("- …………………………………………………")
+        + paragraph("17. Hoàn cảnh cá nhân: (hoàn cảnh kinh tế, thu nhập, …)")
+        + paragraph("…………………………………………………")
+        + paragraph("…………………………………………………")
+        + paragraph("…………………………………………………")
+        + paragraph("Tôi xin cam đoan những lời khai trên là đúng.")
+    )
+
+    result = DocxAnalyzer().analyze(docx_with_body(body), "below-heading.docx")
+    labels = [candidate.label for candidate in result.candidates]
+
+    assert labels == [
+        "Chủ nhiệm",
+        "Thành viên",
+        "4. Tóm tắt nội dung chính (1)",
+        "4. Tóm tắt nội dung chính (2)",
+        "17. Hoàn cảnh cá nhân",
+    ]
+    assert result.warnings == []
+
+    bullet_one = result.candidates[2]
+    blocks = {block.id: block.text for block in result.blocks}
+    occ = bullet_one.occurrences[0]
+    assert blocks[occ.block_id][: occ.start] == "- "
+    assert bullet_one.type is FieldType.SHORT_TEXT
+
+    personal_story = result.candidates[4]
+    assert personal_story.type is FieldType.LONG_TEXT
+    assert len(personal_story.occurrences) == 1
+    assert personal_story.instructions[0].text == "hoàn cảnh kinh tế, thu nhập, …"
+
+
+def test_below_heading_single_long_dotted_line_becomes_long_text_with_hint() -> None:
+    body = paragraph(
+        "- Kết quả: (báo cáo cụ thể kết quả đạt được; sản phẩm là gì?)"
+    ) + paragraph("…" * 80)
+
+    candidates, _ = detect(body)
+
+    assert len(candidates) == 1
+    assert candidates[0].label == "Kết quả"
+    assert candidates[0].type is FieldType.LONG_TEXT
+    assert "sản phẩm" in candidates[0].instructions[0].text
+
+
+def test_signatory_dotted_line_in_table_cell_uses_heading_and_hint() -> None:
+    body = table(
+        cell("Nơi nhận:"),
+        cell(
+            "TM. BAN CHỦ NHIỆM",
+            "CHỦ NHIỆM",
+            "",
+            "……………………..",
+            "(Ghi rõ chức vụ của chủ nhiệm)",
+        ),
+    )
+
+    candidates, _ = detect(body)
+
+    assert len(candidates) == 1
+    assert candidates[0].label == "CHỦ NHIỆM"
+    assert candidates[0].type is FieldType.SHORT_TEXT
+    assert candidates[0].instructions[0].text == "Ghi rõ chức vụ của chủ nhiệm"
+
+
+def test_parenthetical_choice_list_before_second_colon_keeps_clean_label() -> None:
+    text = "- Tự đánh giá kết quả: (Hoàn thành tốt, Hoàn thành hoặc Không hoàn thành): ………………"
+
+    [candidate] = detect(paragraph(text))[0]
+
+    assert candidate.label == "Tự đánh giá kết quả"
+    assert candidate.type is FieldType.CHOICE
+    assert [option.label for option in candidate.options] == [
+        "Hoàn thành tốt",
+        "Hoàn thành",
+        "Không hoàn thành",
+    ]
+    assert candidate.instructions[0].text == "Hoàn thành tốt, Hoàn thành hoặc Không hoàn thành"
+
+
+def test_year_range_and_ratio_short_blanks_are_short_text_without_prose_false_positives() -> None:
+    body = (
+        paragraph("Nhiệm kỳ 20… - 20…")
+        + paragraph("- Số lượng Đoàn viên tham gia/số Đoàn viên chi Đoàn: …/…")
+        + paragraph("Ghi chú (sức khỏe, gia đình, …) không phải chỗ trống.")
+    )
+
+    candidates, blocks = detect(body)
+
+    assert [(c.label, c.type) for c in candidates] == [
+        ("Nhiệm kỳ", FieldType.SHORT_TEXT),
+        ("Số lượng Đoàn viên tham gia/số Đoàn viên chi Đoàn", FieldType.SHORT_TEXT),
+    ]
+    assert [
+        blocks[c.occurrences[0].block_id][c.occurrences[0].start : c.occurrences[0].end]
+        for c in candidates
+    ] == ["20… - 20…", "…/…"]

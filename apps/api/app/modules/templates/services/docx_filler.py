@@ -29,6 +29,7 @@ from app.modules.templates.services.docx_analyzer import NS, W
 
 SAFE_XML_PARSER = etree.XMLParser(resolve_entities=False, no_network=True)
 ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+PURE_DOTTED_PARAGRAPH_RE = re.compile(r"[\s.…·]{8,}")
 
 
 class DocxFillError(ValueError):
@@ -77,6 +78,7 @@ class DocxFiller:
 
         paragraphs = self._index_paragraphs(roots)
         replacements: dict[str, list[tuple[int, int, str | list[RichTextRun]]]] = defaultdict(list)
+        multiline_dotted_blocks: set[str] = set()
         for field in accepted:
             value: str | list[RichTextRun] = request.values.get(field.id, "")
             if DetectionMethod.CHECKBOX in field.methods:
@@ -104,14 +106,26 @@ class DocxFiller:
                     raise DocxFillError(f"{field.label}: {exc}") from exc
             for occurrence in field.occurrences:
                 replacements[occurrence.block_id].append((occurrence.start, occurrence.end, value))
+                if field.type is FieldType.LONG_TEXT:
+                    multiline_dotted_blocks.add(occurrence.block_id)
 
+        replaced_paragraphs: set[etree._Element] = set()
+        dotted_anchors: list[etree._Element] = []
         for block_id, spans in replacements.items():
             paragraph = paragraphs.get(block_id)
             if paragraph is None:
                 raise DocxFillError(
                     f"Field source {block_id} is no longer available in the template"
                 )
+            replaced_paragraphs.add(paragraph)
+            if block_id in multiline_dotted_blocks and PURE_DOTTED_PARAGRAPH_RE.fullmatch(
+                self._plain_paragraph_text(paragraph)
+            ):
+                dotted_anchors.append(paragraph)
             self._apply_replacements(paragraph, spans)
+
+        for paragraph in dotted_anchors:
+            self._remove_trailing_dotted_continuations(paragraph, replaced_paragraphs)
 
         for name, root in roots.items():
             parts[name] = etree.tostring(
@@ -406,6 +420,33 @@ class DocxFiller:
             node.set(space, "preserve")
         elif space in node.attrib:
             del node.attrib[space]
+
+    def _plain_paragraph_text(self, paragraph: etree._Element) -> str:
+        parts: list[str] = []
+        for element in paragraph.iter():
+            if element.tag == f"{{{W}}}t":
+                parts.append(element.text or "")
+            elif element.tag == f"{{{W}}}tab":
+                parts.append("\t")
+        return "".join(parts)
+
+    def _remove_trailing_dotted_continuations(
+        self,
+        paragraph: etree._Element,
+        replaced_paragraphs: set[etree._Element],
+    ) -> None:
+        parent = paragraph.getparent()
+        if parent is None:
+            return
+        sibling = paragraph.getnext()
+        while sibling is not None and sibling.tag == f"{{{W}}}p":
+            next_sibling = sibling.getnext()
+            if sibling in replaced_paragraphs:
+                break
+            if not PURE_DOTTED_PARAGRAPH_RE.fullmatch(self._plain_paragraph_text(sibling)):
+                break
+            parent.remove(sibling)
+            sibling = next_sibling
 
     def _archive(self, parts: dict[str, bytes]) -> bytes:
         stream = BytesIO()
