@@ -32,7 +32,7 @@ from app.modules.templates.store import FormGenerationStore
 REPO_ROOT = Path(__file__).resolve().parents[4]
 PRESET_EXAMPLE_PATH = REPO_ROOT / "docs" / "analysis-and-design" / "preset_example.yaml"
 SEED_TEMPLATE_FIELD_KEYS = frozenset(
-    {"trich_yeu", "kinh_gui", "noi_dung_de_xuat", "kinh_phi_du_kien"}
+    {"trich_yeu", "kinh_gui", "noi_dung_de_xuat", "kinh_phi_du_kien", "noi_nhan"}
 )
 SEED_TEMPLATE_ORG_CONSTANTS = {
     "governing_org": "ĐẠI HỌC QUỐC GIA TP. HCM",

@@ -500,3 +500,29 @@ def test_render_queued_behind_a_newer_save_is_dropped_before_converting(
 
     assert response.status_code == 409, response.text
     assert converted == []
+
+
+def test_to_trinh_aligns_proposal_bullets_and_includes_noi_nhan_field() -> None:
+    source = build_supported_preset_docx(
+        "to_trinh",
+        {},
+        core={
+            "styles": {
+                "body": {"size": 14, "align": "justify", "first_line_indent": 12.7},
+                "noi_nhan_label": {"size": 12, "bold": True, "italic": True, "align": "left"},
+                "noi_nhan_item": {"size": 11, "align": "left"},
+            }
+        },
+        advanced={"layout": {"footer": {"type": "borderless_table", "columns": [0.5, 0.5]}}},
+    )
+    document = Document(BytesIO(source))
+    texts = [paragraph.text for paragraph in document.paragraphs]
+    label_index = texts.index("Nội dung đề xuất:")
+    proposal = document.paragraphs[label_index + 1]
+    assert proposal.text == "{{noi_dung_de_xuat}}"
+    assert proposal.paragraph_format.left_indent is not None
+    assert round(proposal.paragraph_format.left_indent.mm, 1) == 12.7
+    assert proposal.paragraph_format.first_line_indent == 0
+
+    footer_texts = [p.text for p in document.tables[-1].cell(0, 0).paragraphs]
+    assert footer_texts == ["Nơi nhận:", "{{noi_nhan}}"]

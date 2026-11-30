@@ -466,12 +466,26 @@ def build_supported_preset_docx(
     )
     _add_role_paragraph(
         document,
-        "Nội dung đề xuất: {{noi_dung_de_xuat}}",
+        "Nội dung đề xuất:",
         "body",
         core,
         advanced,
         default_font,
     )
+    _add_role_paragraph(
+        document,
+        "{{noi_dung_de_xuat}}",
+        "body",
+        core,
+        advanced,
+        default_font,
+    )
+    body_style = _role_style("body", core, advanced)
+    body_indent = _number(body_style.get("first_line_indent"))
+    if body_indent is not None:
+        proposal_format = document.paragraphs[-1].paragraph_format
+        proposal_format.left_indent = Mm(body_indent)
+        proposal_format.first_line_indent = Mm(0)
     _add_role_paragraph(
         document,
         "Kinh phí dự kiến: {{kinh_phi_du_kien}}",
@@ -487,6 +501,9 @@ def build_supported_preset_docx(
             footer.cell(0, 0), "Nơi nhận:", "noi_nhan_label", core, advanced, default_font
         )
         _add_role_paragraph_to_cell(
+            footer.cell(0, 0), "{{noi_nhan}}", "noi_nhan_item", core, advanced, default_font
+        )
+        _add_role_paragraph_to_cell(
             footer.cell(0, 1),
             org_constants.get("signer_title", "NGƯỜI KÝ"),
             "chuc_vu",
@@ -495,6 +512,12 @@ def build_supported_preset_docx(
             default_font,
         )
     else:
+        _add_role_paragraph(
+            document, "Nơi nhận:", "noi_nhan_label", core, advanced, default_font
+        )
+        _add_role_paragraph(
+            document, "{{noi_nhan}}", "noi_nhan_item", core, advanced, default_font
+        )
         _add_role_paragraph(
             document,
             org_constants.get("signer_title", "NGƯỜI KÝ"),
@@ -523,6 +546,7 @@ def apply_preset_field_defaults(
         "kinh_gui": ("Kính gửi", FieldType.SHORT_TEXT, False, None, None),
         "noi_dung_de_xuat": ("Nội dung đề xuất", FieldType.LONG_TEXT, True, 20, None),
         "kinh_phi_du_kien": ("Kinh phí dự kiến", FieldType.MONEY, False, None, "VND"),
+        "noi_nhan": ("Nơi nhận", FieldType.LONG_TEXT, False, None, None),
     }
     for candidate in generation.candidates:
         field = defaults.get(candidate.label.casefold())

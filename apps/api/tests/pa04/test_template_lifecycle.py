@@ -136,6 +136,9 @@ def test_preset_template_uses_typed_review_defaults_for_known_slots(
     assert candidates["noi_dung_de_xuat"]["rules"]["required"] is True
     assert candidates["kinh_phi_du_kien"]["type"] == "money"
     assert candidates["kinh_phi_du_kien"]["rules"]["required"] is False
+    assert candidates["noi_nhan"]["label"] == "Nơi nhận"
+    assert candidates["noi_nhan"]["type"] == "long_text"
+    assert candidates["noi_nhan"]["rules"]["required"] is False
 
 
 def test_uploaded_template_can_be_reviewed_test_filled_and_published(
