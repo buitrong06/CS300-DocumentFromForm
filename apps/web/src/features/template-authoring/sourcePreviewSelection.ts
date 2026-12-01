@@ -72,3 +72,23 @@ export function syncSourcePreviewStatuses(
     }
   }
 }
+
+/** Prevent misleading typing into static template preview controls; clicks select the Field instead. */
+export function lockSourcePreviewControls(viewport: HTMLElement): void {
+  for (const control of viewport.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+    "input[data-field-id], textarea[data-field-id]",
+  )) {
+    if (control instanceof HTMLInputElement && control.type === "checkbox") {
+      control.tabIndex = -1;
+    } else {
+      control.readOnly = true;
+    }
+  }
+}
+
+export function resolveClickedFieldId(
+  fieldId: string | undefined,
+  knownFieldIds: ReadonlySet<string>,
+): string | null {
+  return fieldId && knownFieldIds.has(fieldId) ? fieldId : null;
+}

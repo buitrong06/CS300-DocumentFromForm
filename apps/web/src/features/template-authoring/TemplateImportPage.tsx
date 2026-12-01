@@ -9,6 +9,8 @@ import { FieldReviewActions } from "./components/FieldReviewActions";
 import {
   clampPreviewZoom,
   computePreviewFitScale,
+  lockSourcePreviewControls,
+  resolveClickedFieldId,
   syncSourcePreviewSelection,
   syncSourcePreviewStatuses,
 } from "./sourcePreviewSelection";
@@ -220,11 +222,23 @@ export function TemplateImportPage() {
 
   useEffect(() => {
     if (!sourcePreviewScroll.current || !previewHtml) return;
+    lockSourcePreviewControls(sourcePreviewScroll.current);
     const statuses = new Map(
       (review?.candidates ?? []).map((candidate) => [candidate.id, candidate.status]),
     );
     syncSourcePreviewStatuses(sourcePreviewScroll.current, statuses);
   }, [previewHtml, review?.candidates]);
+
+  function handleSourcePreviewClick(event: React.MouseEvent<HTMLDivElement>): void {
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-field-id]") : null;
+    if (!target) return;
+    if (target instanceof HTMLInputElement && target.type === "checkbox") {
+      event.preventDefault();
+    }
+    const knownIds = new Set((review?.candidates ?? []).map((candidate) => candidate.id));
+    const clickedId = resolveClickedFieldId(target.dataset.fieldId, knownIds);
+    if (clickedId) setSelectedId(clickedId);
+  }
 
   useEffect(() => {
     if (fieldSettingsScroll.current) fieldSettingsScroll.current.scrollTop = 0;
@@ -692,7 +706,7 @@ export function TemplateImportPage() {
               )}
             </div>
             <p className="pa04-help">
-              Vàng: chờ duyệt · Xanh lá: đã duyệt · Xám: giữ cố định · Viền tím: đang chọn.
+              Bấm vào ô trên văn bản để chọn Field · Vàng: chờ duyệt · Xanh lá: đã duyệt · Xám: giữ cố định · Viền tím: đang chọn.
             </p>
           </header>
           <div ref={sourcePreviewScroll} className="pa04-review-scroll pa04-preview-scroll" role="region" aria-label="Bản xem trước DOCX nguồn" tabIndex={0}>
@@ -720,6 +734,7 @@ export function TemplateImportPage() {
                         }
                       : undefined
                   }
+                  onClick={handleSourcePreviewClick}
                   dangerouslySetInnerHTML={previewMarkup}
                 />
               </div>

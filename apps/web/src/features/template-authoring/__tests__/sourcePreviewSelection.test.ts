@@ -5,6 +5,7 @@ import {
   clampPreviewZoom,
   computePreviewFitScale,
   previewScrollDelta,
+  resolveClickedFieldId,
 } from "../sourcePreviewSelection";
 
 describe("preview selection scrolling", () => {
@@ -43,5 +44,12 @@ describe("preview A4 auto-fit scaling", () => {
     expect(clampPreviewZoom(0.2)).toBe(0.45);
     expect(clampPreviewZoom(1.25)).toBe(1.25);
     expect(clampPreviewZoom(2.5)).toBe(1.5);
+  });
+
+  it("selects only known template fields when clicking a preview control", () => {
+    const known = new Set(["f-1", "manual-2"]);
+    expect(resolveClickedFieldId("f-1", known)).toBe("f-1");
+    expect(resolveClickedFieldId("preview-blank-1-0", known)).toBeNull();
+    expect(resolveClickedFieldId(undefined, known)).toBeNull();
   });
 });

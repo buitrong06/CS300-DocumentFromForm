@@ -121,6 +121,16 @@
   margin: 0;
 }
 
+.fapp-pa04 .pa04-source-paper [data-field-id] {
+  cursor: pointer;
+  caret-color: transparent;
+  resize: none;
+}
+
+.fapp-pa04 .pa04-source-paper [data-field-id]:hover {
+  filter: brightness(0.96);
+}
+
 .fapp-pa04 .pa04-source-paper .pa04-binding-proposed {
   border: 1px dashed #d97706;
   background-color: #fffbeb;
