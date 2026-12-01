@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { bindingStatusClass, previewScrollDelta } from "../sourcePreviewSelection";
+import {
+  bindingStatusClass,
+  clampPreviewZoom,
+  computePreviewFitScale,
+  previewScrollDelta,
+} from "../sourcePreviewSelection";
 
 describe("preview selection scrolling", () => {
   it("keeps the viewport still when the binding is fully visible", () => {
@@ -24,5 +29,19 @@ describe("preview binding status classes", () => {
     expect(bindingStatusClass("accepted")).toBe("pa04-binding-accepted");
     expect(bindingStatusClass("rejected")).toBe("pa04-binding-rejected");
     expect(bindingStatusClass(undefined)).toBeNull();
+  });
+});
+
+describe("preview A4 auto-fit scaling", () => {
+  it("scales down proportionally to fit narrow preview panes without upscaling past 100%", () => {
+    expect(computePreviewFitScale(600, 794)).toBeCloseTo(0.756, 3);
+    expect(computePreviewFitScale(960, 794)).toBe(1);
+    expect(computePreviewFitScale(200, 794)).toBe(0.45);
+  });
+
+  it("clamps manual zoom within readable bounds", () => {
+    expect(clampPreviewZoom(0.2)).toBe(0.45);
+    expect(clampPreviewZoom(1.25)).toBe(1.25);
+    expect(clampPreviewZoom(2.5)).toBe(1.5);
   });
 });

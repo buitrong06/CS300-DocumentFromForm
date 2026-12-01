@@ -52,6 +52,75 @@
   background: #edf0f9;
 }
 
+.fapp-pa04 .pa04-source-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.fapp-pa04 .pa04-source-heading-row h2 {
+  margin: 0;
+}
+
+.fapp-pa04 .pa04-zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fapp-pa04 .pa04-zoom-btn {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fapp-pa04 .pa04-zoom-btn:hover {
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+
+.fapp-pa04 .pa04-zoom-btn.active {
+  border-color: #4f38c7;
+  background: #ebe3ff;
+  color: #4f38c7;
+}
+
+.fapp-pa04 .pa04-zoom-value {
+  min-width: 42px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+}
+
+.fapp-pa04 .pa04-source-stage {
+  position: relative;
+  margin: 0 auto;
+}
+
+.fapp-pa04 .pa04-source-paper {
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.fapp-pa04 .pa04-source-paper .docx-preview-page {
+  max-width: none;
+  margin: 0;
+}
+
 .fapp-pa04 .pa04-source-paper .pa04-binding-proposed {
   border: 1px dashed #d97706;
   background-color: #fffbeb;
@@ -152,6 +221,7 @@
 
 @media (min-width: 1261px) {
   .fapp-pa04 .pa04-authoring-grid {
+    grid-template-columns: minmax(210px, 240px) minmax(0, 1fr) minmax(270px, 310px);
     align-items: stretch;
     grid-auto-rows: max(22rem, calc(100dvh - 12rem));
   }

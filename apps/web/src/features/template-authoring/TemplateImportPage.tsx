@@ -7,6 +7,8 @@ import { BindingPicker } from "./components/BindingPicker";
 import { FieldEditor } from "./components/FieldEditor";
 import { FieldReviewActions } from "./components/FieldReviewActions";
 import {
+  clampPreviewZoom,
+  computePreviewFitScale,
   syncSourcePreviewSelection,
   syncSourcePreviewStatuses,
 } from "./sourcePreviewSelection";
@@ -80,9 +82,13 @@ export function TemplateImportPage() {
   const fieldListScroll = useRef<HTMLDivElement>(null);
   const fieldSettingsScroll = useRef<HTMLDivElement>(null);
   const sourcePreviewScroll = useRef<HTMLDivElement>(null);
+  const sourcePaperRef = useRef<HTMLDivElement>(null);
   const [template, setTemplate] = useState<TemplateDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sourcePreview, setSourcePreview] = useState<{ templateId: number; html: string } | null>(null);
+  const [previewFitScale, setPreviewFitScale] = useState(1);
+  const [manualPreviewZoom, setManualPreviewZoom] = useState<number | null>(null);
+  const [paperNaturalSize, setPaperNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [presetOptions, setPresetOptions] = useState<FormattingPresetOption[]>([]);
   const [sourceMode, setSourceMode] = useState<"upload" | "preset">("upload");
   const [message, setMessage] = useState<string | null>(null);
@@ -173,11 +179,44 @@ export function TemplateImportPage() {
     [review],
   );
 
+  const effectivePreviewScale = manualPreviewZoom ?? previewFitScale;
+
+  useEffect(() => {
+    const viewport = sourcePreviewScroll.current;
+    const paper = sourcePaperRef.current;
+    if (!viewport || !paper || !previewHtml) return;
+
+    const measure = () => {
+      const page = paper.querySelector<HTMLElement>(".docx-preview-page") ?? paper;
+      const naturalWidth = page.offsetWidth || 794;
+      const naturalHeight = page.offsetHeight || 0;
+      const styles = window.getComputedStyle(viewport);
+      const padX =
+        (Number.parseFloat(styles.paddingLeft) || 0) +
+        (Number.parseFloat(styles.paddingRight) || 0);
+      const availableWidth = Math.max(0, viewport.clientWidth - padX - 4);
+      setPaperNaturalSize((current) =>
+        current && current.width === naturalWidth && current.height === naturalHeight
+          ? current
+          : { width: naturalWidth, height: naturalHeight },
+      );
+      setPreviewFitScale(computePreviewFitScale(availableWidth, naturalWidth));
+    };
+
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    const page = paper.querySelector<HTMLElement>(".docx-preview-page");
+    if (page) observer.observe(page);
+    return () => observer.disconnect();
+  }, [previewHtml]);
+
   useEffect(() => {
     if (sourcePreviewScroll.current && previewHtml) {
       syncSourcePreviewSelection(sourcePreviewScroll.current, selectedId);
     }
-  }, [previewHtml, selectedId]);
+  }, [effectivePreviewScale, previewHtml, selectedId]);
 
   useEffect(() => {
     if (!sourcePreviewScroll.current || !previewHtml) return;
@@ -620,14 +659,70 @@ export function TemplateImportPage() {
         </section>
         <section className="pa04-card pa04-review-panel pa04-source-preview">
           <header className="pa04-review-heading">
-            <h2>DOCX nguồn</h2>
+            <div className="pa04-source-heading-row">
+              <h2>DOCX nguồn</h2>
+              {previewHtml && (
+                <div className="pa04-zoom-controls" aria-label="Thu phóng DOCX nguồn">
+                  <button
+                    type="button"
+                    className="pa04-zoom-btn"
+                    title="Thu nhỏ tài liệu"
+                    onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale - 0.1))}
+                  >
+                    −
+                  </button>
+                  <span className="pa04-zoom-value">{Math.round(effectivePreviewScale * 100)}%</span>
+                  <button
+                    type="button"
+                    className="pa04-zoom-btn"
+                    title="Phóng to tài liệu"
+                    onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale + 0.1))}
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    className={manualPreviewZoom === null ? "pa04-zoom-btn active" : "pa04-zoom-btn"}
+                    title="Tự vừa chiều rộng khung xem trước"
+                    onClick={() => setManualPreviewZoom(null)}
+                  >
+                    Vừa khung
+                  </button>
+                </div>
+              )}
+            </div>
             <p className="pa04-help">
               Vàng: chờ duyệt · Xanh lá: đã duyệt · Xám: giữ cố định · Viền tím: đang chọn.
             </p>
           </header>
           <div ref={sourcePreviewScroll} className="pa04-review-scroll pa04-preview-scroll" role="region" aria-label="Bản xem trước DOCX nguồn" tabIndex={0}>
             {previewHtml ? (
-              <div className="pa04-source-paper" dangerouslySetInnerHTML={previewMarkup} />
+              <div
+                className="pa04-source-stage"
+                style={
+                  paperNaturalSize
+                    ? {
+                        width: `${Math.round(paperNaturalSize.width * effectivePreviewScale)}px`,
+                        height: `${Math.round(paperNaturalSize.height * effectivePreviewScale)}px`,
+                      }
+                    : undefined
+                }
+              >
+                <div
+                  ref={sourcePaperRef}
+                  className="pa04-source-paper"
+                  style={
+                    paperNaturalSize
+                      ? {
+                          width: `${paperNaturalSize.width}px`,
+                          transform: `scale(${effectivePreviewScale})`,
+                          transformOrigin: "top left",
+                        }
+                      : undefined
+                  }
+                  dangerouslySetInnerHTML={previewMarkup}
+                />
+              </div>
             ) : (
               <p className="pa04-help">Đang tải bản xem trước…</p>
             )}

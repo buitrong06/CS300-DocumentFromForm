@@ -11,6 +11,19 @@ export function bindingStatusClass(status: CandidateStatus | undefined): string 
   return status ? STATUS_CLASSES[status] : null;
 }
 
+export function computePreviewFitScale(availableWidth: number, naturalWidth: number): number {
+  if (!Number.isFinite(availableWidth) || !Number.isFinite(naturalWidth) || naturalWidth <= 0) {
+    return 1;
+  }
+  const raw = availableWidth / naturalWidth;
+  return Math.round(Math.min(1, Math.max(0.45, raw)) * 1000) / 1000;
+}
+
+export function clampPreviewZoom(scale: number): number {
+  if (!Number.isFinite(scale)) return 1;
+  return Math.round(Math.min(1.5, Math.max(0.45, scale)) * 100) / 100;
+}
+
 export function previewScrollDelta(
   start: number,
   end: number,
