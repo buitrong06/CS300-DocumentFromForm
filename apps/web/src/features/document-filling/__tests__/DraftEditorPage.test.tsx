@@ -15,6 +15,7 @@ describe("DraftEditorPage", () => {
     );
 
     expect(html).toContain("Đang tải Bản nháp…");
-    expect(html).toContain("UC-A06 · Điền biểu mẫu");
+    // Internal requirement IDs are not shown to people filling a form.
+    expect(html).not.toMatch(/UC-[ABC]\d/);
   });
 });

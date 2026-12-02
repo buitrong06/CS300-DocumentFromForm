@@ -172,10 +172,6 @@ export function TemplateImportPage() {
     sourcePreview && sourcePreview.templateId === template?.id ? sourcePreview.html : "";
   const previewMarkup = useMemo(() => ({ __html: previewHtml }), [previewHtml]);
   const selected = review?.candidates.find((candidate) => candidate.id === selectedId) ?? null;
-  const acceptedCount = useMemo(
-    () => review?.candidates.filter((candidate) => candidate.status === "accepted").length ?? 0,
-    [review],
-  );
   const unresolvedCount = useMemo(
     () => review?.candidates.filter((candidate) => candidate.status === "proposed").length ?? 0,
     [review],
@@ -479,7 +475,6 @@ export function TemplateImportPage() {
     return (
       <div className="pa04-shell">
         <section className="pa04-create">
-          <p className="pa04-eyebrow">UC-A02 · UC-A03 · UC-A05</p>
           <h1>Tạo Mẫu biểu</h1>
           <div className="fapp-source-options" aria-label="Nguồn Mẫu biểu" role="group">
             <button
@@ -502,7 +497,6 @@ export function TemplateImportPage() {
           {sourceMode === "upload" ? (
             <div className="pa04-card pa04-create-card">
               <h2>DOCX nguồn</h2>
-              <p>Hệ thống nhận diện marker, comment, dòng chấm, gạch dưới và ô bảng trống.</p>
               <button disabled={busy} onClick={() => fileInput.current?.click()} className="pa04-primary">
                 {busy ? "Đang phân tích…" : "Chọn tệp DOCX"}
               </button>
@@ -605,16 +599,15 @@ export function TemplateImportPage() {
     <div className="pa04-shell">
       <header className="pa04-page-header">
         <div>
-          <p className="pa04-eyebrow">UC-A03 · Cấu hình Field</p>
           <h1>{template.name}</h1>
-          <p aria-live="polite">
-            {template.status === "published" ? "Đã xuất bản" : "Bản nháp"} · {acceptedCount} Field đã
-            duyệt
-            {unresolvedCount === 0 && review?.candidates.length
-              ? " · Đã duyệt hết Field"
-              : ` · ${unresolvedCount} Field chờ duyệt`}
-            {unsavedReview && " · Chưa lưu cấu hình"}
-          </p>
+          {template.status === "draft" && (
+            <p aria-live="polite">
+              {unresolvedCount === 0 && review?.candidates.length
+                ? "Đã duyệt hết Field"
+                : `${unresolvedCount} Field chờ duyệt`}
+              {unsavedReview && " · Chưa lưu cấu hình"}
+            </p>
+          )}
         </div>
         <div className="pa04-actions">
           {template.status === "draft" && (
@@ -800,11 +793,7 @@ export function TemplateImportPage() {
       </div>
       {template.status === "draft" && testMode && (
         <section className="pa04-card pa04-test-fill">
-          <h2>Chế độ test (UC-A05)</h2>
-          <p>
-            Cùng kiểu ô nhập như người điền. Giá trị thử chỉ nằm trong trang này, không tạo
-            DocumentDraft.
-          </p>
+          <h2>Chế độ test</h2>
           <div className="pa04-draft-fields">
             {template.fields.map((field) => (
               <DraftFieldInput

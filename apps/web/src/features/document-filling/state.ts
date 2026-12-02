@@ -44,8 +44,6 @@ export function previewRefreshDelayMs(
   hasExistingPreview: boolean,
   saveState: DraftSaveState,
 ): number | null {
-  if (saveState === "loading") return null;
-  if (!hasExistingPreview) return 0;
-  if (saveState === "unsaved" || saveState === "saving") return null;
-  return 1_200;
+  if (saveState === "loading" || saveState === "unsaved" || saveState === "saving") return null;
+  return hasExistingPreview ? 1_200 : 0;
 }

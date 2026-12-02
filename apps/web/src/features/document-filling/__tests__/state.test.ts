@@ -61,9 +61,17 @@ describe("preview refresh scheduling", () => {
     expect(previewRefreshDelayMs(false, "saved")).toBe(0);
   });
 
-  it("pauses while editing or saving and debounces after save settles", () => {
-    expect(previewRefreshDelayMs(true, "unsaved")).toBeNull();
-    expect(previewRefreshDelayMs(true, "saving")).toBeNull();
+  it.each([false, true])("pauses while editing or saving with an existing preview of %s", (hasPreview) => {
+    expect(previewRefreshDelayMs(hasPreview, "unsaved")).toBeNull();
+    expect(previewRefreshDelayMs(hasPreview, "saving")).toBeNull();
+  });
+
+  it("waits 1.2 seconds to refresh an existing preview after autosave", () => {
     expect(previewRefreshDelayMs(true, "saved")).toBe(1200);
+  });
+
+  it("still previews the persisted version after a failed or conflicting save", () => {
+    expect(previewRefreshDelayMs(false, "error")).toBe(0);
+    expect(previewRefreshDelayMs(true, "conflict")).toBe(1200);
   });
 });

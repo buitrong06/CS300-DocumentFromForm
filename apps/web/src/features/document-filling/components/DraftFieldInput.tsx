@@ -1,3 +1,4 @@
+import { acceptsNumberTyping, numberInputError } from "../numberInput";
 import type { DraftField, ValidationFinding } from "../types";
 import { RichTextField } from "./RichTextField";
 
@@ -31,6 +32,8 @@ export function DraftFieldInput({
   const errors = findings.filter((finding) => finding.status === "failed");
   const helpId = `${fieldId}-help`;
   const currency = currencyFor(field);
+  const isNumeric = field.field_type === "number" || field.field_type === "amount_of_money";
+  const typingError = isNumeric ? numberInputError(value) : null;
   const moneyPreview =
     field.field_type === "amount_of_money" ? formatMoneyPreview(value, currency) : null;
   // A wrapping <label> would forward clicks to the rich-text toolbar buttons.
@@ -57,14 +60,18 @@ export function DraftFieldInput({
         <input
           id={fieldId}
           aria-describedby={helpId}
-          type={field.field_type === "date" ? "date" : field.field_type === "number" || field.field_type === "amount_of_money" ? "number" : "text"}
-          step={field.field_type === "number" || field.field_type === "amount_of_money" ? "any" : undefined}
+          type={field.field_type === "date" ? "date" : "text"}
+          inputMode={isNumeric ? "decimal" : undefined}
           placeholder={currency ? `Nhập số tiền (${currency})` : undefined}
+          aria-invalid={typingError ? true : undefined}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => {
+            if (!isNumeric || acceptsNumberTyping(event.target.value)) onChange(event.target.value);
+          }}
         />
       )}
       {moneyPreview && <small>Hiển thị trên văn bản: {moneyPreview}</small>}
+      {typingError && <small className="pa04-field-error">{typingError}</small>}
       {errors.map((finding) => (
         <small className="pa04-field-error" key={finding.code}>
           {finding.message}
