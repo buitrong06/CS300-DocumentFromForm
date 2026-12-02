@@ -1,8 +1,43 @@
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { apiJson, getDevPersonaUid, setDevPersonaUid } from '../../shared/api/http';
 import { SIDEBAR_NAV_ITEMS } from '../navigation';
+
+interface DevPersonaOption {
+  id: number;
+  firebase_uid: string;
+  email: string;
+  display_name: string;
+}
 
 export function Sidebar() {
   const { pathname } = useLocation();
+  const [personas, setPersonas] = useState<DevPersonaOption[]>([]);
+  const [selectedUid, setSelectedUid] = useState<string>(() => getDevPersonaUid() ?? 'dev-user-001');
+
+  useEffect(() => {
+    let active = true;
+    apiJson<DevPersonaOption[]>('/api/auth/dev-personas')
+      .then((items) => {
+        if (!active) return;
+        setPersonas(items);
+        if (!getDevPersonaUid() && items.length > 0) {
+          setSelectedUid(items[0].firebase_uid);
+        }
+      })
+      .catch(() => {
+        // Hidden when backend disables dev bypass or is unreachable.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handlePersonaChange = (nextUid: string) => {
+    setSelectedUid(nextUid);
+    setDevPersonaUid(nextUid);
+    window.location.reload();
+  };
 
   const isActive = (prefixes: string[], id: string) => {
     if (id === 'overview' && (pathname === '/app' || pathname === '/app/')) return true;
@@ -29,6 +64,26 @@ export function Sidebar() {
           </Link>
         ))}
       </nav>
+
+      {personas.length > 0 && (
+        <div className="fapp-workspace" style={{ marginBottom: 8 }}>
+          <label htmlFor="dev-persona-select" className="fapp-workspace-note" style={{ display: 'block', marginBottom: 4 }}>
+            Dev user
+          </label>
+          <select
+            id="dev-persona-select"
+            value={selectedUid}
+            onChange={(e) => handlePersonaChange(e.target.value)}
+            style={{ width: '100%', fontSize: 12, padding: '4px 6px' }}
+          >
+            {personas.map((persona) => (
+              <option key={persona.firebase_uid} value={persona.firebase_uid}>
+                {persona.display_name} ({persona.firebase_uid})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <Link to="/app/workspace" className="fapp-workspace" aria-label="Chọn workspace">
         <div className="fapp-workspace-name">CS300 · Team space</div>

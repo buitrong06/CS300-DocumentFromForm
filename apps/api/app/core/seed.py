@@ -70,23 +70,86 @@ def is_renderable_seed_template(
     return field_keys == SEED_TEMPLATE_FIELD_KEYS
 
 
-def seed_baseline_data(session: Session) -> dict[str, int]:
-    """Idempotently seed Week 0 baseline user, workspace, ND30 preset, template, and draft."""
-    settings = get_settings()
-
-    # 1. Dev User (matches AUTH_DEV_BYPASS user identity)
-    user = session.scalar(select(User).where(User.email == settings.auth_dev_user_email))
+def _ensure_user(
+    session: Session,
+    *,
+    firebase_uid: str,
+    email: str,
+    display_name: str,
+    is_active: bool = True,
+) -> User:
+    user = session.scalar(
+        select(User).where((User.firebase_uid == firebase_uid) | (User.email == email))
+    )
     if user is None:
         user = User(
-            firebase_uid="dev-user-001",
-            email=settings.auth_dev_user_email,
-            display_name="Dev User",
-            is_active=True,
+            firebase_uid=firebase_uid,
+            email=email,
+            display_name=display_name,
+            is_active=is_active,
         )
         session.add(user)
         session.flush()
+    return user
 
-    # 2. Default Workspace & Admin Membership
+
+def _ensure_membership(
+    session: Session,
+    *,
+    workspace_id: int,
+    user_id: int,
+    role: str,
+    can_assign: bool,
+) -> WorkspaceMember:
+    membership = session.scalar(
+        select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == user_id,
+        )
+    )
+    if membership is None:
+        membership = WorkspaceMember(
+            workspace_id=workspace_id,
+            user_id=user_id,
+            role=role,
+            can_assign=can_assign,
+        )
+        session.add(membership)
+        session.flush()
+    return membership
+
+
+def seed_baseline_data(session: Session) -> dict[str, int]:
+    """Idempotently seed baseline users, workspace, ND30 preset, template, and draft."""
+    settings = get_settings()
+
+    # 1. Dev Users (primary dev user + multi-role accounts for Group B testing)
+    user = _ensure_user(
+        session,
+        firebase_uid="dev-user-001",
+        email=settings.auth_dev_user_email,
+        display_name="Dev User",
+    )
+    member_a = _ensure_user(
+        session,
+        firebase_uid="dev-user-002",
+        email="member-a@example.com",
+        display_name="Member A",
+    )
+    member_b = _ensure_user(
+        session,
+        firebase_uid="dev-user-003",
+        email="member-b@example.com",
+        display_name="Member B (Sub-lead)",
+    )
+    _ensure_user(
+        session,
+        firebase_uid="dev-user-004",
+        email="outsider@example.com",
+        display_name="Outsider User",
+    )
+
+    # 2. Default Workspace & Memberships
     workspace = session.scalar(select(Workspace).where(Workspace.slug == "hcmus-admin"))
     if workspace is None:
         workspace = Workspace(
@@ -97,21 +160,27 @@ def seed_baseline_data(session: Session) -> dict[str, int]:
         session.add(workspace)
         session.flush()
 
-    membership = session.scalar(
-        select(WorkspaceMember).where(
-            WorkspaceMember.workspace_id == workspace.id,
-            WorkspaceMember.user_id == user.id,
-        )
+    _ensure_membership(
+        session,
+        workspace_id=workspace.id,
+        user_id=user.id,
+        role="admin",
+        can_assign=True,
     )
-    if membership is None:
-        membership = WorkspaceMember(
-            workspace_id=workspace.id,
-            user_id=user.id,
-            role="admin",
-            can_assign=True,
-        )
-        session.add(membership)
-        session.flush()
+    _ensure_membership(
+        session,
+        workspace_id=workspace.id,
+        user_id=member_a.id,
+        role="member",
+        can_assign=False,
+    )
+    _ensure_membership(
+        session,
+        workspace_id=workspace.id,
+        user_id=member_b.id,
+        role="member",
+        can_assign=True,
+    )
 
     # 3. Built-in Decree 30/2020 Formatting Preset from preset_example.yaml
     preset_yaml = load_preset_example_yaml()

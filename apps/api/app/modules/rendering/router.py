@@ -4,15 +4,12 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
-from app.core.models import User
-from app.modules.auth.dependencies import get_current_user
-from app.modules.auth.schemas import CurrentUser
+from app.modules.auth.dependencies import CurrentUserId
 from app.modules.rendering.schemas import ExportRequest, PreviewRequest, RenderSnapshotView
 from app.modules.rendering.service import (
     FinalExportBlockedError,
@@ -31,28 +28,11 @@ Database = Annotated[Session, Depends(get_db)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
-def get_owner_id(
-    user: Annotated[CurrentUser, Depends(get_current_user)],
-    db: Database,
-) -> int:
-    with db.begin():
-        owner_id = db.scalar(select(User.id).where(User.firebase_uid == user.id, User.is_active))
-    if owner_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="An active account is required",
-        )
-    return owner_id
-
-
-CurrentOwner = Annotated[int, Depends(get_owner_id)]
-
-
 @router.post("/drafts/{draft_id}/renders/preview", response_model=RenderSnapshotView)
 def render_preview(
     draft_id: int,
     request: PreviewRequest,
-    owner_id: CurrentOwner,
+    owner_id: CurrentUserId,
     db: Database,
     settings: AppSettings,
 ) -> RenderSnapshotView:
@@ -71,7 +51,7 @@ def render_preview(
 def export_document(
     draft_id: int,
     request: ExportRequest,
-    owner_id: CurrentOwner,
+    owner_id: CurrentUserId,
     db: Database,
     settings: AppSettings,
 ) -> Response:
@@ -106,7 +86,7 @@ def export_document(
 @router.get("/render-snapshots/{snapshot_id}/content")
 def get_render_snapshot_content(
     snapshot_id: int,
-    owner_id: CurrentOwner,
+    owner_id: CurrentUserId,
     db: Database,
     settings: AppSettings,
 ) -> Response:

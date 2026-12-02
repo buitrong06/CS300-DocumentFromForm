@@ -2,15 +2,14 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.core.models import FormattingPreset, User
-from app.modules.auth.dependencies import get_current_user
-from app.modules.auth.schemas import CurrentUser
+from app.core.models import FormattingPreset
+from app.modules.auth.dependencies import CurrentUserId
 
 router = APIRouter(prefix="/api/presets", tags=["presets"])
 
@@ -28,23 +27,6 @@ class PresetOptionView(BaseModel):
 Database = Annotated[Session, Depends(get_db)]
 
 
-def active_owner_id(
-    user: Annotated[CurrentUser, Depends(get_current_user)],
-    db: Database,
-) -> int:
-    with db.begin():
-        owner_id = db.scalar(select(User.id).where(User.firebase_uid == user.id, User.is_active))
-    if owner_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="An active account is required",
-        )
-    return owner_id
-
-
-CurrentOwner = Annotated[int, Depends(active_owner_id)]
-
-
 def document_type_keys(document_types: dict[str, Any]) -> list[str]:
     keys: set[str] = set()
     for key, value in document_types.items():
@@ -59,7 +41,7 @@ def document_type_keys(document_types: dict[str, Any]) -> list[str]:
 
 
 @router.get("", response_model=list[PresetOptionView])
-def list_available_presets(owner_id: CurrentOwner, db: Database) -> list[PresetOptionView]:
+def list_available_presets(owner_id: CurrentUserId, db: Database) -> list[PresetOptionView]:
     with db.begin():
         presets = list(
             db.scalars(

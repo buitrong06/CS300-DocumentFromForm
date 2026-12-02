@@ -67,7 +67,7 @@ def client(
         )
 
     identity = CurrentUser(
-        id=owner.firebase_uid,
+        firebase_uid=owner.firebase_uid,
         email=owner.email,
         display_name=owner.display_name,
         auth_mode="firebase",
