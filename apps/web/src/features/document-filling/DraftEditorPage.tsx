@@ -9,8 +9,8 @@ import {
   hasUnsavedDraftEdits,
   isRealEdit,
   isRetryableSaveStatus,
+  previewRefreshDelayMs,
   saveRetryDelayMs,
-  previewDelayMs,
   type DraftSaveState,
 } from "./state";
 import type { DraftEditor, RenderSnapshot } from "./types";
@@ -70,9 +70,10 @@ export function DraftEditorPage() {
   const [retryDelay, setRetryDelay] = useState<number | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const [previewSettled, setPreviewSettled] = useState(0);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const previewInFlight = useRef(false);
+  const immediatePreviewRef = useRef(false);
   const requestedPreview = useRef("");
-  const lastEditAt = useRef<number | null>(null);
 
   const assignEditor = useCallback((next: DraftEditor) => {
     editorRef.current = next;
@@ -177,18 +178,24 @@ export function DraftEditorPage() {
   const previewDraftId = editor?.draft.id;
   const previewVersion = editor?.draft.version;
   const canPreview = editor !== null;
+  const hasExistingPreview = preview !== null;
 
-  // One preview at a time: versions saved while one renders collapse into the latest one.
-  // Every edit restarts the debounce, so no render starts while the filler is still typing.
+  // One preview at a time: pause while editing, debounce after autosave, and keep the
+  // previous PDF iframe mounted so the page never jumps while a new snapshot renders.
   useEffect(() => {
-    if (!previewDraftId || !previewVersion || !canPreview) return;
-    const delay = previewDelayMs(saveState, lastEditAt.current, Date.now());
+    if (!previewDraftId || !previewVersion || !canPreview || !previewExpanded) return;
+    const key = `${previewDraftId}:${previewVersion}:${previewAttempt}`;
+    if (previewInFlight.current || requestedPreview.current === key) return;
+    const delay = immediatePreviewRef.current
+      ? 0
+      : previewRefreshDelayMs(hasExistingPreview, saveState);
     if (delay === null) return;
     const timer = window.setTimeout(() => {
-      const key = `${previewDraftId}:${previewVersion}:${previewAttempt}`;
       if (previewInFlight.current || requestedPreview.current === key) return;
+      immediatePreviewRef.current = false;
       previewInFlight.current = true;
       requestedPreview.current = key;
+      setPreviewLoading(true);
       setPreviewError(null);
       void requestPreview(previewDraftId, previewVersion)
         .then(setPreview)
@@ -199,17 +206,32 @@ export function DraftEditorPage() {
         })
         .finally(() => {
           previewInFlight.current = false;
+          setPreviewLoading(false);
           setPreviewSettled((count) => count + 1);
         });
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [canPreview, previewAttempt, previewDraftId, previewSettled, previewVersion, saveState, values]);
+  }, [
+    canPreview,
+    hasExistingPreview,
+    previewAttempt,
+    previewDraftId,
+    previewExpanded,
+    previewSettled,
+    previewVersion,
+    saveState,
+  ]);
+
+  async function refreshPreviewNow(): Promise<void> {
+    if (dirtyRef.current) await saveCurrent();
+    immediatePreviewRef.current = true;
+    setPreviewAttempt((attempt) => attempt + 1);
+  }
 
   const updateValue = useCallback(
     (fieldKey: string, value: string): void => {
       if (!isRealEdit(valuesRef.current, fieldKey, value)) return;
       dirtyRef.current = true;
-      lastEditAt.current = Date.now();
       assignValues({ ...valuesRef.current, [fieldKey]: value });
       setSaveState("unsaved");
     },
@@ -246,8 +268,9 @@ export function DraftEditorPage() {
     );
   }
 
-  const activePreview =
-    canPreview && preview?.source_draft_version === editor.draft.version ? preview : null;
+  const displayedPreview = canPreview ? preview : null;
+  const previewOutdated =
+    displayedPreview !== null && displayedPreview.source_draft_version !== editor.draft.version;
   const displayedPreviewError = previewError;
   const failedFindings = editor.validation.findings.filter((finding) => finding.status === "failed");
   const exportAllowed = canExportPersistedDraft(saveState, values, editor.draft.field_values);
@@ -304,34 +327,54 @@ export function DraftEditorPage() {
 
         <section className="pa04-card pa04-preview-panel">
           <div className="pa04-panel-heading">
-            <h2>PDF preview</h2>
-            <button className="pa04-secondary" onClick={() => setPreviewExpanded((expanded) => !expanded)}>
-              {previewExpanded ? "Thu gọn" : "Mở preview"}
-            </button>
+            <div>
+              <h2>PDF preview</h2>
+              <p>
+                {previewLoading
+                  ? "Đang cập nhật PDF preview…"
+                  : previewOutdated
+                    ? `Đang hiển thị bản v${displayedPreview.source_draft_version} — tự cập nhật sau khi bạn ngừng gõ.`
+                    : "RenderSnapshot authoritative cho phiên bản Bản nháp hiện tại."}
+              </p>
+            </div>
+            <div className="pa04-actions">
+              {previewExpanded && (
+                <button
+                  className="pa04-secondary"
+                  disabled={previewLoading || saveState === "saving"}
+                  onClick={() => void refreshPreviewNow()}
+                >
+                  {previewLoading ? "Đang cập nhật…" : "Cập nhật preview"}
+                </button>
+              )}
+              <button className="pa04-secondary" onClick={() => setPreviewExpanded((expanded) => !expanded)}>
+                {previewExpanded ? "Thu gọn" : "Mở preview"}
+              </button>
+            </div>
           </div>
           {previewExpanded && (
             <>
-              {activePreview ? (
+              {displayedPreviewError && (
+                <div className="pa04-message pa04-message-action" role="status">
+                  <span>{displayedPreviewError}</span>
+                  <button
+                    className="pa04-secondary"
+                    onClick={() => void refreshPreviewNow()}
+                  >
+                    Thử tạo lại preview
+                  </button>
+                </div>
+              )}
+              {displayedPreview ? (
                 <iframe
                   className="pa04-pdf-frame"
-                  title={`PDF preview ${activePreview.filename}`}
-                  src={apiUrl(activePreview.content_url)}
+                  title={`PDF preview ${displayedPreview.filename}`}
+                  src={apiUrl(displayedPreview.content_url)}
                 />
               ) : (
-                <>
-                  <p className="pa04-help">{displayedPreviewError ?? "Đang tạo PDF preview…"}</p>
-                  {displayedPreviewError && (
-                    <button
-                      className="pa04-secondary"
-                      onClick={() => {
-                        lastEditAt.current = null; // an explicit retry does not wait
-                        setPreviewAttempt((attempt) => attempt + 1);
-                      }}
-                    >
-                      Thử tạo lại preview
-                    </button>
-                  )}
-                </>
+                !displayedPreviewError && (
+                  <p className="pa04-help">Đang tạo PDF preview…</p>
+                )
               )}
             </>
           )}

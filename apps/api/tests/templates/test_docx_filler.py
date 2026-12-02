@@ -72,3 +72,121 @@ def test_fills_supported_long_rich_text_as_formatted_word_runs() -> None:
     assert "nghiêng" in xml
     assert "<w:b" in xml
     assert "<w:i" in xml
+
+
+def test_fills_multiline_dotted_long_text_and_clears_trailing_dotted_lines() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>17. Hoàn cảnh cá nhân:</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>………………………………</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>………………………………</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>………………………………</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>Tôi xin cam đoan lời khai là đúng.</w:t></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "multiline.docx")
+    field = generation.candidates[0].model_copy(update={"status": CandidateStatus.ACCEPTED})
+    generation.candidates = [field]
+
+    output = DocxFiller().fill(
+        source,
+        generation,
+        FillRequest(values={field.id: "Gia đình làm nông, có hai anh em đang đi học."}),
+    )
+    xml = word_document_text(output)
+
+    assert "Gia đình làm nông, có hai anh em đang đi học." in xml
+    assert "………………………………" not in xml
+    assert "Tôi xin cam đoan lời khai là đúng." in xml
+
+
+def test_fills_bulleted_long_text_with_arbitrary_item_count_and_preserves_alignment() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>1. Mặt được:</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr>'
+        "<w:r><w:t>- ………………………………</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr>'
+        "<w:r><w:t>- ………………………………</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>2. Mặt chưa được:</w:t></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "bullets.docx")
+    field = generation.candidates[0].model_copy(update={"status": CandidateStatus.ACCEPTED})
+    generation.candidates = [field]
+    tiptap_bullets = (
+        '{"type":"doc","content":[{"type":"bulletList","content":['
+        '{"type":"listItem","content":[{"type":"paragraph","content":['
+        '{"type":"text","text":"Đúng tiến độ"}]}]},'
+        '{"type":"listItem","content":[{"type":"paragraph","content":['
+        '{"type":"text","text":"Đông đảo ","marks":[{"type":"bold"}]},'
+        '{"type":"text","text":"đoàn viên tham gia"}]}]},'
+        '{"type":"listItem","content":[{"type":"paragraph","content":['
+        '{"type":"text","text":"Tiết kiệm chi phí"}]}]}]}]}'
+    )
+
+    output = DocxFiller().fill(source, generation, FillRequest(values={field.id: tiptap_bullets}))
+    xml = word_document_text(output)
+
+    assert "- Đúng tiến độ" in xml
+    assert "- Đông đảo " in xml
+    assert "đoàn viên tham gia" in xml
+    assert "- Tiết kiệm chi phí" in xml
+    assert "<w:b" in xml
+    assert xml.count('w:firstLine="720"') == 3
+    assert "………………………………" not in xml
+    assert "2. Mặt chưa được:" in xml
+
+
+def test_adds_space_when_label_touches_blank_without_whitespace() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>ĐOÀN KHOA</w:t></w:r><w:r><w:t>……………………</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>BCH CHI ĐOÀN………………….</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>Họ tên: ……………………</w:t></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "tight-labels.docx")
+    accepted = [
+        field.model_copy(update={"status": CandidateStatus.ACCEPTED})
+        for field in generation.candidates
+    ]
+    generation.candidates = accepted
+    values = {
+        accepted[0].id: "Công nghệ Thông tin",
+        accepted[1].id: "24A01",
+        accepted[2].id: "Nguyễn An",
+    }
+
+    output = DocxFiller().fill(source, generation, FillRequest(values=values))
+    xml = word_document_text(output)
+
+    assert "ĐOÀN KHOA" in xml
+    assert " Công nghệ Thông tin" in xml
+    assert "BCH CHI ĐOÀN 24A01" in xml
+    assert "Họ tên: Nguyễn An" in xml
+    assert "Họ tên:  Nguyễn An" not in xml
+
+
+def test_formats_money_values_with_vietnamese_separators_and_avoids_duplicate_unit() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>Kinh phí dự kiến: {{kinh_phi}}</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>Hỗ trợ thêm: {{ho_tro}} đồng</w:t></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "money-format.docx")
+    fields = [
+        field.model_copy(
+            update={
+                "status": CandidateStatus.ACCEPTED,
+                "type": FieldType.MONEY,
+                "rules": field.rules.model_copy(update={"currency": "VND"}),
+            }
+        )
+        for field in generation.candidates
+    ]
+    generation.candidates = fields
+
+    output = DocxFiller().fill(
+        source,
+        generation,
+        FillRequest(values={fields[0].id: "10000000", fields[1].id: "1250000.5"}),
+    )
+    xml = word_document_text(output)
+
+    assert "Kinh phí dự kiến: 10.000.000 VND" in xml
+    assert "Hỗ trợ thêm: 1.250.000,5 đồng" in xml
+    assert "VND đồng" not in xml

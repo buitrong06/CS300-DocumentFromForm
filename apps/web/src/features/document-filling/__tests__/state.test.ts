@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { canExportPersistedDraft, hasUnsavedDraftEdits, isRetryableSaveStatus, saveRetryDelayMs, isRealEdit, previewDelayMs, PREVIEW_DEBOUNCE_MS } from "../state";
+import {
+  canExportPersistedDraft,
+  hasUnsavedDraftEdits,
+  isRealEdit,
+  isRetryableSaveStatus,
+  previewRefreshDelayMs,
+  saveRetryDelayMs,
+} from "../state";
 
 describe("Draft editor state", () => {
   it("detects local values that have not reached the persisted Draft", () => {
@@ -48,26 +55,23 @@ describe("editor change events", () => {
   });
 });
 
-describe("preview debounce", () => {
-  it("renders at once when the filler has not typed, such as on opening a Draft", () => {
-    expect(previewDelayMs("saved", null, 10_000)).toBe(0);
+describe("preview refresh scheduling", () => {
+  it("renders immediately when no preview exists yet", () => {
+    expect(previewRefreshDelayMs(false, "loading")).toBeNull();
+    expect(previewRefreshDelayMs(false, "saved")).toBe(0);
   });
 
-  it("waits out the rest of two seconds counted from the last edit", () => {
-    expect(PREVIEW_DEBOUNCE_MS).toBe(2000);
-    expect(previewDelayMs("saved", 10_000, 10_000)).toBe(2000);
-    expect(previewDelayMs("saved", 10_000, 10_750)).toBe(1250);
-    expect(previewDelayMs("saved", 10_000, 15_000)).toBe(0);
+  it.each([false, true])("pauses while editing or saving with an existing preview of %s", (hasPreview) => {
+    expect(previewRefreshDelayMs(hasPreview, "unsaved")).toBeNull();
+    expect(previewRefreshDelayMs(hasPreview, "saving")).toBeNull();
   });
 
-  it("schedules nothing while edits have not reached the persisted Draft", () => {
-    expect(previewDelayMs("unsaved", 10_000, 20_000)).toBeNull();
-    expect(previewDelayMs("saving", 10_000, 20_000)).toBeNull();
-    expect(previewDelayMs("loading", null, 20_000)).toBeNull();
+  it("waits 1.2 seconds to refresh an existing preview after autosave", () => {
+    expect(previewRefreshDelayMs(true, "saved")).toBe(1200);
   });
 
   it("still previews the persisted version after a failed or conflicting save", () => {
-    expect(previewDelayMs("error", 10_000, 20_000)).toBe(0);
-    expect(previewDelayMs("conflict", 10_000, 10_500)).toBe(1500);
+    expect(previewRefreshDelayMs(false, "error")).toBe(0);
+    expect(previewRefreshDelayMs(true, "conflict")).toBe(1200);
   });
 });

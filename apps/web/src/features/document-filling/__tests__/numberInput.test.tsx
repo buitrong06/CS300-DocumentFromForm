@@ -65,4 +65,18 @@ describe("number and money Field input", () => {
     expect(html).not.toContain("inputMode");
     expect(html).not.toContain("Chỉ nhập số");
   });
+
+  it("keeps the currency label and formatted amount on the decimal text input", () => {
+    const moneyField = {
+      ...field("amount_of_money"),
+      automatic_rules: [{ rule_type: "currency", value: "VND" }],
+    };
+    const html = renderToString(
+      <DraftFieldInput field={moneyField} value="1500000" findings={[]} onChange={() => {}} />,
+    );
+
+    expect(html).toContain('placeholder="Nhập số tiền (VND)"');
+    expect(html).toContain('value="1500000"');
+    expect(html).toMatch(/Hiển thị trên văn bản: (?:<!-- -->)?1\.500\.000 VND/);
+  });
 });

@@ -72,6 +72,7 @@ button, input, textarea { font: inherit; }
 .pa04-draft-grid.collapsed { grid-template-columns: 1fr auto; }
 .pa04-draft-form, .pa04-preview-panel, .pa04-export-panel { padding: 20px; }
 .pa04-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.pa04-preview-panel .pa04-panel-heading p { margin: 4px 0 0; color: #687887; font-size: 13px; }
 .pa04-progress, .pa04-save-state { padding: 5px 8px; border-radius: 999px; background: #e9f3fc; color: #075c9f; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .pa04-save-state.error, .pa04-save-state.conflict { background: #fff0ef; color: #a73737; }
 .pa04-save-state.saving { background: #fff7e5; color: #8c6515; }

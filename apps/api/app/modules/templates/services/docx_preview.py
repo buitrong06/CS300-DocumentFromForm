@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 from collections import defaultdict
 from html import escape
@@ -12,7 +13,28 @@ from app.modules.templates.schemas import FormGeneration
 from app.modules.templates.services.docx_analyzer import NS, W
 
 DOTTED_BLANK_RE = re.compile(r"(?:[.…·]\s*){8,}")
+BULLETED_DOTTED_LINE_RE = re.compile(r"^\s*[-+•–—]\s*(?:[.…·]\s*){3,}\s*$")
 SAFE_XML_PARSER = etree.XMLParser(resolve_entities=False, no_network=True)
+
+
+def _parse_optional_ooxml_int(value: str | None) -> int | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    try:
+        parsed = float(cleaned)
+    except ValueError:
+        return None
+    if not math.isfinite(parsed):
+        return None
+    return round(parsed)
+
+
+def _parse_ooxml_int(value: str | None, default: int) -> int:
+    parsed = _parse_optional_ooxml_int(value)
+    return default if parsed is None else parsed
 
 
 class DocxPreviewError(ValueError):
@@ -22,7 +44,15 @@ class DocxPreviewError(ValueError):
 class DocxPreviewRenderer:
     """Render the document's core OOXML layout into safe, readable preview HTML."""
 
+    def __init__(self) -> None:
+        self._long_text_field_ids: set[str] = set()
+        self._area_heights: dict[str, int] = {}
+
     def render(self, source: bytes, generation: FormGeneration) -> str:
+        # Use a per-call renderer instance so concurrent requests never share field metadata.
+        return type(self)()._render(source, generation)
+
+    def _render(self, source: bytes, generation: FormGeneration) -> str:
         try:
             with ZipFile(BytesIO(source)) as archive:
                 document = etree.fromstring(archive.read("word/document.xml"), SAFE_XML_PARSER)
@@ -30,9 +60,12 @@ class DocxPreviewRenderer:
             raise DocxPreviewError("The source DOCX cannot be rendered") from exc
 
         highlights: dict[str, list[tuple[int, int, str, str]]] = defaultdict(list)
+        long_text_field_ids: set[str] = set()
         for field in generation.candidates:
             if field.status.value == "rejected":
                 continue
+            if field.type.value == "long_text":
+                long_text_field_ids.add(field.id)
             for location in field.occurrences:
                 highlights[location.block_id].append(
                     (location.start, location.end, field.label, field.id)
@@ -43,13 +76,22 @@ class DocxPreviewRenderer:
             raise DocxPreviewError("The source DOCX has no document body")
         section = body.find("w:sectPr", NS)
         page_size = section.find("w:pgSz", NS) if section is not None else None
-        page_width = int(page_size.get(f"{{{W}}}w", "11906")) if page_size is not None else 11906
-        page_height = int(page_size.get(f"{{{W}}}h", "16838")) if page_size is not None else 16838
+        page_width = _parse_ooxml_int(page_size.get(f"{{{W}}}w"), 11906) if page_size is not None else 11906
+        page_height = _parse_ooxml_int(page_size.get(f"{{{W}}}h"), 16838) if page_size is not None else 16838
         margins = section.find("w:pgMar", NS) if section is not None else None
         page_style = f"width:{page_width / 15:.2f}px;min-height:{page_height / 15:.2f}px"
         if margins is not None:
-            page_style += f";padding:{int(margins.get(f'{{{W}}}top', '1134')) / 15:.2f}px {int(margins.get(f'{{{W}}}right', '1134')) / 15:.2f}px {int(margins.get(f'{{{W}}}bottom', '1134')) / 15:.2f}px {int(margins.get(f'{{{W}}}left', '1701')) / 15:.2f}px"
-        suppressed_paragraphs = self._add_unlabeled_dotted_blanks(body, "body", highlights)
+            top_margin = _parse_ooxml_int(margins.get(f"{{{W}}}top"), 1134)
+            right_margin = _parse_ooxml_int(margins.get(f"{{{W}}}right"), 1134)
+            bottom_margin = _parse_ooxml_int(margins.get(f"{{{W}}}bottom"), 1134)
+            left_margin = _parse_ooxml_int(margins.get(f"{{{W}}}left"), 1701)
+            page_style += f";padding:{top_margin / 15:.2f}px {right_margin / 15:.2f}px {bottom_margin / 15:.2f}px {left_margin / 15:.2f}px"
+        area_heights: dict[str, int] = {}
+        suppressed_paragraphs = self._add_unlabeled_dotted_blanks(
+            body, "body", highlights, area_heights
+        )
+        self._long_text_field_ids = long_text_field_ids
+        self._area_heights = area_heights
         return f'<div class="docx-preview-page" style="{page_style}">{self._container_html(body, "body", highlights, suppressed_paragraphs)}</div>'
 
     def _add_unlabeled_dotted_blanks(
@@ -57,6 +99,7 @@ class DocxPreviewRenderer:
         container: etree._Element,
         path: str,
         highlights: dict[str, list[tuple[int, int, str, str]]],
+        area_heights: dict[str, int],
     ) -> set[str]:
         """Render unlabelled dotted lines, grouping consecutive answer lines into one area."""
         suppressed: set[str] = set()
@@ -69,7 +112,7 @@ class DocxPreviewRenderer:
             if child.tag == f"{{{W}}}p":
                 block_id = f"{path}/p:{paragraph_index}"
                 text = self._paragraph_text(child)
-                # A run of paragraphs made solely of dotted lines is one large
+                # A run of paragraphs made solely of dotted or bulleted-dotted lines is one large
                 # multiline answer area in the source form, not many fields.
                 area_end = index + 1
                 area_paragraphs = [child]
@@ -77,17 +120,31 @@ class DocxPreviewRenderer:
                     while (
                         area_end < len(children)
                         and children[area_end].tag == f"{{{W}}}p"
+                        and not highlights.get(f"{path}/p:{paragraph_index + len(area_paragraphs)}")
                         and re.fullmatch(r"[\s.…·]{8,}", self._paragraph_text(children[area_end]))
                     ):
                         area_paragraphs.append(children[area_end])
                         area_end += 1
+                elif highlights.get(block_id) and BULLETED_DOTTED_LINE_RE.match(text):
+                    while (
+                        area_end < len(children)
+                        and children[area_end].tag == f"{{{W}}}p"
+                        and not highlights.get(f"{path}/p:{paragraph_index + len(area_paragraphs)}")
+                        and BULLETED_DOTTED_LINE_RE.match(self._paragraph_text(children[area_end]))
+                    ):
+                        area_paragraphs.append(children[area_end])
+                        area_end += 1
                 if len(area_paragraphs) > 1:
-                    field_id = f"preview-area-{len(area_paragraphs)}"
-                    match = DOTTED_BLANK_RE.search(text)
-                    if match:
-                        highlights[block_id].append(
-                            (match.start(), match.end(), "Thông tin cần điền", field_id)
-                        )
+                    if highlights.get(block_id):
+                        for _, _, _, field_id in highlights[block_id]:
+                            area_heights[field_id] = len(area_paragraphs) * 38
+                    else:
+                        field_id = f"preview-area-{len(area_paragraphs)}"
+                        match = DOTTED_BLANK_RE.search(text)
+                        if match:
+                            highlights[block_id].append(
+                                (match.start(), match.end(), "Thông tin cần điền", field_id)
+                            )
                     for offset in range(1, len(area_paragraphs)):
                         suppressed.add(f"{path}/p:{paragraph_index + offset}")
                     paragraph_index += len(area_paragraphs)
@@ -115,7 +172,10 @@ class DocxPreviewRenderer:
                     for cell_index, cell in enumerate(row.findall("w:tc", NS)):
                         suppressed.update(
                             self._add_unlabeled_dotted_blanks(
-                                cell, f"{table_path}/r:{row_index}/c:{cell_index}", highlights
+                                cell,
+                                f"{table_path}/r:{row_index}/c:{cell_index}",
+                                highlights,
+                                area_heights,
                             )
                         )
             index += 1
@@ -180,7 +240,7 @@ class DocxPreviewRenderer:
         suppressed: set[str],
     ) -> str:
         grid = table.findall("w:tblGrid/w:gridCol", NS)
-        grid_widths = [int(col.get(f"{{{W}}}w", "0")) for col in grid]
+        grid_widths = [_parse_ooxml_int(col.get(f"{{{W}}}w"), 0) for col in grid]
         table_width = sum(grid_widths)
         rows: list[str] = []
         for row_index, row in enumerate(table.findall("w:tr", NS)):
@@ -192,7 +252,7 @@ class DocxPreviewRenderer:
                 cell = row_cells[cell_index]
                 cell_path = f"{table_path}/r:{row_index}/c:{cell_index}"
                 span_node = cell.find("w:tcPr/w:gridSpan", NS)
-                colspan = int(span_node.get(f"{{{W}}}val", "1")) if span_node is not None else 1
+                colspan = max(1, _parse_ooxml_int(span_node.get(f"{{{W}}}val"), 1)) if span_node is not None else 1
                 field = next(
                     (
                         item
@@ -256,8 +316,9 @@ class DocxPreviewRenderer:
         width = width_node.get(f"{{{W}}}w") if width_node is not None else None
         width_type = width_node.get(f"{{{W}}}type") if width_node is not None else None
         table_style = ' style="table-layout:fixed"'
-        if width and width_type == "dxa" and width != "0":
-            table_style = f' style="table-layout:fixed;width:{int(width) / 15:.2f}px"'
+        parsed_width = _parse_optional_ooxml_int(width)
+        if parsed_width and width_type == "dxa":
+            table_style = f' style="table-layout:fixed;width:{parsed_width / 15:.2f}px"'
         return (
             f'<table class="docx-preview-table"{table_style}><tbody>{"".join(rows)}</tbody></table>'
         )
@@ -279,22 +340,25 @@ class DocxPreviewRenderer:
         ppr = paragraph.find("w:pPr", NS)
         spacing = ppr.find("w:spacing", NS) if ppr is not None else None
         if spacing is not None:
-            before, after = spacing.get(f"{{{W}}}before"), spacing.get(f"{{{W}}}after")
-            if before:
-                paragraph_style += f";margin-top:{int(before) / 15:.2f}px"
-            if after:
-                paragraph_style += f";margin-bottom:{int(after) / 15:.2f}px"
-            line = spacing.get(f"{{{W}}}line")
-            if line and spacing.get(f"{{{W}}}lineRule") == "exact":
-                paragraph_style += f";line-height:{int(line) / 15:.2f}px"
+            before = _parse_optional_ooxml_int(spacing.get(f"{{{W}}}before"))
+            after = _parse_optional_ooxml_int(spacing.get(f"{{{W}}}after"))
+            if before is not None:
+                paragraph_style += f";margin-top:{before / 15:.2f}px"
+            if after is not None:
+                paragraph_style += f";margin-bottom:{after / 15:.2f}px"
+            line = _parse_optional_ooxml_int(spacing.get(f"{{{W}}}line"))
+            if line is not None and spacing.get(f"{{{W}}}lineRule") == "exact":
+                paragraph_style += f";line-height:{line / 15:.2f}px"
         indent = ppr.find("w:ind", NS) if ppr is not None else None
         if indent is not None:
-            left = indent.get(f"{{{W}}}left") or indent.get(f"{{{W}}}start")
-            first = indent.get(f"{{{W}}}firstLine")
-            if left:
-                paragraph_style += f";margin-left:{int(left) / 15:.2f}px"
-            if first:
-                paragraph_style += f";text-indent:{int(first) / 15:.2f}px"
+            left = _parse_optional_ooxml_int(
+                indent.get(f"{{{W}}}left") or indent.get(f"{{{W}}}start")
+            )
+            first = _parse_optional_ooxml_int(indent.get(f"{{{W}}}firstLine"))
+            if left is not None:
+                paragraph_style += f";margin-left:{left / 15:.2f}px"
+            if first is not None:
+                paragraph_style += f";text-indent:{first / 15:.2f}px"
         text_offset = 0
         runs: list[str] = []
         floating: list[str] = []
@@ -433,9 +497,9 @@ class DocxPreviewRenderer:
         if properties is not None:
             size = properties.find("w:sz", NS)
             color = properties.find("w:color", NS)
-            raw_size = size.get(f"{{{W}}}val") if size is not None else None
-            if raw_size:
-                styles.append(f"font-size:{int(raw_size) / 2:g}pt")
+            raw_size = _parse_optional_ooxml_int(size.get(f"{{{W}}}val")) if size is not None else None
+            if raw_size is not None:
+                styles.append(f"font-size:{raw_size / 2:g}pt")
             raw_color = color.get(f"{{{W}}}val") if color is not None else None
             if isinstance(raw_color, str) and re.fullmatch(r"[0-9a-fA-F]{6}", raw_color):
                 styles.append(f"color:#{raw_color}")
@@ -481,7 +545,10 @@ class DocxPreviewRenderer:
         parts: list[str] = []
         position = 0
         for start, end, label, field_id in sorted(highlights):
-            if end <= offset or start >= offset + len(text):
+            if start == end:
+                if start < offset or start >= offset + len(text):
+                    continue
+            elif end <= offset or start >= offset + len(text):
                 continue
             local_start = max(0, start - offset)
             local_end = min(len(text), end - offset)
@@ -502,6 +569,12 @@ class DocxPreviewRenderer:
         return "".join(parts)
 
     def _form_control(self, label: str, field_id: str, *, source_length: int = 0) -> str:
+        area_height = getattr(self, "_area_heights", {}).get(field_id)
+        if area_height:
+            return (
+                f'<textarea class="docx-form-field docx-form-field-area" data-field-id="{escape(field_id)}" '
+                f'aria-label="{escape(label)}" title="{escape(label)}" style="height:{area_height}px"></textarea>'
+            )
         area = re.fullmatch(r"preview-area-(\d+)", field_id)
         if area:
             height = int(area.group(1)) * 38
@@ -509,7 +582,7 @@ class DocxPreviewRenderer:
                 f'<textarea class="docx-form-field docx-form-field-area" data-field-id="{escape(field_id)}" '
                 f'aria-label="{escape(label)}" title="{escape(label)}" style="height:{height}px"></textarea>'
             )
-        if any(
+        if field_id in getattr(self, "_long_text_field_ids", set()) or any(
             term in label.casefold()
             for term in ("nội dung", "mô tả", "lý do", "trình bày", "ý kiến")
         ):

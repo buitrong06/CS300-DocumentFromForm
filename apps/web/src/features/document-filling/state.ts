@@ -36,18 +36,14 @@ export function isRealEdit(
   return (values[fieldKey] ?? "") !== next;
 }
 
-export const PREVIEW_DEBOUNCE_MS = 2_000;
-
 /**
- * How long to wait before rendering a preview, or null to schedule nothing yet.
- * The wait counts from the last edit, so the autosave delay is part of it.
+ * Delay before requesting a new PDF preview snapshot.
+ * Renders immediately on initial open, pauses while typing/saving, and debounces after autosave.
  */
-export function previewDelayMs(
-  state: DraftSaveState,
-  lastEditAt: number | null,
-  now: number,
+export function previewRefreshDelayMs(
+  hasExistingPreview: boolean,
+  saveState: DraftSaveState,
 ): number | null {
-  if (state === "loading" || state === "unsaved" || state === "saving") return null;
-  if (lastEditAt === null) return 0;
-  return Math.max(0, PREVIEW_DEBOUNCE_MS - (now - lastEditAt));
+  if (saveState === "loading" || saveState === "unsaved" || saveState === "saving") return null;
+  return hasExistingPreview ? 1_200 : 0;
 }

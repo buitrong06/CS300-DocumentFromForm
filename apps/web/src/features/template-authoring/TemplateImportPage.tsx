@@ -6,7 +6,14 @@ import { DraftFieldInput } from "../document-filling/components/DraftFieldInput"
 import { BindingPicker } from "./components/BindingPicker";
 import { FieldEditor } from "./components/FieldEditor";
 import { FieldReviewActions } from "./components/FieldReviewActions";
-import { syncSourcePreviewSelection } from "./sourcePreviewSelection";
+import {
+  clampPreviewZoom,
+  computePreviewFitScale,
+  lockSourcePreviewControls,
+  resolveClickedFieldId,
+  syncSourcePreviewSelection,
+  syncSourcePreviewStatuses,
+} from "./sourcePreviewSelection";
 import {
   addBinding,
   manualField,
@@ -77,9 +84,13 @@ export function TemplateImportPage() {
   const fieldListScroll = useRef<HTMLDivElement>(null);
   const fieldSettingsScroll = useRef<HTMLDivElement>(null);
   const sourcePreviewScroll = useRef<HTMLDivElement>(null);
+  const sourcePaperRef = useRef<HTMLDivElement>(null);
   const [template, setTemplate] = useState<TemplateDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sourcePreview, setSourcePreview] = useState<{ templateId: number; html: string } | null>(null);
+  const [previewFitScale, setPreviewFitScale] = useState(1);
+  const [manualPreviewZoom, setManualPreviewZoom] = useState<number | null>(null);
+  const [paperNaturalSize, setPaperNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [presetOptions, setPresetOptions] = useState<FormattingPresetOption[]>([]);
   const [sourceMode, setSourceMode] = useState<"upload" | "preset">("upload");
   const [message, setMessage] = useState<string | null>(null);
@@ -166,11 +177,64 @@ export function TemplateImportPage() {
     [review],
   );
 
+  const effectivePreviewScale = manualPreviewZoom ?? previewFitScale;
+
+  useEffect(() => {
+    const viewport = sourcePreviewScroll.current;
+    const paper = sourcePaperRef.current;
+    if (!viewport || !paper || !previewHtml) return;
+
+    const measure = () => {
+      const page = paper.querySelector<HTMLElement>(".docx-preview-page") ?? paper;
+      const naturalWidth = page.offsetWidth || 794;
+      const naturalHeight = page.offsetHeight || 0;
+      const styles = window.getComputedStyle(viewport);
+      const padX =
+        (Number.parseFloat(styles.paddingLeft) || 0) +
+        (Number.parseFloat(styles.paddingRight) || 0);
+      const availableWidth = Math.max(0, viewport.clientWidth - padX - 4);
+      setPaperNaturalSize((current) =>
+        current && current.width === naturalWidth && current.height === naturalHeight
+          ? current
+          : { width: naturalWidth, height: naturalHeight },
+      );
+      setPreviewFitScale(computePreviewFitScale(availableWidth, naturalWidth));
+    };
+
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    const page = paper.querySelector<HTMLElement>(".docx-preview-page");
+    if (page) observer.observe(page);
+    return () => observer.disconnect();
+  }, [previewHtml]);
+
   useEffect(() => {
     if (sourcePreviewScroll.current && previewHtml) {
       syncSourcePreviewSelection(sourcePreviewScroll.current, selectedId);
     }
-  }, [previewHtml, selectedId]);
+  }, [effectivePreviewScale, previewHtml, selectedId]);
+
+  useEffect(() => {
+    if (!sourcePreviewScroll.current || !previewHtml) return;
+    lockSourcePreviewControls(sourcePreviewScroll.current);
+    const statuses = new Map(
+      (review?.candidates ?? []).map((candidate) => [candidate.id, candidate.status]),
+    );
+    syncSourcePreviewStatuses(sourcePreviewScroll.current, statuses);
+  }, [previewHtml, review?.candidates]);
+
+  function handleSourcePreviewClick(event: React.MouseEvent<HTMLDivElement>): void {
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-field-id]") : null;
+    if (!target) return;
+    if (target instanceof HTMLInputElement && target.type === "checkbox") {
+      event.preventDefault();
+    }
+    const knownIds = new Set((review?.candidates ?? []).map((candidate) => candidate.id));
+    const clickedId = resolveClickedFieldId(target.dataset.fieldId, knownIds);
+    if (clickedId) setSelectedId(clickedId);
+  }
 
   useEffect(() => {
     if (fieldSettingsScroll.current) fieldSettingsScroll.current.scrollTop = 0;
@@ -269,31 +333,31 @@ export function TemplateImportPage() {
     if (nextId !== null) setSelectedId(nextId);
   }
 
-  function createManualField(label: string, binding: SourceLocation): void {
-    if (!review) return;
-    const created = manualField(`manual-${crypto.randomUUID()}`, label, binding);
-    setCandidates([...review.candidates, created]);
-    setSelectedId(created.id);
-  }
-
-  function deleteSelected(): void {
-    if (!review || !selected) return;
-    setCandidates(review.candidates.filter((candidate) => candidate.id !== selected.id));
-    setSelectedId(null);
-  }
-
-  async function saveReview(): Promise<TemplateDraft | null> {
+  async function saveCandidates(
+    nextCandidates: FieldCandidate[],
+    successMessage = "Đã lưu cấu hình Field.",
+    nextSelectedId?: string | null,
+  ): Promise<TemplateDraft | null> {
     if (!template || !review) return null;
+    setCandidates(nextCandidates);
+    if (nextSelectedId !== undefined) setSelectedId(nextSelectedId);
     setBusy(true);
     setMessage(null);
     try {
       const saved = await saveTemplateReview(
         template.id,
         review.revision,
-        prepareForSave(review.candidates),
+        prepareForSave(nextCandidates),
       );
       replaceTemplate(saved);
-      setMessage("Đã lưu cấu hình Field.");
+      if (nextSelectedId !== undefined) {
+        setSelectedId(
+          nextSelectedId && saved.review?.candidates.some((c) => c.id === nextSelectedId)
+            ? nextSelectedId
+            : (saved.review?.candidates[0]?.id ?? null),
+        );
+      }
+      setMessage(successMessage);
       return saved;
     } catch (error) {
       setMessage(errorMessage(error));
@@ -301,6 +365,30 @@ export function TemplateImportPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function createManualField(label: string, binding: SourceLocation): void {
+    if (!review) return;
+    const created = manualField(`manual-${crypto.randomUUID()}`, label, binding);
+    void saveCandidates(
+      [...review.candidates, created],
+      `Đã tạo và lưu Field "${label}".`,
+      created.id,
+    );
+  }
+
+  function deleteSelected(): void {
+    if (!review || !selected) return;
+    void saveCandidates(
+      review.candidates.filter((candidate) => candidate.id !== selected.id),
+      "Đã xóa Field và cập nhật bản xem trước.",
+      null,
+    );
+  }
+
+  async function saveReview(): Promise<TemplateDraft | null> {
+    if (!template || !review) return null;
+    return saveCandidates(review.candidates);
   }
 
   async function openTestMode(): Promise<void> {
@@ -578,11 +666,71 @@ export function TemplateImportPage() {
         </section>
         <section className="pa04-card pa04-review-panel pa04-source-preview">
           <header className="pa04-review-heading">
-            <h2>DOCX nguồn</h2>
+            <div className="pa04-source-heading-row">
+              <h2>DOCX nguồn</h2>
+              {previewHtml && (
+                <div className="pa04-zoom-controls" aria-label="Thu phóng DOCX nguồn">
+                  <button
+                    type="button"
+                    className="pa04-zoom-btn"
+                    title="Thu nhỏ tài liệu"
+                    onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale - 0.1))}
+                  >
+                    −
+                  </button>
+                  <span className="pa04-zoom-value">{Math.round(effectivePreviewScale * 100)}%</span>
+                  <button
+                    type="button"
+                    className="pa04-zoom-btn"
+                    title="Phóng to tài liệu"
+                    onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale + 0.1))}
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    className={manualPreviewZoom === null ? "pa04-zoom-btn active" : "pa04-zoom-btn"}
+                    title="Tự vừa chiều rộng khung xem trước"
+                    onClick={() => setManualPreviewZoom(null)}
+                  >
+                    Vừa khung
+                  </button>
+                </div>
+              )}
+            </div>
+            <p className="pa04-help">
+              Bấm vào ô trên văn bản để chọn Field · Vàng: chờ duyệt · Xanh lá: đã duyệt · Xám: giữ cố định · Viền tím: đang chọn.
+            </p>
           </header>
           <div ref={sourcePreviewScroll} className="pa04-review-scroll pa04-preview-scroll" role="region" aria-label="Bản xem trước DOCX nguồn" tabIndex={0}>
             {previewHtml ? (
-              <div className="pa04-source-paper" dangerouslySetInnerHTML={previewMarkup} />
+              <div
+                className="pa04-source-stage"
+                style={
+                  paperNaturalSize
+                    ? {
+                        width: `${Math.round(paperNaturalSize.width * effectivePreviewScale)}px`,
+                        height: `${Math.round(paperNaturalSize.height * effectivePreviewScale)}px`,
+                      }
+                    : undefined
+                }
+              >
+                <div
+                  ref={sourcePaperRef}
+                  className="pa04-source-paper"
+                  style={
+                    paperNaturalSize
+                      ? {
+                          width: `${paperNaturalSize.width}px`,
+                          transform: `scale(${effectivePreviewScale})`,
+                          transformOrigin: "top left",
+                        }
+                      : undefined
+                  }
+                  onClick={handleSourcePreviewClick}
+                  dangerouslySetInnerHTML={previewMarkup}
+                />
+              </div>
             ) : (
               <p className="pa04-help">Đang tải bản xem trước…</p>
             )}
@@ -609,11 +757,17 @@ export function TemplateImportPage() {
                 disabled={template.status !== "draft"}
                 onChange={updateCandidate}
                 onRemoveBinding={(index) =>
-                  setCandidates(removeBinding(review.candidates, selected.id, index))
+                  void saveCandidates(
+                    removeBinding(review.candidates, selected.id, index),
+                    "Đã gỡ vị trí và cập nhật bản xem trước.",
+                  )
                 }
                 onMergeInto={(targetId) => {
-                  setCandidates(mergeFields(review.candidates, review.blocks, selected.id, targetId));
-                  setSelectedId(targetId);
+                  void saveCandidates(
+                    mergeFields(review.candidates, review.blocks, selected.id, targetId),
+                    "Đã gộp Field và cập nhật bản xem trước.",
+                    targetId,
+                  );
                 }}
                 onDelete={deleteSelected}
               />
@@ -626,7 +780,11 @@ export function TemplateImportPage() {
                 selectedLabel={selected?.label ?? null}
                 onCreate={createManualField}
                 onAttach={(binding) =>
-                  selected && setCandidates(addBinding(review.candidates, selected.id, binding))
+                  selected &&
+                  void saveCandidates(
+                    addBinding(review.candidates, selected.id, binding),
+                    "Đã thêm vị trí và cập nhật bản xem trước.",
+                  )
                 }
               />
             )}
