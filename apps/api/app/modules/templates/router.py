@@ -5,14 +5,11 @@ from typing import Annotated
 from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Response, status
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
-from app.core.models import User
-from app.modules.auth.dependencies import get_current_user
-from app.modules.auth.schemas import CurrentUser
+from app.modules.auth.dependencies import CurrentUserId
 from app.modules.templates.bindings import BindingError
 from app.modules.templates.schemas import (
     FillRequest,
@@ -36,16 +33,12 @@ router = APIRouter(prefix="/api/form-generations", tags=["form-generations"])
 
 
 def get_form_generation_store(
-    user: Annotated[CurrentUser, Depends(get_current_user)],
+    owner_id: CurrentUserId,
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> FormGenerationStore:
     if settings.storage_backend != "local":
         raise HTTPException(status_code=503, detail="Form generation requires local file storage")
-    with db.begin():
-        owner_id = db.scalar(select(User.id).where(User.firebase_uid == user.id, User.is_active))
-    if owner_id is None:
-        raise HTTPException(status_code=403, detail="An active account is required")
     return FormGenerationStore(db, owner_id, Path(settings.storage_local_dir))
 
 

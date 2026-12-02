@@ -9,8 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
-from app.modules.auth.dependencies import get_current_user
-from app.modules.auth.schemas import CurrentUser
+from app.modules.auth.dependencies import CurrentUserId
 from app.modules.templates.bindings import BindingError
 from app.modules.templates.lifecycle import (
     ContentCheckView,
@@ -18,7 +17,6 @@ from app.modules.templates.lifecycle import (
     TemplateDraftView,
     TemplatePublishError,
     TemplateSummary,
-    active_owner_id,
     create_preset_template,
     create_uploaded_template,
     fields_for_template,
@@ -40,27 +38,12 @@ from app.modules.validation.service import check_values
 router = APIRouter(prefix="/api/templates", tags=["templates"])
 
 
-def get_template_owner_id(
-    user: Annotated[CurrentUser, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
-) -> int:
-    with db.begin():
-        owner_id = active_owner_id(db, user.id)
-    if owner_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="An active account is required",
-        )
-    return owner_id
-
-
 def require_local_storage(settings: Settings) -> Path:
     if settings.storage_backend != "local":
         raise HTTPException(status_code=503, detail="PA04 currently requires local file storage")
     return Path(settings.storage_local_dir)
 
 
-OwnerId = Annotated[int, Depends(get_template_owner_id)]
 Database = Annotated[Session, Depends(get_db)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
@@ -72,7 +55,7 @@ AppSettings = Annotated[Settings, Depends(get_settings)]
 )
 def create_uploaded_docx_template(
     content: Annotated[bytes, Body(media_type=DOCX_MEDIA_TYPE)],
-    owner_id: OwnerId,
+    owner_id: CurrentUserId,
     db: Database,
     settings: AppSettings,
     x_filename: Annotated[str | None, Header(alias="X-Filename")] = None,
@@ -97,7 +80,7 @@ def create_uploaded_docx_template(
 @router.post("/from-preset", response_model=TemplateDraftView, status_code=status.HTTP_201_CREATED)
 def create_preset_template_draft(
     request: CreatePresetTemplateRequest,
-    owner_id: OwnerId,
+    owner_id: CurrentUserId,
     db: Database,
     settings: AppSettings,
 ) -> TemplateDraftView:
@@ -108,13 +91,13 @@ def create_preset_template_draft(
 
 
 @router.get("", response_model=list[TemplateSummary])
-def list_template_library(owner_id: OwnerId, db: Database) -> list[TemplateSummary]:
+def list_template_library(owner_id: CurrentUserId, db: Database) -> list[TemplateSummary]:
     with db.begin():
         return list_templates(db, owner_id)
 
 
 @router.get("/{template_id}", response_model=TemplateDraftView)
-def get_template(template_id: int, owner_id: OwnerId, db: Database) -> TemplateDraftView:
+def get_template(template_id: int, owner_id: CurrentUserId, db: Database) -> TemplateDraftView:
     with db.begin():
         row = owned_template(db, owner_id, template_id)
         if row is None:
@@ -125,7 +108,7 @@ def get_template(template_id: int, owner_id: OwnerId, db: Database) -> TemplateD
 
 @router.get("/{template_id}/source-preview", response_class=Response)
 def get_template_source_preview(
-    template_id: int, owner_id: OwnerId, db: Database, settings: AppSettings
+    template_id: int, owner_id: CurrentUserId, db: Database, settings: AppSettings
 ) -> Response:
     storage_dir = require_local_storage(settings)
     with db.begin():
@@ -151,7 +134,7 @@ def get_template_source_preview(
 def update_template_field_review(
     template_id: int,
     patch: GenerationPatch,
-    owner_id: OwnerId,
+    owner_id: CurrentUserId,
     db: Database,
     settings: AppSettings,
 ) -> TemplateDraftView:
@@ -174,7 +157,7 @@ def update_template_field_review(
 def test_fill_template(
     template_id: int,
     request: FillRequest,
-    owner_id: OwnerId,
+    owner_id: CurrentUserId,
     db: Database,
     settings: AppSettings,
 ) -> Response:
@@ -198,7 +181,7 @@ def test_fill_template(
 
 @router.post("/{template_id}/test-check", response_model=ContentCheckView)
 def test_check_template(
-    template_id: int, request: FillRequest, owner_id: OwnerId, db: Database
+    template_id: int, request: FillRequest, owner_id: CurrentUserId, db: Database
 ) -> ContentCheckView:
     with db.begin():
         if owned_template(db, owner_id, template_id) is None:
@@ -216,7 +199,9 @@ def test_check_template(
 
 
 @router.post("/{template_id}/publish", response_model=TemplateDraftView)
-def publish_template_draft(template_id: int, owner_id: OwnerId, db: Database) -> TemplateDraftView:
+def publish_template_draft(
+    template_id: int, owner_id: CurrentUserId, db: Database
+) -> TemplateDraftView:
     try:
         published = publish_template(db, owner_id, template_id)
     except TemplatePublishError as exc:

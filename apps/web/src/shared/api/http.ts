@@ -1,5 +1,39 @@
 export const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:8000";
 
+const DEV_PERSONA_STORAGE_KEY = "docfill.dev_persona_uid";
+
+export function getDevPersonaUid(): string | null {
+  try {
+    return typeof window !== "undefined" ? window.localStorage.getItem(DEV_PERSONA_STORAGE_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setDevPersonaUid(uid: string | null): void {
+  try {
+    if (typeof window === "undefined") return;
+    if (!uid) {
+      window.localStorage.removeItem(DEV_PERSONA_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(DEV_PERSONA_STORAGE_KEY, uid);
+    }
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
+
+function withAuthHeaders(init?: RequestInit): RequestInit | undefined {
+  const personaUid = getDevPersonaUid();
+  if (!personaUid) return init;
+
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer dev:${personaUid}`);
+  }
+  return { ...init, headers };
+}
+
 interface ErrorBody {
   detail?: unknown;
 }
@@ -42,13 +76,13 @@ function errorMessage(detail: unknown): string {
 }
 
 export async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, init);
+  const response = await fetch(`${API_BASE}${path}`, withAuthHeaders(init));
   if (!response.ok) throw await errorFrom(response);
   return response.json() as Promise<T>;
 }
 
 export async function apiText(path: string, init?: RequestInit): Promise<string> {
-  const response = await fetch(`${API_BASE}${path}`, init);
+  const response = await fetch(`${API_BASE}${path}`, withAuthHeaders(init));
   if (!response.ok) throw await errorFrom(response);
   return response.text();
 }
@@ -68,7 +102,7 @@ function filenameFrom(contentDisposition: string | null): string | null {
 }
 
 export async function apiDownload(path: string, init?: RequestInit): Promise<ApiDownload> {
-  const response = await fetch(`${API_BASE}${path}`, init);
+  const response = await fetch(`${API_BASE}${path}`, withAuthHeaders(init));
   if (!response.ok) throw await errorFrom(response);
   return {
     blob: await response.blob(),
