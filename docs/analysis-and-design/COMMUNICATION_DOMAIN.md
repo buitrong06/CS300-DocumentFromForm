@@ -26,7 +26,7 @@ This specification defines the domain rules for assigning, delegating, completin
 - **Vertical vs. Internal Context**:
   - *Superior Workspace*: An organization or upper unit assigns a Parent Task (e.g., Task `#100`) to department representatives.
   - *Internal Workspace*: A department representative (Parent Assignee) creates Subtasks (e.g., Subtask `#101`) within their internal workspace to delegate selected fields to team members.
-- **Access Isolation**: By default, tasks, drafts, submissions, and discussions inside a workspace are visible only to authorized members of that workspace (and workspace administrators). Subtask assignees never automatically gain visibility into the Parent Task, the superior workspace, or other recipients' drafts/submissions.
+- **Access Isolation**: By default, tasks, drafts, submissions, and discussions inside a workspace are visible only to authorized participants (Assigner / Assignee) of that task within the workspace; workspace administrators who are neither Assigner nor Assignee may view task listings, progress aggregates, and manage lifecycle actions (cancel/reassign), but do not automatically gain read access to drafts, submissions, or discussions (`DEC-026`). Subtask assignees never automatically gain visibility into the Parent Task, the superior workspace, or other recipients' drafts/submissions.
 - **Workspace Administration & Cross-Workspace Verification (`DEC-011` / `D1`)**:
   - *Workspace Creation & Roles*: Any authenticated user may create a new `Workspace` and automatically becomes its initial administrator (`role = 'admin'`, `can_assign = true` in `workspace_members`). Only workspace `admin`s may add/remove members or toggle `can_assign`.
   - *Parent Task Authorization*: Creating a Parent Task in workspace $W$ requires the actor to be a member of $W$ with `can_assign = true` (or `role = 'admin'`), and all selected assignees must be active members of $W$.
@@ -80,7 +80,7 @@ This specification defines the domain rules for assigning, delegating, completin
 
 - **Scoped Submit Gatekeeper (`UC-B04 A1`)**: Before creating a `Submission`, the system validates deterministic rules (`required` fields and `auto_rules`) strictly across the fields the Assignee is authorized to edit (all fillable fields $F$ for a Parent Task, or only the delegated `editable` fields $S$ in `task_field_scopes` for a Subtask—never blocking a Subtask over fields outside $S$). Broken deterministic rules block submission; LLM findings (`ai_criteria`) are warnings only and never block submission. The check summary is recorded in `verification_summary`.
 - Each **Submit** action creates a new **immutable** `Submission` snapshot linked to `task_id`, `assignment_id`, `submitted_by`, `created_at`, `template_id`, `source_draft_version`, `field_values_snapshot` (containing only the authorized editable fields), and `verification_summary`, and atomically updates `task_assignments.latest_submission_id` to point to the new snapshot.
-- **Draft Remains Unlocked**: Submitting a snapshot **never locks** the `DocumentDraft`. The Assignee may continue editing their Draft immediately after submitting (without waiting for a `Request Revision` decision) and may submit newer snapshots at any time. Subsequent edits to the Draft never mutate previously created `Submission` records.
+- **Draft Remains Unlocked**: Submitting a snapshot **never locks** the `DocumentDraft`. The Assignee may continue editing their Draft immediately after submitting (without waiting for a `Request Revision` decision) and may submit newer snapshots while the Assignment has not reached a terminal state (`APPROVED` or `CANCELLED`, per `DEC-025`). Once an Assignment is `APPROVED`, the Draft remains unlocked for viewing, editing, or export, while new `Submit` calls are rejected with `409 ASSIGNMENT_ALREADY_APPROVED`. Subsequent edits to the Draft never mutate previously created `Submission` records.
 
 ### 5.4. Snapshot-Bound Review
 
@@ -110,7 +110,7 @@ This specification defines the domain rules for assigning, delegating, completin
 ## 7. Task Communication and Visibility
 
 - Every Task has a task-scoped discussion thread for clarifications, updates, review feedback, and activity history.
-- Messages and comments (`task_comments`) are bound to `task_id` and `author_id`, storing plain text in `body` and an array of validated span objects in `mentions` (`JSONB`), while formal review decisions and feedback are bound to `submission_id` in `submission_reviews`.
+- Messages and comments (`task_comments`) are bound to `task_id` (`NOT NULL`), `author_id`, and an optional `assignment_id` (`NULL` for the shared task-level channel; non-`NULL` with composite FK `(assignment_id, task_id)` to `task_assignments(id, task_id)` for the private Assigner ↔ Assignee channel, per `DEC-026`), storing plain text in `body` and an array of validated span objects in `mentions` (`JSONB`), while formal review decisions and feedback are bound to `submission_id` in `submission_reviews`.
 - **In-Scope `@mention` Span Format & Validation (`UC-B07`, `DEC-018`)**:
   - A single message in `task_comments` may mention zero, one, or multiple fields and submissions within the task's authorized scope using `offset` + `length` character spans into `body` (distinguishing real selected `@mentions` from plain-text `@...` substrings):
     ```json
@@ -139,7 +139,7 @@ This specification defines the domain rules for assigning, delegating, completin
       "created_at": "2026-11-23T09:50:00Z"
     }
     ```
-  - Before persisting a comment, the backend validates every span in `mentions`: (1) `offset` and `length` must fall within `body` without overlapping; (2) every `"field"` mention must belong to `tasks.template_id` (and lie within `task_field_scopes` if the author is a Subtask Assignee); (3) every `"submission"` mention must belong to `task_id` and respect recipient isolation (`I4`: an Assignee may only mention their own submissions, whereas the Task Assigner may mention any submission on that task).
+  - Before persisting a comment, the backend validates every span in `mentions`: (1) `offset` and `length` must fall within `body` without overlapping; (2) every `"field"` mention must belong to `tasks.template_id` (and lie within `task_field_scopes` if the author is a Subtask Assignee); (3) every `"submission"` mention is permitted **only** in the private Assignment channel (`assignment_id IS NOT NULL`, per `DEC-026`) and must belong to that `assignment_id` (preventing cross-recipient leakage or orphaned replies in multi-assignee tasks).
 - Visibility follows workspace and assignment scope:
   - Superior workspace members with task access see the Parent Task and Parent Submissions.
   - The Parent Assignee sees the Parent Draft, all Subtasks they created in the internal workspace, and all internal Submissions.
