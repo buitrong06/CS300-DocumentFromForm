@@ -6,14 +6,12 @@ import {
   type FillDocumentValues,
 } from './state';
 import { OverviewScreen } from './screens/OverviewScreen';
-import { TaskTrackScreen } from './screens/TaskTrackScreen';
 import { AssignTaskScreen } from './screens/AssignTaskScreen';
 import { FormFillingScreen } from './screens/FormFillingScreen';
 import { ContentCheckResultScreen } from './screens/ContentCheckResultScreen';
 import { ExportDocumentScreen } from './screens/ExportDocumentScreen';
 import { PresetsScreen } from './screens/PresetsScreen';
 import { TeamScreen } from './screens/TeamScreen';
-import { InboxScreen } from './screens/InboxScreen';
 import { LoginScreen, ProfileScreen, WorkspaceScreen } from './screens/AccountScreens';
 import './styles.css';
 import './pa04.css';
@@ -31,6 +29,41 @@ const LibraryPage = lazy(async () => {
 const DraftEditorPage = lazy(async () => {
   const module = await import('../features/document-filling/DraftEditorPage');
   return { default: module.DraftEditorPage };
+});
+
+const WorkspacesPage = lazy(async () => {
+  const module = await import('../features/workspaces/WorkspacesPage');
+  return { default: module.WorkspacesPage };
+});
+
+const WorkspaceDetailPage = lazy(async () => {
+  const module = await import('../features/workspaces/WorkspaceDetailPage');
+  return { default: module.WorkspaceDetailPage };
+});
+
+const CreateTaskPage = lazy(async () => {
+  const module = await import('../features/tasks/CreateTaskPage');
+  return { default: module.CreateTaskPage };
+});
+
+const MyTasksPage = lazy(async () => {
+  const module = await import('../features/tasks/MyTasksPage');
+  return { default: module.MyTasksPage };
+});
+
+const TaskDetailPage = lazy(async () => {
+  const module = await import('../features/tasks/TaskDetailPage');
+  return { default: module.TaskDetailPage };
+});
+
+const SubmissionDetailPage = lazy(async () => {
+  const module = await import('../features/submissions/SubmissionDetailPage');
+  return { default: module.SubmissionDetailPage };
+});
+
+const InboxPage = lazy(async () => {
+  const module = await import('../features/apply-inbox/InboxPage');
+  return { default: module.InboxPage };
 });
 
 // Route keys keep unsaved editor state local to one template or Draft.
@@ -53,17 +86,35 @@ interface PageMeta {
 const META_BY_PATH: Record<string, PageMeta> = {
   '/app': { breadcrumb: 'Workspace / Tổng quan', title: 'Tổng quan người giao', sub: 'Theo dõi tiến độ người nhận, hạn nộp, bài nộp lỗi và phản hồi.' },
   '/app/overview': { breadcrumb: 'Workspace / Tổng quan', title: 'Tổng quan người giao', sub: 'Theo dõi tiến độ người nhận, hạn nộp, bài nộp lỗi và phản hồi.' },
-  '/app/tasks': { breadcrumb: 'Công việc / Theo dõi', title: 'Theo dõi công việc' },
+  '/app/workspaces': { breadcrumb: 'Không gian làm việc', title: 'Không gian làm việc', sub: 'Quản lý Workspace, thành viên và công việc được giao.' },
+  '/app/tasks': { breadcrumb: 'Công việc / Việc của tôi', title: 'Việc của tôi', sub: 'Theo dõi các công việc được giao và tiến độ nộp bài.' },
   '/app/tasks/assign': { breadcrumb: 'Công việc / Giao việc', title: 'Giao việc', sub: 'Gửi biểu mẫu kèm bộ tài liệu cho người nhận.' },
   '/app/tasks/fill': { breadcrumb: 'Công việc / Điền biểu mẫu', title: 'Điền biểu mẫu' },
   '/app/tasks/check': { breadcrumb: 'Không gian làm việc / Kết quả kiểm tra', title: 'Kết quả kiểm tra nội dung', sub: 'Xem lỗi xác định, cảnh báo ngữ nghĩa và bằng chứng cho từng kết quả.' },
   '/app/tasks/export': { breadcrumb: 'Không gian làm việc / Xuất tài liệu', title: 'Xuất tài liệu', sub: 'Chọn định dạng và tải tài liệu đã được kiểm tra.' },
   '/app/presets': { breadcrumb: 'Workspace / Preset', title: 'Thư viện preset', sub: 'Quy chuẩn định dạng để tạo mẫu và dựng file xuất.' },
   '/app/team': { breadcrumb: 'Workspace / Nhóm', title: 'Nhóm và workspace', sub: 'Giao việc, trao đổi và theo dõi tài liệu trong workspace.' },
-  '/app/inbox': { breadcrumb: 'Workspace / Communication', title: 'Communication', sub: 'Collaborate on form changes with contextual review threads.' },
+  '/app/inbox': { breadcrumb: 'Thông báo', title: 'Thông báo', sub: 'Cập nhật giao việc, bài nộp, duyệt, hủy việc và thảo luận.' },
   '/app/workspace': { breadcrumb: 'Tài khoản / Workspace', title: 'Chọn workspace', sub: 'Chọn nơi bạn muốn làm việc.' },
   '/app/profile': { breadcrumb: 'Tài khoản / Hồ sơ', title: 'Hồ sơ cá nhân', sub: 'Quản lý thông tin tài khoản và workspace.' },
 };
+
+function resolvePageMeta(pathname: string): PageMeta {
+  if (META_BY_PATH[pathname]) return META_BY_PATH[pathname];
+  if (matchPath('/app/workspaces/:workspaceId/tasks/new', pathname)) {
+    return { breadcrumb: 'Không gian làm việc / Giao việc', title: 'Giao việc mới' };
+  }
+  if (matchPath('/app/workspaces/:workspaceId', pathname)) {
+    return { breadcrumb: 'Không gian làm việc / Chi tiết', title: 'Chi tiết Workspace' };
+  }
+  if (matchPath('/app/tasks/:taskId/submissions/:submissionId', pathname)) {
+    return { breadcrumb: 'Công việc / Bài nộp', title: 'Chi tiết bài nộp' };
+  }
+  if (matchPath('/app/tasks/:taskId', pathname)) {
+    return { breadcrumb: 'Công việc / Chi tiết', title: 'Chi tiết công việc' };
+  }
+  return META_BY_PATH['/app/overview'];
+}
 
 export function FigmaApp() {
   const { pathname } = useLocation();
@@ -80,7 +131,7 @@ export function FigmaApp() {
   };
 
   const isPA04 = Boolean(matchPath('/app/forms/*', pathname) || matchPath('/app/drafts/:id', pathname));
-  const meta = META_BY_PATH[pathname] ?? META_BY_PATH['/app/overview'];
+  const meta = resolvePageMeta(pathname);
 
   return (
     <div className={isPA04 ? 'fapp-shell fapp-pa04' : 'fapp-shell'} lang="vi">
@@ -114,7 +165,10 @@ export function FigmaApp() {
               <Route path="forms/finalize" element={<Navigate to="/app/forms" replace />} />
               <Route path="forms/:templateId" element={<TemplatePage />} />
               <Route path="drafts/:draftId" element={<DraftPage />} />
-              <Route path="tasks" element={<TaskTrackScreen />} />
+              <Route path="workspaces" element={<WorkspacesPage />} />
+              <Route path="workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
+              <Route path="workspaces/:workspaceId/tasks/new" element={<CreateTaskPage />} />
+              <Route path="tasks" element={<MyTasksPage />} />
               <Route path="tasks/assign" element={<AssignTaskScreen />} />
               <Route
                 path="tasks/fill"
@@ -131,9 +185,11 @@ export function FigmaApp() {
                 path="tasks/export"
                 element={<ExportDocumentScreen values={fillValues} onNotify={notify} />}
               />
+              <Route path="tasks/:taskId/submissions/:submissionId" element={<SubmissionDetailPage />} />
+              <Route path="tasks/:taskId" element={<TaskDetailPage />} />
               <Route path="presets" element={<PresetsScreen />} />
               <Route path="team" element={<TeamScreen onNotify={notify} />} />
-              <Route path="inbox" element={<InboxScreen />} />
+              <Route path="inbox" element={<InboxPage />} />
               <Route path="workspace" element={<WorkspaceScreen />} />
               <Route path="profile" element={<ProfileScreen />} />
               <Route path="*" element={<Navigate to="/app/overview" replace />} />

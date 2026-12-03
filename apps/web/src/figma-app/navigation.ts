@@ -17,11 +17,12 @@ export type FigmaRoutePath =
   | '/app/team'
   | '/app/inbox'
   | '/app/workspace'
+  | '/app/workspaces'
   | '/app/profile'
   | '/app/login';
 
 export interface SidebarNavItem {
-  id: 'overview' | 'forms' | 'tasks' | 'presets' | 'team';
+  id: 'overview' | 'workspaces' | 'forms' | 'tasks' | 'inbox' | 'presets' | 'team';
   label: string;
   icon: string;
   path: FigmaRoutePath;
@@ -37,6 +38,13 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
     matchPrefixes: ['/app/overview'],
   },
   {
+    id: 'workspaces',
+    label: 'Không gian làm việc',
+    icon: '▦',
+    path: '/app/workspaces',
+    matchPrefixes: ['/app/workspaces'],
+  },
+  {
     id: 'forms',
     label: 'Biểu mẫu',
     icon: '▣',
@@ -45,10 +53,17 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
   },
   {
     id: 'tasks',
-    label: 'Công việc',
+    label: 'Việc của tôi',
     icon: '◉',
     path: '/app/tasks',
-    matchPrefixes: ['/app/tasks', '/app/inbox'],
+    matchPrefixes: ['/app/tasks'],
+  },
+  {
+    id: 'inbox',
+    label: 'Thông báo',
+    icon: '◎',
+    path: '/app/inbox',
+    matchPrefixes: ['/app/inbox'],
   },
   {
     id: 'presets',
