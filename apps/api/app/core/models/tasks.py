@@ -98,6 +98,7 @@ class TaskAssignment(Base):
     __tablename__ = "task_assignments"
     __table_args__ = (
         UniqueConstraint("task_id", "assignee_id", name="uq_task_assignments_task_assignee"),
+        UniqueConstraint("id", "task_id", name="uq_task_assignments_id_task_id"),
         UniqueConstraint(
             "id", "task_id", "assignee_id", name="uq_task_assignments_id_task_assignee"
         ),

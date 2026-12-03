@@ -150,14 +150,33 @@ class FieldApplySource(Base):
 class TaskComment(Base):
     __tablename__ = "task_comments"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["assignment_id", "task_id"],
+            ["task_assignments.id", "task_assignments.task_id"],
+            ondelete="RESTRICT",
+            name="fk_task_comments_assignment_task",
+        ),
         Index("ix_task_comments_author_id", "author_id"),
         Index("ix_task_comments_task_created_asc", "task_id", text("created_at ASC")),
+        Index(
+            "ix_task_comments_task_assignment_created_asc",
+            "task_id",
+            "assignment_id",
+            text("created_at ASC"),
+            text("id ASC"),
+        ),
+        Index(
+            "ix_task_comments_assignment_id",
+            "assignment_id",
+            postgresql_where=text("assignment_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     task_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False
     )
+    assignment_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     author_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )

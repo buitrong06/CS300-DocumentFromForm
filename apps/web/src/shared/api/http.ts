@@ -1,3 +1,5 @@
+import type { ValidationResult } from "./contracts";
+
 export const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:8000";
 
 const DEV_PERSONA_STORAGE_KEY = "docfill.dev_persona_uid";
@@ -38,19 +40,46 @@ interface ErrorBody {
   detail?: unknown;
 }
 
+export interface ApiFieldError {
+  field: string;
+  code: string;
+  message: string;
+}
+
 export class ApiError extends Error {
+  readonly code?: string;
+  readonly fieldErrors?: ApiFieldError[];
+  readonly validation?: ValidationResult;
+
   constructor(
     message: string,
     readonly status: number,
+    readonly detail?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
+    if (typeof detail === "object" && detail !== null && !Array.isArray(detail)) {
+      const structured = detail as Record<string, unknown>;
+      if (typeof structured.code === "string") {
+        this.code = structured.code;
+      }
+      if (Array.isArray(structured.field_errors)) {
+        this.fieldErrors = structured.field_errors as ApiFieldError[];
+      }
+      if (
+        typeof structured.validation === "object" &&
+        structured.validation !== null &&
+        "findings" in structured.validation
+      ) {
+        this.validation = structured.validation as ValidationResult;
+      }
+    }
   }
 }
 
 async function errorFrom(response: Response): Promise<ApiError> {
   const body = (await response.json().catch(() => ({}))) as ErrorBody;
-  return new ApiError(errorMessage(body.detail), response.status);
+  return new ApiError(errorMessage(body.detail), response.status, body.detail);
 }
 
 function errorMessage(detail: unknown): string {
@@ -62,10 +91,13 @@ function errorMessage(detail: unknown): string {
       .filter((message): message is string => typeof message === "string");
     if (messages.length) return messages.join(" ");
   }
-  if (typeof detail === "object" && detail !== null && "findings" in detail) {
-    const findings = (detail as { findings?: unknown }).findings;
-    if (Array.isArray(findings)) {
-      const firstFailed = findings.find(
+  if (typeof detail === "object" && detail !== null) {
+    const obj = detail as { message?: unknown; findings?: unknown };
+    if (typeof obj.message === "string" && obj.message.trim().length > 0) {
+      return obj.message;
+    }
+    if ("findings" in obj && Array.isArray(obj.findings)) {
+      const firstFailed = obj.findings.find(
         (finding): finding is { status?: unknown; message?: unknown } =>
           typeof finding === "object" && finding !== null && (finding as { status?: unknown }).status === "failed",
       );
@@ -78,7 +110,13 @@ function errorMessage(detail: unknown): string {
 export async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, withAuthHeaders(init));
   if (!response.ok) throw await errorFrom(response);
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
+}
+
+export async function apiVoid(path: string, init?: RequestInit): Promise<void> {
+  const response = await fetch(`${API_BASE}${path}`, withAuthHeaders(init));
+  if (!response.ok) throw await errorFrom(response);
 }
 
 export async function apiText(path: string, init?: RequestInit): Promise<string> {

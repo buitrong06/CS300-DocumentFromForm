@@ -78,10 +78,17 @@ def test_composite_foreign_keys_and_invariants_present() -> None:
     }
     assert ("submissions.assignment_id", "submissions.id") in review_fk_targets
 
-    # 4. DEC-018: task_comments uses mentions JSONB instead of single submission_id
+    # 4. DEC-018 & DEC-026: task_comments uses mentions JSONB + nullable assignment_id channel
     comments_table = tables["task_comments"]
     assert "mentions" in comments_table.columns
     assert "submission_id" not in comments_table.columns
+    assert "assignment_id" in comments_table.columns
+    assert comments_table.columns["assignment_id"].nullable is True
+    comment_fk_targets = {
+        tuple(sorted(fk.target_fullname for fk in constraint.elements))
+        for constraint in comments_table.foreign_key_constraints
+    }
+    assert ("task_assignments.id", "task_assignments.task_id") in comment_fk_targets
 
 
 def test_postgresql_ddl_compiles_for_all_18_tables() -> None:

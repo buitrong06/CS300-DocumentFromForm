@@ -6,10 +6,17 @@ from app.core.config import get_settings
 from app.core.db import check_db_connection
 from app.modules.auth.router import router as auth_router
 from app.modules.drafts.router import router as drafts_router
+from app.modules.notifications.router import router as notifications_router
 from app.modules.presets.router import router as presets_router
 from app.modules.rendering.router import router as rendering_router
+from app.modules.submissions.apply_router import router as apply_router
+from app.modules.submissions.router import router as submissions_router
+from app.modules.tasks.comments_router import router as comments_router
+from app.modules.tasks.router import router as tasks_router
+from app.modules.tasks.subtasks_router import router as subtasks_router
 from app.modules.templates.router import router as form_generations_router
 from app.modules.templates.template_router import router as templates_router
+from app.modules.workspaces.router import router as workspaces_router
 
 settings = get_settings()
 
@@ -33,6 +40,13 @@ app.include_router(form_generations_router)
 app.include_router(templates_router)
 app.include_router(drafts_router)
 app.include_router(rendering_router)
+app.include_router(workspaces_router)
+app.include_router(tasks_router)
+app.include_router(subtasks_router)
+app.include_router(comments_router)
+app.include_router(submissions_router)
+app.include_router(apply_router)
+app.include_router(notifications_router)
 
 
 @app.get("/api/health", tags=["health"])
