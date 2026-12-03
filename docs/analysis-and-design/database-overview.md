@@ -86,6 +86,7 @@ erDiagram
     field_apply_logs ||--|{ field_apply_sources : "cites"
     submissions ||--o{ field_apply_sources : "source_for"
     tasks ||--o{ task_comments : "discusses"
+    task_assignments ||--o{ task_comments : "private_thread"
     workspaces ||--o{ activity_events : "audits"
     tasks ||--o{ activity_events : "logs_events"
 ```
@@ -310,7 +311,7 @@ erDiagram
 | :--- | :--- | :--- |
 | **`tasks`** | `id` (PK), `workspace_id` (FK → `workspaces.id`), `assigner_id` (FK → `users.id`), `template_id` (FK → `document_templates.id`), `parent_assignment_id` (nullable FK → `task_assignments.id`), `due_at` (`timestamptz`), `status` (`active` \| `cancelled`), `UNIQUE (id, template_id)` | Models both **Parent Tasks** (`parent_assignment_id IS NULL`) and **Subtasks** (`parent_assignment_id IS NOT NULL`). A Subtask must have at least one `editable` row in `task_field_scopes` (checked in the creating transaction, `UC-B03 A1`). |
 | **`task_field_scopes`** | `PRIMARY KEY (task_id, template_field_id)`, `template_id`, `access_mode` (`editable` \| `readonly`), composite FK `(task_id, template_id) → tasks (id, template_id)`, composite FK `(template_id, template_field_id) → template_fields (template_id, id)` | Field scope is an authorization boundary, so it is stored as real rows instead of `text[]`: a field must exist and belong to the Task's template, and cannot be both editable and read-only. `editable` = delegated fields; `readonly` = explicitly shared context. **No uniqueness constraint** is placed across sibling Subtasks because field overlap is explicitly permitted (`DEC-005`). |
-| **`task_assignments`** | `id` (PK), `task_id` (FK → `tasks.id`), `assignee_id` (FK → `users.id`), `draft_id` (UK, FK → `document_drafts.id`), `latest_submission_id` (nullable), `status`, `UNIQUE (task_id, assignee_id)`, `UNIQUE (id, task_id, assignee_id)`, composite FK `(id, latest_submission_id) → submissions (assignment_id, id)` | Guarantees **per-recipient independence**: each assignee on a multi-recipient Task or Subtask receives their own `task_assignments` row and their own isolated `document_drafts` row. `latest_submission_id` points to the assignment's newest Submission and is updated by each Submit; `status` follows that Submission only (see §5.2). |
+| **`task_assignments`** | `id` (PK), `task_id` (FK → `tasks.id`), `assignee_id` (FK → `users.id`), `draft_id` (UK, FK → `document_drafts.id`), `latest_submission_id` (nullable), `status`, `UNIQUE (task_id, assignee_id)`, `UNIQUE (id, task_id)`, `UNIQUE (id, task_id, assignee_id)`, composite FK `(id, latest_submission_id) → submissions (assignment_id, id)` | Guarantees **per-recipient independence**: each assignee on a multi-recipient Task or Subtask receives their own `task_assignments` row and their own isolated `document_drafts` row. `latest_submission_id` points to the assignment's newest Submission and is updated by each Submit; `status` follows that Submission only (see §5.2). `UNIQUE (id, task_id)` supports the composite FK from `task_comments` (`DEC-026`). |
 
 ---
 
@@ -326,6 +327,7 @@ erDiagram
     field_apply_logs ||--|{ field_apply_sources : "cites"
     submissions ||--o{ field_apply_sources : "source_for"
     tasks ||--o{ task_comments : "thread"
+    task_assignments ||--o{ task_comments : "private_thread"
     workspaces ||--o{ activity_events : "audits"
     tasks ||--o{ activity_events : "logs_events"
 
@@ -369,6 +371,7 @@ erDiagram
     task_comments {
         bigint id PK
         bigint task_id FK "-> tasks.id"
+        bigint assignment_id FK "-> task_assignments.id (null = shared task channel)"
         bigint author_id FK "-> users.id"
         text body
         jsonb mentions "offset/length scoped field & submission mentions"
@@ -393,7 +396,7 @@ erDiagram
 | **`submission_reviews`** | `id` (PK), `submission_id` (UK, FK → `submissions.id`), `assignment_id` (FK → `task_assignments.id`), `reviewer_id` (FK → `users.id`), `decision` (`approved` \| `revision_requested`), `feedback`, `created_at`, composite FK `(assignment_id, submission_id) → submissions (assignment_id, id)` | Each Submission receives at most one decision (`UC-B05`) and always binds to a specific `submission_id`, never to the live `DocumentDraft`. Only the assignment's `latest_submission_id` may be reviewed (§5.2). Approving a child submission updates the child `task_assignments.status` but never auto-submits or approves the Parent Task (`I2`). |
 | **`field_apply_logs`** | `id` (PK), `parent_draft_id` (FK → `document_drafts.id`), `target_template_field_id` (FK → `template_fields.id`), `parent_draft_version_before` (`int`), `parent_draft_version_after` (`int`), `value_before` (`jsonb`, nullable), `value_after` (`jsonb`), `apply_mode` (`direct` \| `combine` \| `rewrite`), `applied_by` (FK → `users.id`), `applied_at`, `CHECK (parent_draft_version_after > parent_draft_version_before)` | Append-only record whenever a delegating coordinator (`Parent Assignee` on their existing `task_assignments.draft_id`, or `Root Assigner` on a selected/provisioned `is_personal = true` target `DocumentDraft` per `DEC-017`) applies delegated results into `parent_draft_id` (`UC-B06`, `I3`), preserving before/after field values for diff history. |
 | **`field_apply_sources`** | `apply_log_id` (FK → `field_apply_logs.id` ON DELETE CASCADE), `source_submission_id` (FK → `submissions.id`), `PRIMARY KEY (apply_log_id, source_submission_id)` | Links each `field_apply_logs` entry to one or more source Submissions (supporting `direct`, `combine`, and `rewrite`). Backend transaction verifies each source belongs to a delegated Subtask of the Parent Assignment (or to Root Tasks created by the `Root Assigner` on the same `template_id` per `DEC-017`) and contains the target field. |
-| **`task_comments`** | `id` (PK), `task_id` (FK → `tasks.id`), `author_id` (FK → `users.id`), `body` (NOT NULL), `mentions` (`jsonb` default `'[]'`), `created_at` | Task-scoped discussion messages (`UC-B07`), isolated within the task's workspace and authorized participants. `mentions` stores an array of validated `offset` + `length` span objects referencing in-scope `field` or `submission` entities (`DEC-018`). |
+| **`task_comments`** | `id` (PK), `task_id` (FK → `tasks.id` ON DELETE CASCADE), `assignment_id` (nullable FK → `task_assignments.id`), `author_id` (FK → `users.id`), `body` (NOT NULL), `mentions` (`jsonb` default `'[]'`), `created_at`, composite FK `(assignment_id, task_id) → task_assignments (id, task_id)` (`ON DELETE RESTRICT`) | Two-channel task discussion messages (`UC-B07`, `DEC-026`), isolated within the task's workspace and authorized participants (Assigner / Assignee only). `assignment_id IS NULL` is the shared task-level channel (`field` mentions only); `assignment_id IS NOT NULL` is the private Assigner ↔ Assignee channel (`field` and `submission` mentions for that Assignment). `mentions` stores validated `offset` + `length` span objects (`DEC-018`). |
 | **`activity_events`** | `id` (PK), `workspace_id` (nullable FK → `workspaces.id`), `task_id` (nullable FK → `tasks.id`), `actor_id` (FK → `users.id`), `event_type` (`text`), `entity_type` (`text`), `entity_id` (`bigint`), `payload` (`jsonb`), `occurred_at` (`timestamptz`) | Append-only business audit trail (`TaskAssigned`, `SubmissionCreated`, `SubmissionReviewed`, `FieldApplied`, `TaskCancelled`, per `COMMUNICATION_DOMAIN.md §8.4`). Covers lifecycle audit and activity feeds only—not keystroke edits or application logs. |
 
 ---
@@ -410,7 +413,7 @@ erDiagram
    - `task_assignments (assignee_id, status, updated_at desc)` — Assignee task list (`UC-B02`).
    - `submissions (assignment_id, created_at desc)` — Per-recipient submission history (`UC-B05`).
    - `field_apply_logs (parent_draft_id, applied_at desc)` — Parent draft Apply provenance history (`UC-B06`).
-   - `task_comments (task_id, created_at asc)` — Task discussion feed (`UC-B07`).
+   - `task_comments (task_id, assignment_id, created_at asc, id asc)` & `task_comments (assignment_id) WHERE assignment_id IS NOT NULL` — Two-channel task discussion feed and FK coverage (`UC-B07`, `DEC-026`).
    - `activity_events (task_id, occurred_at desc)` & `(workspace_id, occurred_at desc)` — Task/workspace audit timeline (`COMMUNICATION_DOMAIN.md §8.4`).
 3. **Partial Indexes**:
    - `document_drafts (owner_id, updated_at desc) WHERE is_personal = true AND deleted_at IS NULL` — Personal document library (`UC-C03`).
@@ -429,7 +432,7 @@ erDiagram
 | **Subtask Delegation & Field Scopes (`UC-B03`)** | List child Subtasks of a `parent_assignment_id`; read `task_field_scopes` for a task or detect overlap across sibling Subtasks | `tasks UNIQUE (id, template_id)`, `task_field_scopes PK (task_id, template_field_id)`, composite FKs to `tasks (id, template_id)` and `template_fields (template_id, id)` | Partial index `tasks (parent_assignment_id) WHERE parent_assignment_id IS NOT NULL` and PK `(task_id, template_field_id)` |
 | **Immutable Submit & Latest-Snapshot Review (`UC-B04`, `UC-B05`)** | Lock `task_assignments` row (`FOR UPDATE`), insert `submissions`, update `latest_submission_id`; list recipient submissions newest-first; insert 1:1 `submission_reviews` | `submissions UNIQUE (assignment_id, id)`, composite FKs on `submissions`, `task_assignments (id, latest_submission_id)`, and `submission_reviews (assignment_id, submission_id)` + `submission_id UK` | Composite index `submissions (assignment_id, created_at desc)` and `submission_reviews (submission_id) UK` |
 | **Manual Apply & Provenance (`UC-B06`)** | Optimistic-locked update on parent `document_drafts`; append `field_apply_logs` + `field_apply_sources`; query Apply history for a parent draft | `field_apply_logs CHECK (apply_mode IN ('direct', 'combine', 'rewrite'))`, `CHECK (parent_draft_version_after > parent_draft_version_before)`, `field_apply_sources PK (apply_log_id, source_submission_id)` | Composite index `field_apply_logs (parent_draft_id, applied_at desc)` and FK indexes |
-| **Task Discussion & Audit Timeline (`UC-B07`, `DEC-018`)** | Chronological comments per task (with `mentions` JSONB spans); reverse-chronological audit events per task or workspace | FK constraints to `workspaces`, `tasks`, `users` (`ON DELETE RESTRICT` on actors/authors) | Composite indexes `task_comments (task_id, created_at asc)` and `activity_events (task_id, occurred_at desc)` / `(workspace_id, occurred_at desc)` |
+| **Task Discussion & Audit Timeline (`UC-B07`, `DEC-018`, `DEC-026`)** | Chronological comments per task channel (`assignment_id IS NULL` shared vs. `assignment_id = $1` private, with `mentions` JSONB spans); reverse-chronological audit events per task or workspace | FK constraints to `workspaces`, `tasks`, `users` (`ON DELETE RESTRICT` on actors/authors), plus composite FK `task_comments (assignment_id, task_id) → task_assignments (id, task_id)` (`ON DELETE RESTRICT`) | Composite indexes `task_comments (task_id, assignment_id, created_at asc, id asc)`, partial FK index `task_comments (assignment_id) WHERE assignment_id IS NOT NULL`, and `activity_events (task_id, occurred_at desc)` / `(workspace_id, occurred_at desc)` |
 
 ### 5.3. Transaction & Concurrency Rules
 1. **Short Transactions Only (`lock-short-transactions`)**: Never hold an open database transaction or row lock while invoking **LibreOffice Headless**, either the local subprocess or the optional Gotenberg `renderer` service (`DEC-003`, `DEC-022`) (`UC-A06` preview / `UC-A09` export), or **Ollama LLM** (`UC-A07` semantic check). Read the draft state, close the transaction, run external inference/rendering, then open a millisecond transaction to persist results.
@@ -443,5 +446,5 @@ erDiagram
    If `0` rows are returned, reject with a `409 Conflict` so the client refreshes before overwriting (`UC-B06 A2`).
 
 3. **Submit & Review Ordering**: Both operations first lock the assignment row (`SELECT ... FROM task_assignments WHERE id = $1 FOR UPDATE`).
-   - **Submit** inserts the new `submissions` row, then sets `task_assignments.latest_submission_id` to it and `status = 'submitted'`. Only `task_assignments` is updated; `submissions` stays immutable.
+   - **Submit** rejects assignments already in a terminal state (`approved` or `cancelled`, per `DEC-025`), then inserts the new `submissions` row and sets `task_assignments.latest_submission_id` to it and `status = 'submitted'`. Only `task_assignments` is updated; `submissions` stays immutable.
    - **Review** is accepted only if `submission_id = latest_submission_id`; otherwise reject with `409 Conflict` ("a newer Submission exists"). Reviews of earlier Submissions remain as history. `task_assignments.status` is derived from the latest Submission only, so reviewing out of order cannot overwrite it.
