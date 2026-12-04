@@ -1,0 +1,7 @@
+[
+  { "case": "template owner", "uid": "dev-user-001", "success": true, "hasSeedData": true },
+  { "case": "member without documents", "uid": "dev-user-002", "success": true, "hasSeedData": false },
+  { "case": "outsider", "uid": "dev-user-004", "success": true, "hasSeedData": false },
+  { "case": "locked (inactive) user", "uid": "locked-user", "success": false },
+  { "case": "unknown user", "uid": "ghost-user", "success": false }
+]
