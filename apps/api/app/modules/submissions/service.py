@@ -355,7 +355,10 @@ def list_assignment_submissions(
             stmt = stmt.where(
                 or_(
                     Submission.created_at < cursor_dt,
-                    and_(Submission.created_at == cursor_dt, Submission.id < cursor_id), # take older submissions that current cursor_id
+                    and_(
+                        Submission.created_at == cursor_dt,
+                        Submission.id < cursor_id,
+                    ),
                 )
             )
         stmt = stmt.order_by(Submission.created_at.desc(), Submission.id.desc()).limit(limit + 1)
