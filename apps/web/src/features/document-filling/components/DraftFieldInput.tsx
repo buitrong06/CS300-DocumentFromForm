@@ -22,11 +22,13 @@ export function DraftFieldInput({
   value,
   findings,
   onChange,
+  disabled = false,
 }: {
   field: DraftField;
   value: string;
   findings: ValidationFinding[];
   onChange: (value: string) => void;
+  disabled?: boolean;
 }) {
   const fieldId = `field-${field.id}`;
   const errors = findings.filter((finding) => finding.status === "failed");
@@ -46,9 +48,15 @@ export function DraftFieldInput({
       </span>
       {field.instructions && <small id={helpId}>{field.instructions}</small>}
       {field.field_type === "long_text" ? (
-        <RichTextField id={fieldId} value={value} disabled={false} onChange={onChange} />
+        <RichTextField id={fieldId} value={value} disabled={disabled} onChange={onChange} />
       ) : field.field_type === "choice" ? (
-        <select id={fieldId} value={value} aria-describedby={helpId} onChange={(event) => onChange(event.target.value)}>
+        <select
+          id={fieldId}
+          value={value}
+          disabled={disabled}
+          aria-describedby={helpId}
+          onChange={(event) => onChange(event.target.value)}
+        >
           <option value="">Chọn một giá trị</option>
           {field.choice_options.map((option) => (
             <option key={option.value} value={option.value}>
@@ -64,6 +72,8 @@ export function DraftFieldInput({
           inputMode={isNumeric ? "decimal" : undefined}
           placeholder={currency ? `Nhập số tiền (${currency})` : undefined}
           aria-invalid={typingError ? true : undefined}
+          disabled={disabled}
+          readOnly={disabled}
           value={value}
           onChange={(event) => {
             if (!isNumeric || acceptsNumberTyping(event.target.value)) onChange(event.target.value);

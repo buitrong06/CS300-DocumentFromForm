@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 
 from app.contracts.validation import ValidationResult
 from app.core.config import Settings
-from app.core.models import DocumentDraft, FileArtifact, RenderSnapshot, TemplateField
-from app.modules.drafts.service import get_owned_draft
+from app.core.models import FileArtifact, RenderSnapshot, TemplateField
+from app.modules.drafts.service import resolve_accessible_draft
 from app.modules.rendering.schemas import ExportRequest, PreviewRequest, RenderSnapshotView
 from app.modules.templates.lifecycle import (
     TemplatePublishError,
@@ -81,16 +81,19 @@ def snapshot_view(snapshot: RenderSnapshot, artifact: FileArtifact) -> RenderSna
 def get_owned_snapshot(
     db: Session, owner_id: int, snapshot_id: int
 ) -> tuple[RenderSnapshot, FileArtifact] | None:
-    return db.execute(
+    row = db.execute(
         select(RenderSnapshot, FileArtifact)
         .join(FileArtifact, RenderSnapshot.artifact_id == FileArtifact.id)
-        .join(DocumentDraft, RenderSnapshot.draft_id == DocumentDraft.id)
-        .where(
-            RenderSnapshot.id == snapshot_id,
-            DocumentDraft.owner_id == owner_id,
-            DocumentDraft.deleted_at.is_(None),
-        )
+        .where(RenderSnapshot.id == snapshot_id)
     ).one_or_none()
+    if row is None:
+        return None
+    snapshot, artifact = row
+    if snapshot.draft_id is not None:
+        if resolve_accessible_draft(db, owner_id, snapshot.draft_id) is None:
+            return None
+        return snapshot, artifact
+    return None
 
 
 def read_snapshot_content(storage_dir: Path, artifact: FileArtifact) -> bytes:
@@ -142,10 +145,10 @@ def export_draft(
     if view is None:
         return None
     with db.begin():
-        row = get_owned_draft(db, owner_id, draft_id)
-        if row is None:
+        accessible = resolve_accessible_draft(db, owner_id, draft_id)
+        if accessible is None:
             return None
-        _, template = row
+        template = accessible.template
     return view.model_copy(
         update={"filename": export_filename(template.name, request.purpose, request.format)}
     )
@@ -162,15 +165,31 @@ def render_draft(
     settings: Settings,
 ) -> RenderSnapshotView | None:
     storage_dir = Path(settings.storage_local_dir)
+    required_field_keys: frozenset[str] | None = None
     with db.begin():
-        row = get_owned_draft(db, owner_id, draft_id)
-        if row is None:
+        accessible = resolve_accessible_draft(db, owner_id, draft_id)
+        if accessible is None:
             return None
-        draft, template = row
+        draft = accessible.draft
+        template = accessible.template
+        scope = accessible.scope
         if draft.version != expected_version:
             raise RenderConflictError("This Draft changed elsewhere. Reload before rendering.")
         fields = fields_for_template(db, template.id)
-        validation = validate_draft(draft, fields)
+        if scope is not None and scope.is_scoped:
+            editable_fields = [
+                field for field in fields if field.id in scope.editable_field_ids
+            ]
+            validation = validate_draft(draft, editable_fields)
+            required_field_keys = scope.editable_field_keys
+            values = {
+                key: str(value)
+                for key, value in draft.field_values.items()
+                if key in scope.visible_field_keys
+            }
+        else:
+            validation = validate_draft(draft, fields)
+            values = {key: str(value) for key, value in draft.field_values.items()}
         if purpose == "final_export" and not validation.gate.final_export_allowed:
             raise FinalExportBlockedError(validation)
         existing = existing_snapshot(db, draft.id, draft.version, format_name, purpose)
@@ -192,7 +211,6 @@ def render_draft(
             source = load_source(storage_dir, source_artifact)
         except TemplatePublishError as exc:
             raise RenderError(str(exc)) from exc
-        values = {key: str(value) for key, value in draft.field_values.items()}
         draft_version = draft.version
 
     try:
@@ -201,6 +219,7 @@ def render_draft(
             generation,
             FillRequest(values=values),
             allow_missing_required=purpose in {"draft_export", "preview"},
+            required_field_keys=required_field_keys,
         )
         if purpose == "draft_export":
             docx = mark_as_draft(docx)
@@ -226,18 +245,10 @@ def render_draft(
     try:
         with db.begin():
             # The row lock serializes concurrent persists so one version keeps one PDF.
-            current = db.scalar(
-                select(DocumentDraft.version)
-                .where(
-                    DocumentDraft.id == draft_id,
-                    DocumentDraft.owner_id == owner_id,
-                    DocumentDraft.deleted_at.is_(None),
-                )
-                .with_for_update()
-            )
-            if current is None:
+            locked_accessible = resolve_accessible_draft(db, owner_id, draft_id, for_update=True)
+            if locked_accessible is None:
                 return None
-            if current != draft_version:
+            if locked_accessible.draft.version != draft_version:
                 raise RenderConflictError(
                     "This Draft changed during rendering. Reload before rendering."
                 )
@@ -266,11 +277,8 @@ def render_draft(
 def require_draft_version(db: Session, owner_id: int, draft_id: int, version: int) -> None:
     """Raise unless the Draft is still at ``version``; uses its own short transaction."""
     with db.begin():
-        current = db.scalar(
-            select(DocumentDraft.version).where(
-                DocumentDraft.id == draft_id, DocumentDraft.owner_id == owner_id
-            )
-        )
+        accessible = resolve_accessible_draft(db, owner_id, draft_id)
+        current = accessible.draft.version if accessible is not None else None
     if current != version:
         raise RenderConflictError("This Draft changed before rendering. Reload before rendering.")
 
