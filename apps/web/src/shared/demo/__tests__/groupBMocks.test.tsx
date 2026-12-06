@@ -11,6 +11,14 @@ import { TaskDiscussion } from "../../../features/workspaces/TaskDiscussion";
 import { WorkspaceMembersMock } from "../../../features/workspaces/WorkspaceMembers.mock";
 import { WorkspacesPage } from "../../../features/workspaces/WorkspacesPage";
 import { loadMock } from "../mockData";
+import {
+  getTaskDetail,
+  getTaskProgress,
+  listMyAssignments,
+  listWorkspaceMembersForTask,
+  listWorkspaceTasks,
+  listTemplatesForTask,
+} from "../../../features/tasks/api";
 
 function demoStorage() {
   const data = new Map<string, string>();
@@ -113,6 +121,46 @@ describe("Group B placeholders", () => {
     setDemoMode(true);
     await loadMock("/api/tasks/5/submissions");
     expect(String(fetchMock.mock.calls[1]?.[0])).toContain("/api/tasks/5/submissions/mock");
+    vi.unstubAllGlobals();
+  });
+
+  it("points every Task read at its /mock twin while demo mode is on", async () => {
+    const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
+      async () =>
+        new Response(JSON.stringify({ items: [], next_cursor: null }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listMyAssignments({ status: "in_progress" });
+    await getTaskDetail(1);
+    await getTaskProgress(1);
+    await listWorkspaceTasks(1, { status: "active" });
+    await listTemplatesForTask();
+    await listWorkspaceMembersForTask(1);
+
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(urls.every((url) => !url.includes("/mock"))).toBe(true);
+
+    setDemoMode(true);
+    await listMyAssignments({ status: "in_progress" });
+    await getTaskDetail(1);
+    await getTaskProgress(1);
+    await listWorkspaceTasks(1, { status: "active" });
+    await listTemplatesForTask();
+    await listWorkspaceMembersForTask(1);
+
+    const demoUrls = fetchMock.mock.calls.slice(urls.length).map((call) => String(call[0]));
+    expect(demoUrls.map((url) => url.split("?")[0])).toEqual([
+      expect.stringMatching(/\/api\/me\/assignments\/mock$/),
+      expect.stringMatching(/\/api\/tasks\/1\/mock$/),
+      expect.stringMatching(/\/api\/tasks\/1\/progress\/mock$/),
+      expect.stringMatching(/\/api\/workspaces\/1\/tasks\/mock$/),
+      expect.stringMatching(/\/api\/templates\/mock$/),
+      expect.stringMatching(/\/api\/workspaces\/1\/members\/mock$/),
+    ]);
     vi.unstubAllGlobals();
   });
 });

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { useDemoMode } from "../../figma-app/demoMode";
 import type { AssignmentStatus } from "../../shared/api/contracts";
+import { MockBadge } from "../../shared/demo/MockBadge";
 import { listMyAssignments } from "./api";
 import type { MyAssignmentItem } from "./types";
 
@@ -20,6 +22,7 @@ const STATUS_OPTIONS: Array<{ value: "" | AssignmentStatus; label: string }> = [
 
 /** Owner: TV2 (UC-B02 GET /api/me/assignments). */
 export function MyTasksPage() {
+  const demoMode = useDemoMode();
   const [items, setItems] = useState<MyAssignmentItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,7 +107,10 @@ export function MyTasksPage() {
 
   return (
     <section aria-label="Việc của tôi">
-      <h2>Việc của tôi</h2>
+      <div className="fapp-toolbar">
+        <h2>Việc của tôi</h2>
+        {demoMode && <MockBadge />}
+      </div>
 
       <div className="fapp-toolbar">
         <select

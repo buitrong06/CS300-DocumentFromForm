@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { AssignmentStatus, EntityId, TaskStatus, TaskSummary } from "../../shared/api/contracts";
+import { useDemoMode } from "../../figma-app/demoMode";
+import { MockBadge } from "../../shared/demo/MockBadge";
 import { listWorkspaceTasks } from "./api";
 
 export interface WorkspaceTasksListProps {
@@ -10,6 +12,7 @@ export interface WorkspaceTasksListProps {
 
 /** Owner: TV2 (GET /api/workspaces/{workspace_id}/tasks). Embedded inside TV1 WorkspaceDetailPage. */
 export function WorkspaceTasksList({ workspaceId }: WorkspaceTasksListProps) {
+  const demoMode = useDemoMode();
   const [tasks, setTasks] = useState<TaskSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -57,6 +60,7 @@ export function WorkspaceTasksList({ workspaceId }: WorkspaceTasksListProps) {
     <section aria-label="Danh sách công việc trong Workspace">
       <div className="fapp-toolbar">
         <h2>Công việc của Workspace #{workspaceId}</h2>
+        {demoMode && <MockBadge />}
         <Link to={`/app/workspaces/${workspaceId}/tasks/new`}>Giao việc mới</Link>
       </div>
 

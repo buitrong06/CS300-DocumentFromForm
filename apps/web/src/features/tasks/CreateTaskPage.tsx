@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { useDemoMode } from "../../figma-app/demoMode";
 import type { EntityId, WorkspaceMemberView } from "../../shared/api/contracts";
+import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 import { ApiError } from "../../shared/api/http";
 import { createTask, listTemplatesForTask, listWorkspaceMembersForTask } from "./api";
 import type { TemplateSummaryOption } from "./types";
@@ -10,6 +12,7 @@ import type { TemplateSummaryOption } from "./types";
 export function CreateTaskPage() {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const demoMode = useDemoMode();
   const parsedWorkspaceId = Number(workspaceId);
 
   const [templates, setTemplates] = useState<TemplateSummaryOption[]>([]);
@@ -69,6 +72,13 @@ export function CreateTaskPage() {
     event.preventDefault();
     if (!Number.isInteger(parsedWorkspaceId) || parsedWorkspaceId <= 0) return;
 
+    if (demoMode) {
+      // Demo mode: nothing is written; open the mock Task detail instead.
+      setFieldErrors({});
+      navigate("/app/tasks/1");
+      return;
+    }
+
     setSubmitting(true);
     setSubmitError(null);
     setFieldErrors({});
@@ -114,7 +124,15 @@ export function CreateTaskPage() {
       <div className="fapp-field-group">
         <Link to={`/app/workspaces/${parsedWorkspaceId}`}>← Quay lại Workspace</Link>
       </div>
-      <h2>Giao việc mới trong Workspace #{parsedWorkspaceId}</h2>
+      <div className="fapp-toolbar">
+        <h2>Giao việc mới trong Workspace #{parsedWorkspaceId}</h2>
+        {demoMode && <MockBadge />}
+      </div>
+      {demoMode && (
+        <MockNote>
+          Chế độ minh hoạ: biểu mẫu không gửi lên máy chủ, chỉ mở trang công việc giả lập.
+        </MockNote>
+      )}
 
       {submitError && <p role="alert">{submitError}</p>}
 

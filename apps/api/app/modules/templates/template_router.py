@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
 from app.modules.auth.dependencies import CurrentUserId
+from app.modules.demo.guard import require_mock_mode
+from app.modules.demo.task_mock_data import templates_payload
 from app.modules.templates.bindings import BindingError
 from app.modules.templates.lifecycle import (
     ContentCheckView,
@@ -94,6 +96,12 @@ def create_preset_template_draft(
 def list_template_library(owner_id: CurrentUserId, db: Database) -> list[TemplateSummary]:
     with db.begin():
         return list_templates(db, owner_id)
+
+
+@router.get("/mock", response_model=list[TemplateSummary])
+def get_mock_templates(_: Annotated[None, Depends(require_mock_mode)]) -> list[TemplateSummary]:
+    """Static template library for local Create Task demos (404 unless AUTH_DEV_BYPASS)."""
+    return templates_payload()
 
 
 @router.get("/{template_id}", response_model=TemplateDraftView)

@@ -112,3 +112,77 @@ def test_every_mock_route_disappears_without_dev_bypass(demo_client: TestClient)
         "/api/workspaces/1/members/mock",
     ):
         assert demo_client.get(path).status_code == 404, path
+
+
+def test_task_read_mocks_keep_the_contract_shape(demo_client: TestClient) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(True)
+
+    mine = demo_client.get("/api/me/assignments/mock")
+    assert mine.status_code == 200, mine.text
+    page = mine.json()
+    assert {"items", "next_cursor"} <= set(page)
+    assert len(page["items"]) >= 2
+    first = page["items"][0]
+    assert {"task", "assignment"} <= set(first)
+    assert {"id", "title", "workspace_name", "template_name", "status", "due_at"} <= set(
+        first["task"]
+    )
+    assert {"id", "assignee_display_name", "status", "overdue", "draft_id"} <= set(
+        first["assignment"]
+    )
+    assert {item["assignment"]["status"] for item in page["items"]} >= {"in_progress", "assigned"}
+
+    detail = demo_client.get("/api/tasks/1/mock")
+    assert detail.status_code == 200, detail.text
+    task_detail = detail.json()
+    assert task_detail["task"]["id"] == 1
+    assert task_detail["my_assignment"]["draft_id"] is not None
+    assert set(task_detail["capabilities"]) == {
+        "can_cancel",
+        "can_view_progress",
+        "can_view_submissions",
+        "can_create_subtask",
+        "can_apply",
+        "can_view_discussion",
+        "can_comment",
+    }
+
+    progress = demo_client.get("/api/tasks/1/progress/mock")
+    assert progress.status_code == 200, progress.text
+    progress_body = progress.json()
+    assert set(progress_body["counts_by_status"]) == {
+        "assigned",
+        "in_progress",
+        "submitted",
+        "approved",
+        "revision_needed",
+        "cancelled",
+    }
+    assert sum(progress_body["counts_by_status"].values()) == len(progress_body["assignments"])
+    assert progress_body["subtasks"]
+
+    workspace_tasks = demo_client.get("/api/workspaces/1/tasks/mock")
+    assert workspace_tasks.status_code == 200, workspace_tasks.text
+    assert len(workspace_tasks.json()["items"]) >= 2
+
+
+def test_template_library_mock_lists_published_templates(demo_client: TestClient) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(True)
+    res = demo_client.get("/api/templates/mock")
+    assert res.status_code == 200, res.text
+    rows = res.json()
+    assert isinstance(rows, list) and len(rows) >= 2
+    assert {"id", "name", "status"} <= set(rows[0])
+    assert "published" in {row["status"] for row in rows}
+
+
+def test_task_read_mocks_disappear_without_dev_bypass(demo_client: TestClient) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(False)
+    for path in (
+        "/api/me/assignments/mock",
+        "/api/tasks/1/mock",
+        "/api/tasks/1/progress/mock",
+        "/api/workspaces/1/tasks/mock",
+        "/api/templates/mock",
+    ):
+        assert demo_client.get(path).status_code == 404, path

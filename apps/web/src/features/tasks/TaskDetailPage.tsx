@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
+import { useDemoMode } from "../../figma-app/demoMode";
+import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
+
 import type { EntityId, TaskDetail, WorkspaceMemberView } from "../../shared/api/contracts";
 import { ApplyTab } from "../apply-inbox/ApplyTab";
 import { SubmissionsTab } from "../submissions/SubmissionsTab";
@@ -29,6 +32,7 @@ const TABS: Array<{ id: TaskTab; label: string }> = [
 /** Owner: TV2 (TaskDetail shell, progress/cancel/reassign). Hosts tabs from TV1, TV3, TV4, TV5. */
 export function TaskDetailPage() {
   const { taskId } = useParams();
+  const demoMode = useDemoMode();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get("tab");
   const activeTab: TaskTab = TABS.some((item) => item.id === rawTab) ? (rawTab as TaskTab) : "overview";
@@ -157,16 +161,24 @@ export function TaskDetailPage() {
       </div>
 
       {actionError && <p role="alert">{actionError}</p>}
+      {demoMode && (
+        <MockNote>
+          Hủy việc và giao lại cần máy chủ thật, nên bị khóa trong chế độ dữ liệu minh hoạ.
+        </MockNote>
+      )}
 
       {activeTab === "overview" && (
         <div>
           <div className="fapp-toolbar">
-            <h2>{detail.task.title}</h2>
+            <div className="fapp-toolbar">
+              <h2>{detail.task.title}</h2>
+              {demoMode && <MockBadge />}
+            </div>
             {detail.capabilities.can_cancel && (
               <button
                 type="button"
                 className="fapp-btn fapp-btn-danger"
-                disabled={busyAction}
+                disabled={busyAction || demoMode}
                 onClick={() => void handleCancelTask()}
               >
                 Hủy công việc
@@ -230,7 +242,7 @@ export function TaskDetailPage() {
                             <button
                               type="button"
                               className="fapp-btn fapp-btn-danger fapp-btn-sm"
-                              disabled={busyAction}
+                              disabled={busyAction || demoMode}
                               onClick={() => void handleCancelAssignment(item.id)}
                             >
                               Hủy phân công
@@ -238,7 +250,7 @@ export function TaskDetailPage() {
                             <button
                               type="button"
                               className="fapp-btn fapp-btn-secondary fapp-btn-sm"
-                              disabled={busyAction}
+                              disabled={busyAction || demoMode}
                               onClick={() => {
                                 setReassignTargetId(item.id);
                                 setNewAssigneeId("");
@@ -273,7 +285,7 @@ export function TaskDetailPage() {
                   <button
                     type="button"
                     className="fapp-btn fapp-btn-primary fapp-btn-sm"
-                    disabled={busyAction || !newAssigneeId}
+                    disabled={busyAction || demoMode || !newAssigneeId}
                     onClick={() => void handleReassignSubmit()}
                   >
                     Xác nhận giao lại
