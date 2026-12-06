@@ -1,0 +1,114 @@
+"""Dev-only `<endpoint>/mock` routes that back the Group B demo screens (Owner: TV2)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.config import Settings, get_settings
+from app.main import app
+
+
+@pytest.fixture
+def demo_client() -> Iterator[TestClient]:
+    """TestClient whose settings can be re-pointed at dev bypass on/off."""
+    with TestClient(app) as http:
+        yield http
+    app.dependency_overrides.clear()
+
+
+def _settings(bypass: bool) -> Settings:
+    return Settings(auth_dev_bypass=bypass)
+
+
+def test_inbox_mock_feed_is_labelled_and_dev_only(demo_client: TestClient) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(True)
+    res = demo_client.get("/api/me/notifications/mock")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["mock_data"] is True
+    assert body["mock_label"] == "MOCK_DATA"
+    assert len(body["items"]) >= 3
+    assert {item["kind"] for item in body["items"]} == {
+        "assignment_created",
+        "submission_reviewed",
+        "task_cancelled",
+    }
+
+    app.dependency_overrides[get_settings] = lambda: _settings(False)
+    hidden = demo_client.get("/api/me/notifications/mock")
+    assert hidden.status_code == 404
+
+
+def test_submissions_tab_and_detail_mocks(demo_client: TestClient) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(True)
+
+    tab = demo_client.get("/api/tasks/5/submissions/mock")
+    assert tab.status_code == 200, tab.text
+    rows = tab.json()
+    assert rows["mock_label"] == "MOCK_DATA"
+    assert len(rows["items"]) >= 2
+    assert {row["decision"] for row in rows["items"]} == {
+        "approved",
+        "revision_requested",
+        None,
+    }
+
+    detail = demo_client.get("/api/submissions/902/mock")
+    assert detail.status_code == 200, detail.text
+    body = detail.json()
+    assert body["submission"]["public_code"].startswith("SUB-")
+    assert len(body["fields"]) >= 3
+    assert body["findings"] and body["findings"][0]["status"] in {"passed", "failed", "warning"}
+
+
+def test_apply_options_mock(demo_client: TestClient) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(True)
+    res = demo_client.get("/api/tasks/5/apply-options/mock")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["mock_data"] is True
+    assert len(body["sources"]) >= 2
+    assert body["target_fields"]
+    assert all({"field_key", "label"} <= set(field) for field in body["target_fields"])
+
+
+def test_task_discussion_mock_has_two_channels(demo_client: TestClient) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(True)
+    res = demo_client.get("/api/tasks/5/comments/mock")
+    assert res.status_code == 200, res.text
+    channels = res.json()["channels"]
+    assert channels["shared"] and channels["private"]
+    assert {"author_name", "body", "created_at", "mine"} <= set(channels["shared"][0])
+
+
+def test_workspaces_and_members_mocks(demo_client: TestClient) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(True)
+
+    workspaces = demo_client.get("/api/workspaces/mock")
+    assert workspaces.status_code == 200, workspaces.text
+    items = workspaces.json()["items"]
+    assert len(items) >= 2
+    assert {"id", "name", "role", "member_count"} <= set(items[0])
+
+    members = demo_client.get("/api/workspaces/1/members/mock")
+    assert members.status_code == 200, members.text
+    rows = members.json()["items"]
+    assert len(rows) >= 3
+    assert {"user_id", "display_name", "role", "can_assign", "is_active"} <= set(rows[0])
+
+
+def test_every_mock_route_disappears_without_dev_bypass(demo_client: TestClient) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(False)
+    for path in (
+        "/api/me/notifications/mock",
+        "/api/tasks/5/submissions/mock",
+        "/api/submissions/902/mock",
+        "/api/tasks/5/apply-options/mock",
+        "/api/tasks/5/comments/mock",
+        "/api/workspaces/mock",
+        "/api/workspaces/1/members/mock",
+    ):
+        assert demo_client.get(path).status_code == 404, path
