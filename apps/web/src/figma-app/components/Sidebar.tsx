@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { apiJson, getDevPersonaUid, setDevPersonaUid } from '../../shared/api/http';
+import { setDemoMode, useDemoMode } from '../demoMode';
 import { SIDEBAR_NAV_ITEMS } from '../navigation';
 
 interface DevPersonaOption {
@@ -12,6 +13,7 @@ interface DevPersonaOption {
 
 export function Sidebar() {
   const { pathname } = useLocation();
+  const demoMode = useDemoMode();
   const [personas, setPersonas] = useState<DevPersonaOption[]>([]);
   const [selectedUid, setSelectedUid] = useState<string>(() => getDevPersonaUid() ?? 'dev-user-001');
 
@@ -82,6 +84,18 @@ export function Sidebar() {
               </option>
             ))}
           </select>
+
+          <label className="fapp-switch" htmlFor="dev-demo-mode" style={{ marginTop: 8 }}>
+            <input
+              id="dev-demo-mode"
+              type="checkbox"
+              checked={demoMode}
+              onChange={(e) => setDemoMode(e.target.checked)}
+            />
+            <span>
+              Dữ liệu minh hoạ <span className="fapp-demo-badge">MOCK_DATA</span>
+            </span>
+          </label>
         </div>
       )}
 

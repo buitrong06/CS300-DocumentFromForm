@@ -1,5 +1,10 @@
+import { useDemoMode } from "../../figma-app/demoMode";
+import { InboxPageMock } from "./InboxPage.mock";
+
 /** Owner: TV5 (GET /api/me/notifications in-app Inbox feed). */
 export function InboxPage() {
+  if (useDemoMode()) return <InboxPageMock />;
+
   return (
     <section aria-label="Thông báo">
       <h2>Thông báo</h2>

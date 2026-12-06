@@ -55,13 +55,14 @@ export function WorkspaceTasksList({ workspaceId }: WorkspaceTasksListProps) {
 
   return (
     <section aria-label="Danh sách công việc trong Workspace">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+      <div className="fapp-toolbar">
         <h2>Công việc của Workspace #{workspaceId}</h2>
         <Link to={`/app/workspaces/${workspaceId}/tasks/new`}>Giao việc mới</Link>
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+      <div className="fapp-toolbar">
         <select
+          className="fapp-input"
           aria-label="Trạng thái công việc"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as "" | TaskStatus)}
@@ -72,6 +73,7 @@ export function WorkspaceTasksList({ workspaceId }: WorkspaceTasksListProps) {
         </select>
 
         <select
+          className="fapp-input"
           aria-label="Trạng thái phân công"
           value={assignmentStatus}
           onChange={(e) => setAssignmentStatus(e.target.value as "" | AssignmentStatus)}
@@ -102,9 +104,9 @@ export function WorkspaceTasksList({ workspaceId }: WorkspaceTasksListProps) {
       ) : tasks.length === 0 ? (
         <p>Chưa có công việc nào trong Workspace này.</p>
       ) : (
-        <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }}>
+        <ul className="fapp-row-list">
           {tasks.map((task) => (
-            <li key={task.id} style={{ border: "1px solid #d0d7de", borderRadius: 6, padding: 10 }}>
+            <li key={task.id} className="fapp-row-item">
               <Link to={`/app/tasks/${task.id}`}>
                 <strong>{task.title}</strong>
               </Link>
@@ -124,7 +126,7 @@ export function WorkspaceTasksList({ workspaceId }: WorkspaceTasksListProps) {
           type="button"
           disabled={loadingMore}
           onClick={() => void fetchTasks(nextCursor)}
-          style={{ marginTop: 12 }}
+          className="fapp-btn fapp-btn-secondary"
         >
           {loadingMore ? "Đang tải thêm…" : "Tải thêm"}
         </button>

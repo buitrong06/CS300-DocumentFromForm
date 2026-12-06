@@ -1,4 +1,6 @@
 import type { EntityId } from "../../shared/api/contracts";
+import { useDemoMode } from "../../figma-app/demoMode";
+import { TaskDiscussionMock } from "./TaskDiscussion.mock";
 
 export interface TaskDiscussionProps {
   taskId: EntityId;
@@ -8,12 +10,11 @@ export interface TaskDiscussionProps {
 }
 
 /** Owner: TV1 (UC-B07 two-channel Task discussion: shared & private Assignment channel). */
-export function TaskDiscussion({
-  taskId,
-  myAssignmentId,
-  canViewDiscussion,
-  canComment,
-}: TaskDiscussionProps) {
+export function TaskDiscussion(props: TaskDiscussionProps) {
+  if (useDemoMode()) return <TaskDiscussionMock {...props} />;
+
+  const { taskId, myAssignmentId, canViewDiscussion, canComment } = props;
+
   if (!canViewDiscussion) {
     return (
       <section aria-label="Thảo luận công việc">

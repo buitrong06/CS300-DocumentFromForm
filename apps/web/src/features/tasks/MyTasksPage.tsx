@@ -106,8 +106,9 @@ export function MyTasksPage() {
     <section aria-label="Việc của tôi">
       <h2>Việc của tôi</h2>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+      <div className="fapp-toolbar">
         <select
+          className="fapp-input"
           aria-label="Lọc theo trạng thái"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as "" | AssignmentStatus)}
@@ -130,26 +131,27 @@ export function MyTasksPage() {
 
         <input
           type="search"
+          className="fapp-input"
           aria-label="Tìm kiếm theo tên công việc"
           placeholder="Tìm theo tên công việc, workspace, mẫu…"
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
         />
         {searchText && (
-          <button type="button" onClick={() => setSearchText("")}>
+          <button type="button" className="fapp-btn fapp-btn-ghost fapp-btn-sm" onClick={() => setSearchText("")}>
             Xóa lọc
           </button>
         )}
       </div>
 
-      <div style={{ display: "flex", gap: 8, marginBottom: 12 }} role="group" aria-label="Sắp xếp">
-        <button type="button" onClick={() => handleSortClick("name")}>
+      <div className="fapp-toolbar" role="group" aria-label="Sắp xếp">
+        <button type="button" className="fapp-btn fapp-btn-ghost fapp-btn-sm" onClick={() => handleSortClick("name")}>
           Sắp xếp theo tên {sortField === "name" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
         </button>
-        <button type="button" onClick={() => handleSortClick("due_at")}>
+        <button type="button" className="fapp-btn fapp-btn-ghost fapp-btn-sm" onClick={() => handleSortClick("due_at")}>
           Sắp xếp theo hạn {sortField === "due_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
         </button>
-        <button type="button" onClick={() => handleSortClick("assigned_at")}>
+        <button type="button" className="fapp-btn fapp-btn-ghost fapp-btn-sm" onClick={() => handleSortClick("assigned_at")}>
           Sắp xếp theo ngày giao {sortField === "assigned_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
         </button>
       </div>
@@ -161,13 +163,10 @@ export function MyTasksPage() {
       ) : displayedItems.length === 0 ? (
         <p>Không có công việc nào phù hợp.</p>
       ) : (
-        <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 10 }}>
+        <ul className="fapp-row-list">
           {displayedItems.map(({ task, assignment }) => (
-            <li
-              key={assignment.id}
-              style={{ border: "1px solid #d0d7de", borderRadius: 6, padding: 12 }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+            <li key={assignment.id} className="fapp-row-item">
+              <div className="fapp-toolbar">
                 <div>
                   <Link to={`/app/tasks/${task.id}`}>
                     <strong>{task.title}</strong>
@@ -184,7 +183,7 @@ export function MyTasksPage() {
                     </div>
                   )}
                 </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <div className="fapp-toolbar">
                   <Link to={`/app/tasks/${task.id}`}>Chi tiết</Link>
                   {assignment.draft_id !== null && (
                     <Link to={`/app/drafts/${assignment.draft_id}`}>Điền biểu mẫu</Link>
@@ -201,7 +200,7 @@ export function MyTasksPage() {
           type="button"
           disabled={loadingMore}
           onClick={() => void fetchAssignments(nextCursor)}
-          style={{ marginTop: 12 }}
+          className="fapp-btn fapp-btn-secondary"
         >
           {loadingMore ? "Đang tải thêm…" : "Tải thêm"}
         </button>

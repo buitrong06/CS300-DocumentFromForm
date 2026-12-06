@@ -137,13 +137,18 @@ export function TaskDetailPage() {
 
   return (
     <section aria-label="Chi tiết công việc">
-      <div role="tablist" aria-label="Mục công việc" style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+      <div role="tablist" aria-label="Mục công việc" className="fapp-toolbar">
         {TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
             role="tab"
             aria-selected={activeTab === tab.id}
+            className={
+              activeTab === tab.id
+                ? "fapp-btn fapp-btn-primary fapp-btn-sm"
+                : "fapp-btn fapp-btn-ghost fapp-btn-sm"
+            }
             onClick={() => setSearchParams(tab.id === "overview" ? {} : { tab: tab.id })}
           >
             {tab.label}
@@ -155,10 +160,15 @@ export function TaskDetailPage() {
 
       {activeTab === "overview" && (
         <div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div className="fapp-toolbar">
             <h2>{detail.task.title}</h2>
             {detail.capabilities.can_cancel && (
-              <button type="button" disabled={busyAction} onClick={() => void handleCancelTask()}>
+              <button
+                type="button"
+                className="fapp-btn fapp-btn-danger"
+                disabled={busyAction}
+                onClick={() => void handleCancelTask()}
+              >
                 Hủy công việc
               </button>
             )}
@@ -178,7 +188,7 @@ export function TaskDetailPage() {
           {detail.instructions && <p>Hướng dẫn: {detail.instructions}</p>}
 
           {detail.my_assignment && (
-            <div style={{ border: "1px solid #d0d7de", borderRadius: 6, padding: 12, marginBottom: 16 }}>
+            <div className="fapp-card">
               <h3>Phân công của tôi</h3>
               <p>
                 Trạng thái: <strong>{detail.my_assignment.status}</strong>
@@ -202,26 +212,24 @@ export function TaskDetailPage() {
                 {progress.counts_by_status.cancelled} · Quá hạn: {progress.overdue_count}
               </p>
 
-              <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }}>
+              <ul className="fapp-row-list">
                 {progress.assignments.map((item) => {
                   const canMutateRow =
                     detail.capabilities.can_cancel &&
                     item.status !== "approved" &&
                     item.status !== "cancelled";
                   return (
-                    <li
-                      key={item.id}
-                      style={{ border: "1px solid #d0d7de", borderRadius: 6, padding: 10 }}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                    <li key={item.id} className="fapp-row-item">
+                      <div className="fapp-toolbar">
                         <span>
                           <strong>{item.assignee_display_name}</strong> — {item.status}
                           {item.overdue ? " (Quá hạn)" : ""}
                         </span>
                         {canMutateRow && (
-                          <span style={{ display: "flex", gap: 8 }}>
+                          <span className="fapp-toolbar">
                             <button
                               type="button"
+                              className="fapp-btn fapp-btn-danger fapp-btn-sm"
                               disabled={busyAction}
                               onClick={() => void handleCancelAssignment(item.id)}
                             >
@@ -229,6 +237,7 @@ export function TaskDetailPage() {
                             </button>
                             <button
                               type="button"
+                              className="fapp-btn fapp-btn-secondary fapp-btn-sm"
                               disabled={busyAction}
                               onClick={() => {
                                 setReassignTargetId(item.id);
@@ -246,9 +255,10 @@ export function TaskDetailPage() {
               </ul>
 
               {reassignTargetId !== null && (
-                <div style={{ marginTop: 12, padding: 12, border: "1px solid #0969da", borderRadius: 6 }}>
+                <div className="fapp-card">
                   <h4>Giao lại phân công #{reassignTargetId}</h4>
                   <select
+                    className="fapp-input"
                     aria-label="Chọn người nhận mới"
                     value={newAssigneeId}
                     onChange={(e) => setNewAssigneeId(e.target.value)}
@@ -262,16 +272,16 @@ export function TaskDetailPage() {
                   </select>
                   <button
                     type="button"
+                    className="fapp-btn fapp-btn-primary fapp-btn-sm"
                     disabled={busyAction || !newAssigneeId}
                     onClick={() => void handleReassignSubmit()}
-                    style={{ marginLeft: 8 }}
                   >
                     Xác nhận giao lại
                   </button>
                   <button
                     type="button"
+                    className="fapp-btn fapp-btn-ghost fapp-btn-sm"
                     onClick={() => setReassignTargetId(null)}
-                    style={{ marginLeft: 8 }}
                   >
                     Đóng
                   </button>
