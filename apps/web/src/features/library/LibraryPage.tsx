@@ -40,7 +40,9 @@ export function LibraryPage() {
         <div>
           <h1>Thư viện biểu mẫu</h1>
         </div>
-        <Link className="fapp-btn fapp-btn-primary" to="/app/forms/new">Tạo mẫu biểu</Link>
+        <Link className="fapp-btn fapp-btn-primary" to="/app/forms/new">
+          Tạo mẫu biểu
+        </Link>
       </header>
       {error && (
         <p className="pa04-message" role="alert">

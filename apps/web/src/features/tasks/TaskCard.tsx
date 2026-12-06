@@ -39,25 +39,27 @@ export function TaskCard({ task, assignment = null }: TaskCardProps) {
 
         <div className="fapp-task-meta">
           <div>{task.template_name}</div>
-          <div>Từ {task.workspace_name}</div>
-          {task.assigner_display_name && <div>Người giao: {task.assigner_display_name}</div>}
+          <div>Từ <strong>{task.workspace_name}</strong></div>
+          {task.assigner_display_name && <div><strong>Người giao</strong>: {task.assigner_display_name}</div>}
           <div className="fapp-toolbar">
             {assignment ? (
-              <span className="fapp-chip fapp-chip-gray">
+              <span className="fapp-status fapp-status-gray">
                 {STATUS_DISPLAY[assignment.status]}
               </span>
             ) : (
-              <span className="fapp-chip fapp-chip-gray">
+              <span className="fapp-status fapp-status-gray">
                 {task.status === "active" ? "Đang hoạt động" : "Đã huỷ"}
               </span>
             )}
-            {assignment?.overdue && <span className="fapp-chip fapp-chip-red">Quá hạn nộp</span>}
+            {assignment?.overdue && (
+              <span className="fapp-status fapp-status-red">Quá hạn nộp</span>
+            )}
           </div>
         </div>
 
         {task.due_at && (
-          <div>
-            <small className="fapp-task-meta">Hạn: {formatDue(task.due_at)}</small>
+          <div className="fapp-task-meta">
+            Hạn: {formatDue(task.due_at)}
           </div>
         )}
       </div>

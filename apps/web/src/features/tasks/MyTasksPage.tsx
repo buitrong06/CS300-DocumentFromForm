@@ -80,16 +80,17 @@ export function MyTasksPage() {
 
   const displayedItems = useMemo(() => {
     const query = searchText.trim().toLowerCase();
-    const filtered = query
+    const search_filtered = query
       ? items.filter(
-          (item) =>
-            item.task.title.toLowerCase().includes(query) ||
-            item.task.workspace_name.toLowerCase().includes(query) ||
-            item.task.template_name.toLowerCase().includes(query),
-        )
-      : [...items];
+        (item) =>
+          item.task.title.toLowerCase().includes(query) ||
+          item.task.workspace_name.toLowerCase().includes(query) ||
+          item.task.template_name.toLowerCase().includes(query),
+      ) : [...items];
 
-    filtered.sort((a, b) => {
+    const overdue_filtered = search_filtered.filter((item) => !overdueOnly ? true : item.assignment.overdue)
+
+    overdue_filtered.sort((a, b) => {
       let cmp: number;
       if (sortField === "name") {
         cmp = a.task.title.localeCompare(b.task.title, "vi");
@@ -102,7 +103,8 @@ export function MyTasksPage() {
       }
       return sortOrder === "asc" ? cmp : -cmp;
     });
-    return filtered;
+
+    return overdue_filtered;
   }, [items, searchText, sortField, sortOrder]);
 
   return (
@@ -130,7 +132,11 @@ export function MyTasksPage() {
           <input
             type="checkbox"
             checked={overdueOnly}
-            onChange={(e) => setOverdueOnly(e.target.checked)}
+            onChange={(e) => {
+              setOverdueOnly(e.target.checked)
+              console.log(overdueOnly);
+            }
+            }
           />{" "}
           Chỉ quá hạn
         </label>
