@@ -19,8 +19,11 @@ export interface CreateTaskResponse {
   assignments: AssignmentView[];
 }
 
+/** A Task row plus the assigner name the list routes return, so the card needs no extra call. */
+export type TaskCardItem = TaskSummary & { assigner_display_name?: string | null };
+
 export interface MyAssignmentItem {
-  task: TaskSummary;
+  task: TaskCardItem;
   assignment: AssignmentView;
 }
 

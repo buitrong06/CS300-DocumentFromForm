@@ -124,6 +124,7 @@ def test_task_read_mocks_keep_the_contract_shape(demo_client: TestClient) -> Non
     assert len(page["items"]) >= 2
     first = page["items"][0]
     assert {"task", "assignment"} <= set(first)
+    assert first["task"]["assigner_display_name"]
     assert {"id", "title", "workspace_name", "template_name", "status", "due_at"} <= set(
         first["task"]
     )
@@ -163,7 +164,9 @@ def test_task_read_mocks_keep_the_contract_shape(demo_client: TestClient) -> Non
 
     workspace_tasks = demo_client.get("/api/workspaces/1/tasks/mock")
     assert workspace_tasks.status_code == 200, workspace_tasks.text
-    assert len(workspace_tasks.json()["items"]) >= 2
+    workspace_items = workspace_tasks.json()["items"]
+    assert len(workspace_items) >= 2
+    assert all(item["assigner_display_name"] for item in workspace_items)
 
 
 def test_template_library_mock_lists_published_templates(demo_client: TestClient) -> None:

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import type { AssignmentStatus, EntityId, TaskStatus, TaskSummary } from "../../shared/api/contracts";
+import type { AssignmentStatus, EntityId, TaskStatus } from "../../shared/api/contracts";
 import { useDemoMode } from "../../figma-app/demoMode";
 import { MockBadge } from "../../shared/demo/MockBadge";
 import { listWorkspaceTasks } from "./api";
+import { TaskCard } from "./TaskCard";
+import type { TaskCardItem } from "./types";
 
 export interface WorkspaceTasksListProps {
   workspaceId: EntityId;
@@ -13,7 +15,7 @@ export interface WorkspaceTasksListProps {
 /** Owner: TV2 (GET /api/workspaces/{workspace_id}/tasks). Embedded inside TV1 WorkspaceDetailPage. */
 export function WorkspaceTasksList({ workspaceId }: WorkspaceTasksListProps) {
   const demoMode = useDemoMode();
-  const [tasks, setTasks] = useState<TaskSummary[]>([]);
+  const [tasks, setTasks] = useState<TaskCardItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -110,17 +112,7 @@ export function WorkspaceTasksList({ workspaceId }: WorkspaceTasksListProps) {
       ) : (
         <ul className="fapp-row-list">
           {tasks.map((task) => (
-            <li key={task.id} className="fapp-row-item">
-              <Link to={`/app/tasks/${task.id}`}>
-                <strong>{task.title}</strong>
-              </Link>
-              <div>
-                <small>
-                  Mẫu: {task.template_name} · Trạng thái: {task.status}
-                  {task.due_at ? ` · Hạn: ${new Date(task.due_at).toLocaleString("vi-VN")}` : ""}
-                </small>
-              </div>
-            </li>
+            <TaskCard key={task.id} task={task} />
           ))}
         </ul>
       )}

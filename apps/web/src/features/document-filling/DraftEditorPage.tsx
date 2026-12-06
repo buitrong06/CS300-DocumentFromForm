@@ -298,6 +298,9 @@ export function DraftEditorPage() {
     return (
       <div className="pa04-shell">
         <section className="pa04-hero">
+          <Link className="fapp-back" to="/app/tasks">
+            ← Việc của tôi
+          </Link>
           <h1>Đang tải Bản nháp…</h1>
           {message && <p className="pa04-message">{message}</p>}
         </section>
@@ -323,11 +326,13 @@ export function DraftEditorPage() {
       <header className="pa04-page-header">
         <div>
           {assignmentContext ? (
-            <Link className="fapp-breadcrumb" to={`/app/tasks/${assignmentContext.task_id}`}>
-              Công việc #{assignmentContext.task_id}
+            <Link className="fapp-back" to={`/app/tasks/${assignmentContext.task_id}`}>
+              ← Quay lại công việc
             </Link>
           ) : (
-            <Link className="fapp-breadcrumb" to="/app/forms">Thư viện biểu mẫu</Link>
+            <Link className="fapp-back" to="/app/forms">
+              ← Thư viện biểu mẫu
+            </Link>
           )}
           <h1>{editor.draft.title}</h1>
         </div>

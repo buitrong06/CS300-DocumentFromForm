@@ -81,16 +81,37 @@ export function TaskDetailPage() {
     return () => window.clearTimeout(timer);
   }, [loadData]);
 
+  const backToMyTasks = (
+    <Link className="fapp-back" to="/app/tasks">
+      ← Việc của tôi
+    </Link>
+  );
+
   if (!Number.isInteger(parsedTaskId) || parsedTaskId <= 0) {
-    return <p>Mã công việc không hợp lệ.</p>;
+    return (
+      <section aria-label="Chi tiết công việc">
+        {backToMyTasks}
+        <p>Mã công việc không hợp lệ.</p>
+      </section>
+    );
   }
 
   if (loading) {
-    return <p>Đang tải chi tiết công việc…</p>;
+    return (
+      <section aria-label="Chi tiết công việc">
+        {backToMyTasks}
+        <p>Đang tải chi tiết công việc…</p>
+      </section>
+    );
   }
 
   if (error || !detail) {
-    return <p role="alert">{error ?? "Không tìm thấy công việc."}</p>;
+    return (
+      <section aria-label="Chi tiết công việc">
+        {backToMyTasks}
+        <p role="alert">{error ?? "Không tìm thấy công việc."}</p>
+      </section>
+    );
   }
 
   const handleCancelTask = async () => {
@@ -141,6 +162,7 @@ export function TaskDetailPage() {
 
   return (
     <section aria-label="Chi tiết công việc">
+      {backToMyTasks}
       <div role="tablist" aria-label="Mục công việc" className="fapp-toolbar">
         {TABS.map((tab) => (
           <button

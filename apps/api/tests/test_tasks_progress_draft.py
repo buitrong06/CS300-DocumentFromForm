@@ -718,3 +718,30 @@ def test_uc_b08_cancel_rejects_concurrently_approved_assignment(
         )
         assert final is not None
         assert final.status == "approved"
+
+
+def test_uc_b02_lists_carry_the_assigner_name(
+    workflow_client: TestClient,
+    workflow_scenario: WorkflowScenario,
+    patch_tv1_policy: None,
+) -> None:
+    """Cards show who assigned the work, so both list routes must return the assigner name."""
+    mine = workflow_client.get(
+        "/api/me/assignments",
+        headers=auth_headers(workflow_scenario.assignee_a),
+    )
+    assert mine.status_code == 200, mine.text
+    items = mine.json()["items"]
+    assert items and all(
+        item["task"]["assigner_display_name"] == "Trưởng ban Bình" for item in items
+    )
+
+    workspace = workflow_client.get(
+        f"/api/workspaces/{workflow_scenario.ws_superior.id}/tasks",
+        headers=auth_headers(workflow_scenario.assigner),
+    )
+    assert workspace.status_code == 200, workspace.text
+    workspace_items = workspace.json()["items"]
+    assert workspace_items and all(
+        item["assigner_display_name"] == "Trưởng ban Bình" for item in workspace_items
+    )

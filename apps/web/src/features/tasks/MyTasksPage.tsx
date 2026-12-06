@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 
 import { useDemoMode } from "../../figma-app/demoMode";
 import type { AssignmentStatus } from "../../shared/api/contracts";
 import { MockBadge } from "../../shared/demo/MockBadge";
 import { listMyAssignments } from "./api";
+import { TaskCard } from "./TaskCard";
 import type { MyAssignmentItem } from "./types";
 
 type SortField = "name" | "due_at" | "assigned_at";
@@ -144,21 +144,38 @@ export function MyTasksPage() {
           onChange={(e) => setSearchText(e.target.value)}
         />
         {searchText && (
-          <button type="button" className="fapp-btn fapp-btn-ghost fapp-btn-sm" onClick={() => setSearchText("")}>
+          <button
+            type="button"
+            className="fapp-btn fapp-btn-ghost fapp-btn-sm"
+            onClick={() => setSearchText("")}
+          >
             Xóa lọc
           </button>
         )}
       </div>
 
       <div className="fapp-toolbar" role="group" aria-label="Sắp xếp">
-        <button type="button" className="fapp-btn fapp-btn-ghost fapp-btn-sm" onClick={() => handleSortClick("name")}>
+        <button
+          type="button"
+          className="fapp-btn fapp-btn-ghost fapp-btn-sm"
+          onClick={() => handleSortClick("name")}
+        >
           Sắp xếp theo tên {sortField === "name" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
         </button>
-        <button type="button" className="fapp-btn fapp-btn-ghost fapp-btn-sm" onClick={() => handleSortClick("due_at")}>
+        <button
+          type="button"
+          className="fapp-btn fapp-btn-ghost fapp-btn-sm"
+          onClick={() => handleSortClick("due_at")}
+        >
           Sắp xếp theo hạn {sortField === "due_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
         </button>
-        <button type="button" className="fapp-btn fapp-btn-ghost fapp-btn-sm" onClick={() => handleSortClick("assigned_at")}>
-          Sắp xếp theo ngày giao {sortField === "assigned_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
+        <button
+          type="button"
+          className="fapp-btn fapp-btn-ghost fapp-btn-sm"
+          onClick={() => handleSortClick("assigned_at")}
+        >
+          Sắp xếp theo ngày giao{" "}
+          {sortField === "assigned_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
         </button>
       </div>
 
@@ -171,32 +188,7 @@ export function MyTasksPage() {
       ) : (
         <ul className="fapp-row-list">
           {displayedItems.map(({ task, assignment }) => (
-            <li key={assignment.id} className="fapp-row-item">
-              <div className="fapp-toolbar">
-                <div>
-                  <Link to={`/app/tasks/${task.id}`}>
-                    <strong>{task.title}</strong>
-                  </Link>
-                  <div>
-                    <small>
-                      {task.workspace_name} · {task.template_name} · Trạng thái: {assignment.status}
-                      {assignment.overdue ? " · Quá hạn" : ""}
-                    </small>
-                  </div>
-                  {task.due_at && (
-                    <div>
-                      <small>Hạn: {new Date(task.due_at).toLocaleString("vi-VN")}</small>
-                    </div>
-                  )}
-                </div>
-                <div className="fapp-toolbar">
-                  <Link to={`/app/tasks/${task.id}`}>Chi tiết</Link>
-                  {assignment.draft_id !== null && (
-                    <Link to={`/app/drafts/${assignment.draft_id}`}>Điền biểu mẫu</Link>
-                  )}
-                </div>
-              </div>
-            </li>
+            <TaskCard key={assignment.id} task={task} assignment={assignment} />
           ))}
         </ul>
       )}

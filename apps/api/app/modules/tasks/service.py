@@ -6,7 +6,7 @@ from typing import Any, cast
 
 from pydantic import Field
 from sqlalchemy import and_, exists, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.contracts._base import ContractModel, EntityId
 from app.contracts.workspace_workflow import (
@@ -67,8 +67,14 @@ class CreateTaskResponse(ContractModel):
     assignments: list[AssignmentView]
 
 
+class AssignerTaskSummary(TaskSummary):
+    """TaskSummary plus the assigner's name, so a Task card needs no extra request."""
+
+    assigner_display_name: str
+
+
 class MyAssignmentItem(ContractModel):
-    task: TaskSummary
+    task: AssignerTaskSummary
     assignment: AssignmentView
 
 
@@ -130,6 +136,19 @@ def _to_task_summary(
         status=cast(TaskStatus, task.status),
         due_at=task.due_at,
         created_at=task.created_at,
+    )
+
+
+def _to_assigner_task_summary(
+    task: Task,
+    workspace_name: str,
+    template_name: str,
+    assigner_display_name: str,
+) -> AssignerTaskSummary:
+    summary = _to_task_summary(task, workspace_name, template_name)
+    return AssignerTaskSummary(
+        **summary.model_dump(),
+        assigner_display_name=assigner_display_name,
     )
 
 
@@ -409,12 +428,21 @@ def list_my_assignments(
     clamped_limit = max(1, min(limit, MAX_PAGE_LIMIT))
     now = datetime.now(UTC)
     with _tx(db):
+        assigner_user = aliased(User)
         query = (
-            select(TaskAssignment, Task, Workspace.name, DocumentTemplate.name, User.display_name)
+            select(
+                TaskAssignment,
+                Task,
+                Workspace.name,
+                DocumentTemplate.name,
+                User.display_name,
+                assigner_user.display_name,
+            )
             .join(Task, Task.id == TaskAssignment.task_id)
             .join(Workspace, Workspace.id == Task.workspace_id)
             .join(DocumentTemplate, DocumentTemplate.id == Task.template_id)
             .join(User, User.id == TaskAssignment.assignee_id)
+            .join(assigner_user, assigner_user.id == Task.assigner_id)
             .join(
                 WorkspaceMember,
                 and_(
@@ -471,7 +499,9 @@ def list_my_assignments(
 
         items = [
             MyAssignmentItem(
-                task=_to_task_summary(task, workspace_name, template_name),
+                task=_to_assigner_task_summary(
+                    task, workspace_name, template_name, assigner_display_name
+                ),
                 assignment=_to_assignment_view(
                     assignment,
                     task_status=task.status,
@@ -481,7 +511,14 @@ def list_my_assignments(
                     hide_sensitive_ids=False,
                 ),
             )
-            for assignment, task, workspace_name, template_name, display_name in rows
+            for (
+                assignment,
+                task,
+                workspace_name,
+                template_name,
+                display_name,
+                assigner_display_name,
+            ) in rows
         ]
         return build_page(
             items,
@@ -548,17 +585,19 @@ def list_workspace_tasks(
     overdue: bool | None = None,
     cursor: str | None = None,
     limit: int = DEFAULT_PAGE_LIMIT,
-) -> Page[TaskSummary]:
+) -> Page[AssignerTaskSummary]:
     clamped_limit = max(1, min(limit, MAX_PAGE_LIMIT))
     now = datetime.now(UTC)
     with _tx(db):
         membership = require_workspace_member(db, user_id, workspace_id)
         is_admin = membership.role == "admin"
 
+        assigner_user = aliased(User)
         query = (
-            select(Task, Workspace.name, DocumentTemplate.name)
+            select(Task, Workspace.name, DocumentTemplate.name, assigner_user.display_name)
             .join(Workspace, Workspace.id == Task.workspace_id)
             .join(DocumentTemplate, DocumentTemplate.id == Task.template_id)
+            .join(assigner_user, assigner_user.id == Task.assigner_id)
             .where(Task.workspace_id == workspace_id)
         )
 
@@ -651,8 +690,8 @@ def list_workspace_tasks(
         ).all()
 
         items = [
-            _to_task_summary(task, workspace_name, template_name)
-            for task, workspace_name, template_name in rows
+            _to_assigner_task_summary(task, workspace_name, template_name, assigner_display_name)
+            for task, workspace_name, template_name, assigner_display_name in rows
         ]
         return build_page(
             items,

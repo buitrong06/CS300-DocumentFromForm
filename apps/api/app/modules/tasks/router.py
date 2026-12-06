@@ -16,6 +16,7 @@ from app.core.db import get_db
 from app.modules.auth.dependencies import CurrentUserId
 from app.modules.demo.guard import require_mock_mode
 from app.modules.demo.task_mock_data import (
+    MockTaskSummary,
     MyAssignmentItemMock,
     TaskProgressMock,
     my_assignments_payload,
@@ -24,6 +25,7 @@ from app.modules.demo.task_mock_data import (
     workspace_tasks_payload,
 )
 from app.modules.tasks.service import (
+    AssignerTaskSummary,
     CreateTaskRequest,
     CreateTaskResponse,
     MyAssignmentItem,
@@ -95,7 +97,7 @@ def get_task(
     return get_task_detail(db, user_id, task_id)
 
 
-@router.get("/workspaces/{workspace_id}/tasks", response_model=Page[TaskSummary])
+@router.get("/workspaces/{workspace_id}/tasks", response_model=Page[AssignerTaskSummary])
 def get_workspace_tasks(
     workspace_id: int,
     user_id: CurrentUserId,
@@ -105,7 +107,7 @@ def get_workspace_tasks(
     overdue: bool | None = None,
     cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
-) -> Page[TaskSummary]:
+) -> Page[AssignerTaskSummary]:
     """List Tasks inside a Workspace ordered by nearest deadline first."""
     return list_workspace_tasks(
         db,
@@ -181,7 +183,7 @@ def get_mock_task_progress(task_id: int, _: MockMode) -> TaskProgressMock:
     return task_progress_payload(task_id)
 
 
-@router.get("/workspaces/{workspace_id}/tasks/mock", response_model=Page[TaskSummary])
-def get_mock_workspace_tasks(workspace_id: int, _: MockMode) -> Page[TaskSummary]:
+@router.get("/workspaces/{workspace_id}/tasks/mock", response_model=Page[MockTaskSummary])
+def get_mock_workspace_tasks(workspace_id: int, _: MockMode) -> Page[MockTaskSummary]:
     """Static Workspace Task list for local demos (404 unless AUTH_DEV_BYPASS)."""
     return workspace_tasks_payload(workspace_id)

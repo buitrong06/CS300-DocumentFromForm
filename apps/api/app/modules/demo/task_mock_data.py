@@ -51,8 +51,14 @@ def _at(hours_before: int) -> datetime:
     return REFERENCE_NOW - timedelta(hours=hours_before)
 
 
+class MockTaskSummary(TaskSummary):
+    """Same extra field as the real list response, so the card renders on both."""
+
+    assigner_display_name: str
+
+
 class MyAssignmentItemMock(BaseModel):
-    task: TaskSummary
+    task: MockTaskSummary
     assignment: AssignmentView
 
 
@@ -91,6 +97,27 @@ def _summary(
     )
 
 
+def _card_summary(
+    *,
+    task_id: int,
+    title: str,
+    status: str,
+    due_at: datetime | None,
+    created_hours_ago: int,
+) -> MockTaskSummary:
+    summary = _summary(
+        task_id=task_id,
+        title=title,
+        status=status,
+        due_at=due_at,
+        created_hours_ago=created_hours_ago,
+    )
+    return MockTaskSummary(
+        **summary.model_dump(),
+        assigner_display_name="Trưởng ban Bình",
+    )
+
+
 def _assignment(
     *,
     assignment_id: int,
@@ -115,8 +142,8 @@ def _assignment(
     )
 
 
-def _my_task_summary() -> TaskSummary:
-    return _summary(
+def _my_task_summary() -> MockTaskSummary:
+    return _card_summary(
         task_id=1,
         title="Lập tờ trình kinh phí MHX",
         status="active",
@@ -141,7 +168,7 @@ def my_assignments_payload() -> Page[MyAssignmentItemMock]:
                 ),
             ),
             MyAssignmentItemMock(
-                task=_summary(
+                task=_card_summary(
                     task_id=2,
                     title="Kế hoạch truyền thông quý IV",
                     status="active",
@@ -159,7 +186,7 @@ def my_assignments_payload() -> Page[MyAssignmentItemMock]:
                 ),
             ),
             MyAssignmentItemMock(
-                task=_summary(
+                task=_card_summary(
                     task_id=3,
                     title="Báo cáo tổng kết năm",
                     status="active",
@@ -271,19 +298,19 @@ def task_progress_payload(task_id: int) -> TaskProgressMock:
     )
 
 
-def workspace_tasks_payload(workspace_id: int) -> Page[TaskSummary]:
+def workspace_tasks_payload(workspace_id: int) -> Page[MockTaskSummary]:
     del workspace_id  # The demo list is shared across workspaces.
-    return Page[TaskSummary](
+    return Page[MockTaskSummary](
         items=[
             _my_task_summary(),
-            _summary(
+            _card_summary(
                 task_id=2,
                 title="Kế hoạch truyền thông quý IV",
                 status="active",
                 due_at=_at(24),
                 created_hours_ago=80,
             ),
-            _summary(
+            _card_summary(
                 task_id=3,
                 title="Báo cáo tổng kết năm",
                 status="cancelled",

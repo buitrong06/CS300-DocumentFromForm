@@ -2,8 +2,8 @@ import type {
   AssignmentView,
   EntityId,
   Page,
-  TaskDetail,
   TaskSummary,
+  TaskDetail,
   WorkspaceMemberView,
 } from "../../shared/api/contracts";
 import { demoPath } from "../../figma-app/demoMode";
@@ -14,6 +14,7 @@ import type {
   MyAssignmentItem,
   MyAssignmentsQuery,
   ReassignResponse,
+  TaskCardItem,
   TaskProgressResponse,
   TemplateSummaryOption,
   WorkspaceTasksQuery,
@@ -63,8 +64,8 @@ export function getTaskDetail(taskId: EntityId): Promise<TaskDetail> {
 export function listWorkspaceTasks(
   workspaceId: EntityId,
   query: WorkspaceTasksQuery = {},
-): Promise<Page<TaskSummary>> {
-  return apiJson<Page<TaskSummary>>(
+): Promise<Page<TaskCardItem>> {
+  return apiJson<Page<TaskCardItem>>(
     demoPath(
       `/api/workspaces/${workspaceId}/tasks${toQueryString({
         status: query.status,

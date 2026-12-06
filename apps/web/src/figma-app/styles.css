@@ -325,6 +325,60 @@
   margin: 6px 0 12px;
 }
 
+.fapp-task-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  background: #ffffff;
+  border: 1px solid #d6deed;
+  border-radius: 12px;
+}
+
+.fapp-task-title {
+  display: inline-block;
+  color: #111827;
+  text-decoration: none;
+}
+.fapp-task-title h3 {
+  margin: 0 0 4px;
+  font-size: 15.5px;
+  font-weight: 700;
+}
+.fapp-task-title:hover h3 {
+  color: #4f38c7;
+}
+
+.fapp-task-meta {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.fapp-task-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.fapp-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4f38c7;
+  text-decoration: none;
+}
+.fapp-back:hover {
+  text-decoration: underline;
+}
+
 .fapp-switch {
   display: inline-flex;
   align-items: center;
