@@ -2,6 +2,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
+import { DraftFieldInput } from "../components/DraftFieldInput";
 import { DraftEditorPage } from "../DraftEditorPage";
 
 describe("DraftEditorPage", () => {
@@ -17,5 +18,33 @@ describe("DraftEditorPage", () => {
     expect(html).toContain("Đang tải Bản nháp…");
     // Internal requirement IDs are not shown to people filling a form.
     expect(html).not.toMatch(/UC-[ABC]\d/);
+  });
+
+  it("renders readonly DraftFieldInput as disabled", () => {
+    const html = renderToString(
+      <DraftFieldInput
+        field={{
+          id: 1,
+          field_key: "ten_chuong_trinh",
+          label: "Tên chương trình",
+          field_type: "short_text",
+          is_required: true,
+          instructions: null,
+          display_order: 0,
+          bindings: [],
+          choice_options: [],
+          automatic_rules: [],
+          semantic_criteria: [],
+        }}
+        value="Chiến dịch MHX 2026"
+        findings={[]}
+        disabled={true}
+        onChange={() => {}}
+      />,
+    );
+
+    expect(html).toContain("disabled");
+    expect(html.toLowerCase()).toContain("readonly");
+    expect(html).toContain("Chiến dịch MHX 2026");
   });
 });

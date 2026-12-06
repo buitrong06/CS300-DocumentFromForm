@@ -5,6 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.contracts.validation import ValidationResult
+from app.contracts.workspace_workflow import AssignmentEditorContext
 from app.modules.templates.lifecycle import TemplateFieldView
 
 
@@ -53,3 +54,4 @@ class DraftEditorView(BaseModel):
     validation: ValidationResult
     required_complete: int
     required_total: int
+    assignment_context: AssignmentEditorContext | None = None
