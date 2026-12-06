@@ -1,6 +1,6 @@
 # Group B Demo Mocks + TV2 Styling Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Make all seven Group B placeholder screens walkable with clickable demo data served from dev-only `<endpoint>/mock` routes behind one sidebar switch, and move TV2's controls onto the app's `fapp-*` button style.
 
@@ -40,11 +40,11 @@
 - Produces: `require_mock_mode(settings)` dependency raising `404` unless `settings.auth_dev_bypass`; `MOCK_LABEL = "MOCK_DATA"`; `MockEnvelope` base model with `mock_data: bool = True`, `mock_label: str = MOCK_LABEL`; `notification_items() -> list[NotificationItemMock]`.
 - Produces: `GET /api/me/notifications/mock` → `MockNotifications` (`items: list[NotificationItemMock]`, each `{id, kind, title, body, created_at, read}`).
 
-- [ ] **Step 1: Write the failing test** — `tests/test_group_b_mock_endpoints.py` with a `mock_client` fixture (TestClient + `dependency_overrides[get_settings]` returning `Settings(auth_dev_bypass=True)`) asserting `GET /api/me/notifications/mock` is `200`, `body["mock_data"] is True`, `body["mock_label"] == "MOCK_DATA"`, and `len(body["items"]) >= 3`; a second test with `auth_dev_bypass=False` asserting `404`.
-- [ ] **Step 2: Run it, expect 404/KeyError failures** — `uv run pytest tests/test_group_b_mock_endpoints.py -q`
-- [ ] **Step 3: Implement the guard, envelope, and notifications mock route**
-- [ ] **Step 4: Re-run, expect pass**
-- [ ] **Step 5: Commit** — `feat(api): add dev-only mock routes for the Inbox feed`
+- [x] **Step 1: Write the failing test** — `tests/test_group_b_mock_endpoints.py` with a `mock_client` fixture (TestClient + `dependency_overrides[get_settings]` returning `Settings(auth_dev_bypass=True)`) asserting `GET /api/me/notifications/mock` is `200`, `body["mock_data"] is True`, `body["mock_label"] == "MOCK_DATA"`, and `len(body["items"]) >= 3`; a second test with `auth_dev_bypass=False` asserting `404`.
+- [x] **Step 2: Run it, expect 404/KeyError failures** — `uv run pytest tests/test_group_b_mock_endpoints.py -q`
+- [x] **Step 3: Implement the guard, envelope, and notifications mock route**
+- [x] **Step 4: Re-run, expect pass**
+- [x] **Step 5: Commit** — `feat(api): add dev-only mock routes for the Inbox feed`
 
 ### Task 2: Remaining mock routes
 
@@ -60,11 +60,11 @@
 - `GET /api/workspaces/mock` → `{items: [{id, name, role, member_count}]}`
 - `GET /api/workspaces/{workspace_id}/members/mock` → `{items: [{user_id, display_name, role, can_assign, is_active}]}`
 
-- [ ] **Step 1: Extend the test file** with one `200` + shape assertion per route and a `404`-when-disabled assertion for one of them
-- [ ] **Step 2: Run, expect failures**
-- [ ] **Step 3: Implement the payloads and the six routes**
-- [ ] **Step 4: Run the file, expect all pass; then `uv run ruff check` + `uv run mypy .` on touched paths**
-- [ ] **Step 5: Commit**
+- [x] **Step 1: Extend the test file** with one `200` + shape assertion per route and a `404`-when-disabled assertion for one of them
+- [x] **Step 2: Run, expect failures**
+- [x] **Step 3: Implement the payloads and the six routes**
+- [x] **Step 4: Run the file, expect all pass; then `uv run ruff check` + `uv run mypy .` on touched paths**
+- [x] **Step 5: Commit**
 
 ### Task 3: `demoMode` store, `demoPath`, sidebar switch
 
@@ -76,11 +76,11 @@
 - `DEMO_MODE_STORAGE_KEY = "docfill.demo_mode"`; `getDemoMode(): boolean`; `setDemoMode(on: boolean): void`; `subscribeDemoMode(l: () => void): () => void`; `useDemoMode(): boolean`; `demoPath(path: string): string` — returns `` `${path}/mock` `` when demo mode is on, preserving a `?query`.
 - Sidebar renders `<label className="fapp-switch"><input type="checkbox" …/> Dữ liệu minh hoạ</label>` inside the existing dev-only block.
 
-- [ ] **Step 1: Write the failing test** — default `false`; `setDemoMode(true)` then `getDemoMode() === true`; a subscriber is called once per change; `demoPath("/api/tasks/3/submissions") === "/api/tasks/3/submissions/mock"` only while on, and `demoPath("/api/x?y=1")` keeps the query
-- [ ] **Step 2: Run, expect failures** — `npm test -- --run src/figma-app/__tests__/demoMode.test.ts`
-- [ ] **Step 3: Implement `demoMode.ts`** (`useSyncExternalStore`, `storage` listener, `window`/`localStorage` guarded like `shared/api/http.ts`)
-- [ ] **Step 4: Wire the sidebar switch** (no reload on toggle)
-- [ ] **Step 5: Run, expect pass; commit**
+- [x] **Step 1: Write the failing test** — default `false`; `setDemoMode(true)` then `getDemoMode() === true`; a subscriber is called once per change; `demoPath("/api/tasks/3/submissions") === "/api/tasks/3/submissions/mock"` only while on, and `demoPath("/api/x?y=1")` keeps the query
+- [x] **Step 2: Run, expect failures** — `npm test -- --run src/figma-app/__tests__/demoMode.test.ts`
+- [x] **Step 3: Implement `demoMode.ts`** (`useSyncExternalStore`, `storage` listener, `window`/`localStorage` guarded like `shared/api/http.ts`)
+- [x] **Step 4: Wire the sidebar switch** (no reload on toggle)
+- [x] **Step 5: Run, expect pass; commit**
 
 ### Task 4: TV3 mocks (submissions tab, submission detail)
 
@@ -92,13 +92,13 @@
 - `type ReviewDecision = "approved" | "revision_requested"`; `reviewSubmission(rows: SubmissionRow[], id, decision): SubmissionRow[]` — throws `Error("ALREADY_REVIEWED")` when that row already has a decision.
 - Both mock components fetch `demoPath(...)` via `apiJson`, render `.fapp-demo-badge` with `mock_label`, a `.fapp-table` of rows, and `Duyệt` / `Yêu cầu sửa` buttons that call `reviewSubmission`.
 
-- [ ] **Step 1: Write the failing helper test** — approve flips the row, second approve on the same row throws, unknown id throws `Error("UNKNOWN_ROW")`
-- [ ] **Step 2: Run, expect failure**
-- [ ] **Step 3: Implement `reviewState.ts`**
-- [ ] **Step 4: Run, expect pass**
-- [ ] **Step 5: Add SSR smoke test** for both mocks in demo mode (badge + public code present) and for the stub with demo mode off (placeholder text present), stubbing `fetch`
-- [ ] **Step 6: Implement both mock components and the `useDemoMode()` branch in each stub**
-- [ ] **Step 7: Run `npm test -- --run`; commit**
+- [x] **Step 1: Write the failing helper test** — approve flips the row, second approve on the same row throws, unknown id throws `Error("UNKNOWN_ROW")`
+- [x] **Step 2: Run, expect failure**
+- [x] **Step 3: Implement `reviewState.ts`**
+- [x] **Step 4: Run, expect pass**
+- [x] **Step 5: Add SSR smoke test** for both mocks in demo mode (badge + public code present) and for the stub with demo mode off (placeholder text present), stubbing `fetch`
+- [x] **Step 6: Implement both mock components and the `useDemoMode()` branch in each stub**
+- [x] **Step 7: Run `npm test -- --run`; commit**
 
 ### Task 5: TV5 mocks (apply tab, inbox)
 
@@ -110,12 +110,12 @@
 - `applySelection(state: ApplyState, selection: ApplySelection): ApplyState` — appends a provenance entry `{at, mode, field_key, value_before, value_after}` and sets the target value; throws `Error("NO_SOURCE")` when `submissionIds` is empty.
 - `markRead(items, id)`, `markAllRead(items)`, `countUnread(items)`; `markRead` on an unknown id returns the same array.
 
-- [ ] **Step 1: Write failing tests** for both helpers (guard, merge, provenance append, unread count down to 0)
-- [ ] **Step 2: Run, expect failures**
-- [ ] **Step 3: Implement both helpers**
-- [ ] **Step 4: Run, expect pass**
-- [ ] **Step 5: Add SSR smoke tests**, implement both mocks, wire the `useDemoMode()` branch
-- [ ] **Step 6: Run, commit**
+- [x] **Step 1: Write failing tests** for both helpers (guard, merge, provenance append, unread count down to 0)
+- [x] **Step 2: Run, expect failures**
+- [x] **Step 3: Implement both helpers**
+- [x] **Step 4: Run, expect pass**
+- [x] **Step 5: Add SSR smoke tests**, implement both mocks, wire the `useDemoMode()` branch
+- [x] **Step 6: Run, commit**
 
 ### Task 6: TV1 mocks (discussion, workspaces, members)
 
@@ -128,9 +128,9 @@
 - `WorkspacesPageMock` create form rejects an empty name with an inline `.fapp-demo-note` message.
 - `WorkspaceMembersMock` toggles `role` (`admin`↔`member`) and `can_assign` locally, and adds an invited member from a `<select>`.
 
-- [ ] **Step 1: Add SSR smoke tests** (discussion badge + both channel labels; workspaces badge; members badge + one member name)
-- [ ] **Step 2: Implement the three mocks and their branches; WorkspaceDetailPage members tab switches on `useDemoMode()`**
-- [ ] **Step 3: Run `npm test -- --run`; commit**
+- [x] **Step 1: Add SSR smoke tests** (discussion badge + both channel labels; workspaces badge; members badge + one member name)
+- [x] **Step 2: Implement the three mocks and their branches; WorkspaceDetailPage members tab switches on `useDemoMode()`**
+- [x] **Step 3: Run `npm test -- --run`; commit**
 
 ### Task 7: Styling
 
@@ -139,13 +139,13 @@
 
 **Interfaces:** new classes `.fapp-btn-danger`, `.fapp-btn-ghost`, `.fapp-btn:disabled`, `.fapp-toolbar`, `.fapp-badge`, `.fapp-demo-badge`, `.fapp-demo-note`, `.fapp-switch`, `.fapp-table`.
 
-- [ ] **Step 1: Add the classes** to `styles.css` next to the existing `.fapp-btn*` block, reusing the current color tokens
-- [ ] **Step 2: Replace inline styles** in the four task pages and the editor's submit slot/breadcrumb; status lines become `.fapp-chip` badges with unchanged words
-- [ ] **Step 3: `npm run typecheck && npm run lint && npm test -- --run && npm run build`**
-- [ ] **Step 4: Commit**
+- [x] **Step 1: Add the classes** to `styles.css` next to the existing `.fapp-btn*` block, reusing the current color tokens
+- [x] **Step 2: Replace inline styles** in the four task pages and the editor's submit slot/breadcrumb; status lines become `.fapp-chip` badges with unchanged words
+- [x] **Step 3: `npm run typecheck && npm run lint && npm test -- --run && npm run build`**
+- [x] **Step 4: Commit**
 
 ### Task 8: Gates and docs
 
-- [ ] **Step 1: Backend** — `uv run ruff check app/modules/demo app/modules/notifications app/modules/submissions app/modules/tasks/comments_router.py app/modules/workspaces tests/test_group_b_mock_endpoints.py && uv run mypy . && uv run pytest -q`
-- [ ] **Step 2: Frontend** — `npm run typecheck && npm run lint && npm test -- --run && npm run build`
-- [ ] **Step 3: Record** the demo switch and mock routes in `docs/management/IMPLEMENTATION_STATUS.md` (demo-only row, noting TV1/TV3/TV5 own the real screens) and commit the plan + spec
+- [x] **Step 1: Backend** — `uv run ruff check app/modules/demo app/modules/notifications app/modules/submissions app/modules/tasks/comments_router.py app/modules/workspaces tests/test_group_b_mock_endpoints.py && uv run mypy . && uv run pytest -q`
+- [x] **Step 2: Frontend** — `npm run typecheck && npm run lint && npm test -- --run && npm run build`
+- [x] **Step 3: Record** the demo switch and mock routes in `docs/management/IMPLEMENTATION_STATUS.md` (demo-only row, noting TV1/TV3/TV5 own the real screens) and commit the plan + spec
