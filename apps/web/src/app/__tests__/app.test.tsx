@@ -27,4 +27,29 @@ describe("application shell", () => {
     expect(html).toContain("Chọn workspace");
     expect(html).not.toContain("fapp-pa04");
   });
+
+  it("renders public /login and /signup routes", () => {
+    const loginHtml = renderToString(
+      <MemoryRouter initialEntries={["/login"]}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(loginHtml).toContain("Đăng nhập");
+    expect(loginHtml).toContain('href="/signup"');
+
+    const signUpHtml = renderToString(
+      <MemoryRouter initialEntries={["/signup"]}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(signUpHtml).toContain("Tạo tài khoản");
+    expect(signUpHtml).toContain('href="/login"');
+
+    const forgotHtml = renderToString(
+      <MemoryRouter initialEntries={["/forgot-password"]}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(forgotHtml).toContain("Quên mật khẩu");
+  });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { useAuth } from '../../features/auth/useAuth';
 import { apiJson, getDevPersonaUid, setDevPersonaUid } from '../../shared/api/http';
 import { SIDEBAR_NAV_ITEMS } from '../navigation';
 
@@ -12,10 +13,14 @@ interface DevPersonaOption {
 
 export function Sidebar() {
   const { pathname } = useLocation();
+  const { mode } = useAuth();
   const [personas, setPersonas] = useState<DevPersonaOption[]>([]);
   const [selectedUid, setSelectedUid] = useState<string>(() => getDevPersonaUid() ?? 'dev-user-001');
 
   useEffect(() => {
+    if (mode !== 'dev') {
+      return undefined;
+    }
     let active = true;
     apiJson<DevPersonaOption[]>('/api/auth/dev-personas')
       .then((items) => {
@@ -31,7 +36,7 @@ export function Sidebar() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [mode]);
 
   const handlePersonaChange = (nextUid: string) => {
     setSelectedUid(nextUid);
@@ -65,7 +70,7 @@ export function Sidebar() {
         ))}
       </nav>
 
-      {personas.length > 0 && (
+      {mode === 'dev' && personas.length > 0 && (
         <div className="fapp-workspace" style={{ marginBottom: 8 }}>
           <label htmlFor="dev-persona-select" className="fapp-workspace-note" style={{ display: 'block', marginBottom: 4 }}>
             Dev user
