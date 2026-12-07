@@ -8,7 +8,7 @@ A web application for Vietnamese administrative and organizational document prep
 - **Backend (`apps/api/`)**: Python 3.12 + FastAPI Modular Monolith + SQLAlchemy 2.0 / Alembic
 - **Database & Storage**: PostgreSQL 16 (relational metadata, `JSONB` schemas, append-only snapshots) + Local File Storage / Cloudflare R2 (`file_artifacts`)
 - **Document & AI Engines**: `python-docx` / `docxtpl` + LibreOffice Headless (authoritative DOCX/PDF rendering; local subprocess by default, or the optional Gotenberg `renderer` container) + optional Ollama-compatible LLM (evidence-grounded semantic checks only)
-- **Authentication**: Local-dev Auth Bypass for Week 0 development; Firebase Authentication for production/cloud target
+- **Authentication**: Firebase Authentication (`RS256` ID token verification + idempotent PostgreSQL user sync, Email/Password, Google Sign-In, Password Reset — [`DEC-027`](docs/management/DECISIONS.md)) with explicit Local-Dev Auth Bypass (`AUTH_DEV_BYPASS` / `VITE_AUTH_MODE=dev` — [`DEC-013`](docs/management/DECISIONS.md))
 
 ## Repository Structure
 
@@ -40,7 +40,9 @@ A web application for Vietnamese administrative and organizational document prep
    - Preset & Template Domain: [docs/analysis-and-design/PRESET_DOMAIN.md](docs/analysis-and-design/PRESET_DOMAIN.md)
    - Communication & Delegation Domain: [docs/analysis-and-design/COMMUNICATION_DOMAIN.md](docs/analysis-and-design/COMMUNICATION_DOMAIN.md)
    - Database ER Model: [docs/analysis-and-design/database-overview.md](docs/analysis-and-design/database-overview.md)
-4. Copy `.env.example` to `.env` for local development.
+4. Copy `.env.example` to `.env` for backend local development, and `apps/web/.env.example` to `apps/web/.env` for frontend Vite settings.
+   - **Local Dev Bypass (default):** Keep `AUTH_DEV_BYPASS=true` in `.env` and `VITE_AUTH_MODE=dev` in `apps/web/.env`.
+   - **Firebase Authentication (`DEC-027`):** Enable **Email/Password** (and **Google** if using Google Sign-In) in Firebase Console, set `AUTH_DEV_BYPASS=false` and `FIREBASE_PROJECT_ID=<your-project-id>` in `.env`, and set `VITE_AUTH_MODE=firebase` plus the four `VITE_FIREBASE_*` keys in `apps/web/.env`. To run the offline 7-scenario Playwright + Firebase Auth Emulator E2E suite against an isolated PostgreSQL schema, run `npm run test:e2e` from `apps/web/`.
 5. Start PostgreSQL with `docker compose up -d postgres`. From `apps/api/`, run `alembic upgrade head` and `python -m app.core.seed` to provision the local development account and sample records.
 6. PDF preview and export use a local LibreOffice (`LIBREOFFICE_BINARY`) by default. To use the optional Gotenberg `renderer` container instead (`DEC-022`), run `docker compose up -d renderer`, set `RENDER_SERVICE_URL=http://127.0.0.1:3100` in `.env`, and restart the API. A failed service call does not fall back to the local LibreOffice. For Times New Roman, see [fonts/README.md](fonts/README.md).
 7. Track verified slice implementation progress in [docs/management/IMPLEMENTATION_STATUS.md](docs/management/IMPLEMENTATION_STATUS.md).
