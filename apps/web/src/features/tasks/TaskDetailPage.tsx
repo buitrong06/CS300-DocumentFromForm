@@ -31,7 +31,6 @@ export function TaskDetailPage() {
   const { taskId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get("tab");
-  const activeTab: TaskTab = TABS.some((item) => item.id === rawTab) ? (rawTab as TaskTab) : "overview";
   const parsedTaskId = Number(taskId);
 
   const [detail, setDetail] = useState<TaskDetail | null>(null);
@@ -89,6 +88,16 @@ export function TaskDetailPage() {
     return <p role="alert">{error ?? "Không tìm thấy công việc."}</p>;
   }
 
+  const canViewTab: Record<TaskTab, boolean> = {
+    overview: true,
+    submissions: detail.capabilities.can_view_submissions,
+    subtasks: detail.my_assignment !== null,
+    apply: detail.capabilities.can_apply,
+    discussion: detail.capabilities.can_view_discussion,
+  };
+  const visibleTabs = TABS.filter(({ id }) => canViewTab[id]);
+  const activeTab = visibleTabs.find(({ id }) => id === rawTab)?.id ?? "overview";
+
   const handleCancelTask = async () => {
     if (!window.confirm("Bạn có chắc muốn hủy toàn bộ công việc này và các việc con đang hoạt động?")) {
       return;
@@ -138,7 +147,7 @@ export function TaskDetailPage() {
   return (
     <section aria-label="Chi tiết công việc">
       <div role="tablist" aria-label="Mục công việc" style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-        {TABS.map((tab) => (
+        {visibleTabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
@@ -296,7 +305,13 @@ export function TaskDetailPage() {
         </div>
       )}
 
-      {activeTab === "submissions" && <SubmissionsTab taskId={parsedTaskId} />}
+      {activeTab === "submissions" && (
+        <SubmissionsTab
+          taskId={parsedTaskId}
+          assignments={progress?.assignments}
+          myAssignmentId={detail.my_assignment?.id ?? null}
+        />
+      )}
       {activeTab === "subtasks" && (
         <SubtasksTab
           taskId={parsedTaskId}
@@ -307,7 +322,9 @@ export function TaskDetailPage() {
       {activeTab === "discussion" && (
         <TaskDiscussion
           taskId={parsedTaskId}
+          assignments={progress?.assignments}
           myAssignmentId={detail.my_assignment?.id ?? null}
+          myDraftId={detail.my_assignment?.draft_id ?? null}
           canViewDiscussion={detail.capabilities.can_view_discussion}
           canComment={detail.capabilities.can_comment}
         />

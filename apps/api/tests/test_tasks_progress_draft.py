@@ -20,10 +20,10 @@ from app.core.models import (
     User,
     WorkspaceMember,
 )
+from app.modules.tasks.access import get_assignment_access, get_task_access
 from app.modules.templates.lifecycle import build_supported_preset_docx
 from app.modules.templates.schemas import CandidateStatus
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
-from app.shared.errors import raise_api_error
 from tests.fixtures.workspace_workflow import (
     WorkflowScenario,
     auth_headers,
@@ -33,40 +33,6 @@ from tests.fixtures.workspace_workflow import (
 )
 
 __all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
-
-
-@pytest.fixture
-def patch_tv1_policy(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Provide local test doubles for TV1 workspaces.policy stubs until TV1 merges."""
-    from app.modules.tasks import service as tasks_service
-
-    def fake_require_workspace_member(
-        db: Session,
-        user_id: int,
-        workspace_id: int,
-    ) -> WorkspaceMember:
-        member = db.scalar(
-            select(WorkspaceMember).where(
-                WorkspaceMember.workspace_id == workspace_id,
-                WorkspaceMember.user_id == user_id,
-            )
-        )
-        if member is None:
-            raise_api_error(404, "WORKSPACE_NOT_FOUND", "Không tìm thấy không gian làm việc.")
-        return member
-
-    def fake_require_can_assign(
-        db: Session,
-        user_id: int,
-        workspace_id: int,
-    ) -> WorkspaceMember:
-        member = fake_require_workspace_member(db, user_id, workspace_id)
-        if member.role != "admin" and not member.can_assign:
-            raise_api_error(403, "FORBIDDEN", "Bạn không có quyền giao việc.")
-        return member
-
-    monkeypatch.setattr(tasks_service, "require_workspace_member", fake_require_workspace_member)
-    monkeypatch.setattr(tasks_service, "require_can_assign", fake_require_can_assign)
 
 
 def _seed_renderable_template(
@@ -152,7 +118,6 @@ def test_uc_b01_create_root_task_and_atomic_rollback(
     workflow_client: TestClient,
     workflow_scenario: WorkflowScenario,
     workflow_sessions: sessionmaker[Session],
-    patch_tv1_policy: None,
 ) -> None:
     due_at = (datetime.now(UTC) + timedelta(days=5)).isoformat()
 
@@ -227,7 +192,6 @@ def test_uc_b01_create_root_task_and_atomic_rollback(
 def test_uc_b02_admin_visibility_and_draft_isolation(
     workflow_client: TestClient,
     workflow_scenario: WorkflowScenario,
-    patch_tv1_policy: None,
 ) -> None:
     # Admin reads TaskDetail
     detail_res = workflow_client.get(
@@ -238,8 +202,8 @@ def test_uc_b02_admin_visibility_and_draft_isolation(
     caps = detail_res.json()["capabilities"]
     assert caps["can_cancel"] is True
     assert caps["can_view_progress"] is True
-    assert caps["can_view_submissions"] is True
-    assert caps["can_view_discussion"] is True
+    assert caps["can_view_submissions"] is False
+    assert caps["can_view_discussion"] is False
     assert caps["can_create_subtask"] is False
     assert caps["can_apply"] is False
     assert caps["can_comment"] is False
@@ -254,6 +218,13 @@ def test_uc_b02_admin_visibility_and_draft_isolation(
         assert item["draft_id"] is None
         assert item["latest_submission_id"] is None
 
+    for path in (
+        f"/api/tasks/{workflow_scenario.root_task.id}/comments",
+        f"/api/assignments/{workflow_scenario.parent_assignment_a.id}/submissions",
+    ):
+        response = workflow_client.get(path, headers=auth_headers(workflow_scenario.admin))
+        assert response.status_code == 404
+
     # Admin & sibling assignee receive 404 on Assignee A's Draft
     for user in (workflow_scenario.admin, workflow_scenario.assignee_b, workflow_scenario.outsider):
         draft_res = workflow_client.get(
@@ -263,11 +234,55 @@ def test_uc_b02_admin_visibility_and_draft_isolation(
         assert draft_res.status_code == 404
 
 
+def test_uc_b02_access_requires_an_active_account_even_with_membership(
+    workflow_scenario: WorkflowScenario,
+    workflow_sessions: sessionmaker[Session],
+) -> None:
+    with workflow_sessions.begin() as db:
+        user_id = workflow_scenario.assignee_a.id
+        task_id = workflow_scenario.root_task.id
+        assignment_id = workflow_scenario.parent_assignment_a.id
+        assert get_task_access(db, user_id, task_id) is not None
+        assert get_assignment_access(db, user_id, assignment_id) is not None
+
+        user = db.get(User, user_id)
+        assert user is not None
+        user.is_active = False
+        db.flush()
+
+        assert get_task_access(db, user_id, task_id) is None
+        assert get_assignment_access(db, user_id, assignment_id) is None
+
+
+def test_uc_b06_apply_capability_requires_root_assigner_or_active_assignment(
+    workflow_scenario: WorkflowScenario,
+    workflow_sessions: sessionmaker[Session],
+) -> None:
+    scenario = workflow_scenario
+    with workflow_sessions.begin() as db:
+        cases = (
+            (scenario.assigner.id, scenario.root_task.id, True),
+            (scenario.assignee_a.id, scenario.root_task.id, True),
+            (scenario.assignee_a.id, scenario.subtask.id, False),
+            (scenario.subtask_assignee.id, scenario.subtask.id, True),
+        )
+        for user_id, task_id, allowed in cases:
+            access = get_task_access(db, user_id, task_id)
+            assert access is not None and access.capabilities.can_apply is allowed
+
+        assignment = db.get(TaskAssignment, scenario.subtask_assignment.id)
+        assert assignment is not None
+        assignment.status = "cancelled"
+        db.flush()
+
+        access = get_task_access(db, scenario.subtask_assignee.id, scenario.subtask.id)
+        assert access is not None and not access.capabilities.can_apply
+
+
 def test_uc_b02_subtask_draft_scoping_and_save_transitions(
     workflow_client: TestClient,
     workflow_scenario: WorkflowScenario,
     workflow_sessions: sessionmaker[Session],
-    patch_tv1_policy: None,
 ) -> None:
     # GET subtask draft: shows only editable + readonly, hides field_hidden
     get_res = workflow_client.get(
@@ -376,7 +391,6 @@ def test_uc_b02_subtask_final_export_ignores_hidden_required_fields(
     workflow_client: TestClient,
     workflow_scenario: WorkflowScenario,
     workflow_sessions: sessionmaker[Session],
-    patch_tv1_policy: None,
     tmp_path: Path,
 ) -> None:
     from app.core.config import get_settings
@@ -458,7 +472,6 @@ def test_uc_b08_progress_cascade_cancel_and_reassign(
     workflow_client: TestClient,
     workflow_scenario: WorkflowScenario,
     workflow_sessions: sessionmaker[Session],
-    patch_tv1_policy: None,
 ) -> None:
     # List workspace tasks & my assignments
     ws_tasks = workflow_client.get(
@@ -563,7 +576,6 @@ def test_uc_b01_b02_template_eligibility_progress_counts_and_render_authorizatio
     workflow_client: TestClient,
     workflow_scenario: WorkflowScenario,
     workflow_sessions: sessionmaker[Session],
-    patch_tv1_policy: None,
 ) -> None:
     due_at = (datetime.now(UTC) + timedelta(days=2)).isoformat()
 

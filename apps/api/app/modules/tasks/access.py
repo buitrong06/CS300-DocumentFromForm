@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.contracts.workspace_workflow import TaskCapabilities
-from app.core.models import Task, TaskAssignment, WorkspaceMember
+from app.core.models import Task, TaskAssignment, User, WorkspaceMember
 
 
 @dataclass(frozen=True)
@@ -40,9 +40,12 @@ def get_task_access(
         return None
 
     membership = db.scalar(
-        select(WorkspaceMember).where(
+        select(WorkspaceMember)
+        .join(User, User.id == WorkspaceMember.user_id)
+        .where(
             WorkspaceMember.workspace_id == task.workspace_id,
             WorkspaceMember.user_id == user_id,
+            User.is_active.is_(True),
         )
     )
     if membership is None:
@@ -69,10 +72,10 @@ def get_task_access(
         capabilities = TaskCapabilities(
             can_cancel=is_active_task,
             can_view_progress=True,
-            can_view_submissions=True,
+            can_view_submissions=False,
             can_create_subtask=False,
             can_apply=False,
-            can_view_discussion=True,
+            can_view_discussion=False,
             can_comment=False,
         )
     else:
@@ -82,7 +85,7 @@ def get_task_access(
             can_view_progress=is_assigner or is_workspace_admin,
             can_view_submissions=is_assigner or (my_assignment is not None) or is_workspace_admin,
             can_create_subtask=has_active_assignment and is_active_task,
-            can_apply=is_assigner or has_active_assignment,
+            can_apply=(is_assigner and task.parent_assignment_id is None) or has_active_assignment,
             can_view_discussion=is_assigner or (my_assignment is not None) or is_workspace_admin,
             can_comment=(is_assigner or (my_assignment is not None)) and is_active_task,
         )
@@ -112,9 +115,12 @@ def get_assignment_access(
         return None
 
     membership = db.scalar(
-        select(WorkspaceMember).where(
+        select(WorkspaceMember)
+        .join(User, User.id == WorkspaceMember.user_id)
+        .where(
             WorkspaceMember.workspace_id == task.workspace_id,
             WorkspaceMember.user_id == user_id,
+            User.is_active.is_(True),
         )
     )
     if membership is None:
