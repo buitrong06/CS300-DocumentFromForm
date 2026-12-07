@@ -189,7 +189,7 @@ def test_create_cross_workspace_subtask_freezes_readonly_and_emits_warnings(
     workflow_scenario: WorkflowScenario,
     patch_tv1_tv2_dependencies: None,
 ) -> None:
-    # Create a new Subtask sharing field_editable (triggers FIELD_OVERLAP with workflow_scenario.subtask)
+    # Share field_editable with workflow_scenario.subtask to trigger FIELD_OVERLAP.
     # and due_at later than root_task.due_at (triggers DUE_AFTER_PARENT).
     # Omit field_hidden even though it's on parent -> must not be copied into child Draft.
     later_due = (datetime.now(UTC) + timedelta(days=14)).isoformat()

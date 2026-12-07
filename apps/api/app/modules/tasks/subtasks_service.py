@@ -357,7 +357,9 @@ def create_subtask(
             select(DocumentTemplate).where(DocumentTemplate.id == parent_task.template_id)
         )
         if workspace is None or template is None:
-            raise_api_error(404, "RESOURCE_NOT_FOUND", "Không tìm thấy không gian làm việc hoặc mẫu.")
+            raise_api_error(
+                404, "RESOURCE_NOT_FOUND", "Không tìm thấy không gian làm việc hoặc mẫu."
+            )
 
         # Validate assignee_ids: non-empty, unique, active members of target workspace_id.
         if not request.assignee_ids or len(set(request.assignee_ids)) != len(request.assignee_ids):
@@ -390,12 +392,16 @@ def create_subtask(
             raise_api_error(
                 422,
                 "INVALID_ASSIGNEE",
-                "Tất cả người nhận phải là thành viên đang hoạt động trong không gian làm việc đích.",
+                "Tất cả người nhận phải là thành viên đang hoạt động "
+                "trong không gian làm việc đích.",
                 field_errors=[
                     FieldError(
                         field="assignee_ids",
                         code="invalid_assignee",
-                        message="Có người nhận không thuộc không gian làm việc đích hoặc đã ngừng hoạt động.",
+                        message=(
+                            "Có người nhận không thuộc không gian làm việc đích "
+                            "hoặc đã ngừng hoạt động."
+                        ),
                     )
                 ],
             )
@@ -464,7 +470,8 @@ def create_subtask(
             raise_api_error(
                 422,
                 "INVALID_FIELD_SCOPE",
-                "Không thể gán quyền chỉnh sửa cho trường chỉ đọc hoặc ngoài phạm vi công việc cha.",
+                "Không thể gán quyền chỉnh sửa cho trường chỉ đọc "
+                "hoặc ngoài phạm vi công việc cha.",
                 field_errors=[
                     FieldError(
                         field="editable_template_field_ids",
@@ -517,7 +524,9 @@ def create_subtask(
                 warnings.append(
                     WarningView(
                         code="FIELD_OVERLAP",
-                        message="Một số trường chỉnh sửa đang trùng với việc con khác đang hoạt động.",
+                        message=(
+                            "Một số trường chỉnh sửa đang trùng với việc con khác đang hoạt động."
+                        ),
                         template_field_ids=overlapping_field_ids,
                         task_ids=overlapping_task_ids,
                     )
@@ -535,7 +544,7 @@ def create_subtask(
                 )
             )
 
-        # Create Subtask, TaskFieldScope rows, isolated Drafts with frozen readonly, Assignments, Events.
+        # Create the Subtask, field scopes, Assignments, isolated Drafts, and events.
         clean_instructions = (
             request.instructions.strip()
             if request.instructions is not None and request.instructions.strip()
