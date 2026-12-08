@@ -1,4 +1,150 @@
-from fastapi import APIRouter
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.orm import Session
+
+from app.contracts.workspace_workflow import (
+    AssignmentStatus,
+    AssignmentView,
+    TaskDetail,
+    TaskStatus,
+    TaskSummary,
+)
+from app.core.db import get_db
+from app.modules.auth.dependencies import CurrentUserId
+from app.modules.tasks.service import (
+    CreateTaskRequest,
+    CreateTaskResponse,
+    MyAssignmentItem,
+    ReassignRequest,
+    ReassignResponse,
+    TaskProgressResponse,
+    cancel_assignment,
+    cancel_task,
+    create_root_task,
+    get_task_detail,
+    get_task_progress,
+    list_my_assignments,
+    list_workspace_tasks,
+    reassign_assignment,
+)
+from app.shared.pagination import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, Page
 
 # Owner: TV2 (UC-B01 create task, UC-B02 my assignments/detail, UC-B08 progress/cancel/reassign).
 router = APIRouter(prefix="/api", tags=["tasks"])
+
+Database = Annotated[Session, Depends(get_db)]
+
+
+@router.post(
+    "/workspaces/{workspace_id}/tasks",
+    response_model=CreateTaskResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_workspace_task(
+    workspace_id: int,
+    request: CreateTaskRequest,
+    user_id: CurrentUserId,
+    db: Database,
+) -> CreateTaskResponse:
+    """Create a Root Task and isolated per-recipient Assignments + Drafts."""
+    return create_root_task(db, user_id, workspace_id, request)
+
+
+@router.get("/me/assignments", response_model=Page[MyAssignmentItem])
+def get_my_assignments(
+    user_id: CurrentUserId,
+    db: Database,
+    workspace_id: int | None = None,
+    status_filter: Annotated[AssignmentStatus | None, Query(alias="status")] = None,
+    overdue: bool | None = None,
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
+) -> Page[MyAssignmentItem]:
+    """List Assignments belonging to the current user."""
+    return list_my_assignments(
+        db,
+        user_id,
+        workspace_id=workspace_id,
+        status=status_filter,
+        overdue=overdue,
+        cursor=cursor,
+        limit=limit,
+    )
+
+
+@router.get("/tasks/{task_id}", response_model=TaskDetail)
+def get_task(
+    task_id: int,
+    user_id: CurrentUserId,
+    db: Database,
+) -> TaskDetail:
+    """Return Task detail and caller capabilities, or 404 when unreadable."""
+    return get_task_detail(db, user_id, task_id)
+
+
+@router.get("/workspaces/{workspace_id}/tasks", response_model=Page[TaskSummary])
+def get_workspace_tasks(
+    workspace_id: int,
+    user_id: CurrentUserId,
+    db: Database,
+    status_filter: Annotated[TaskStatus | None, Query(alias="status")] = None,
+    assignment_status: AssignmentStatus | None = None,
+    overdue: bool | None = None,
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
+) -> Page[TaskSummary]:
+    """List Tasks inside a Workspace ordered by nearest deadline first."""
+    return list_workspace_tasks(
+        db,
+        user_id,
+        workspace_id,
+        status=status_filter,
+        assignment_status=assignment_status,
+        overdue=overdue,
+        cursor=cursor,
+        limit=limit,
+    )
+
+
+@router.get("/tasks/{task_id}/progress", response_model=TaskProgressResponse)
+def get_progress(
+    task_id: int,
+    user_id: CurrentUserId,
+    db: Database,
+) -> TaskProgressResponse:
+    """Return Assignment progress counts, overdue count, and visible Subtasks."""
+    return get_task_progress(db, user_id, task_id)
+
+
+@router.post("/tasks/{task_id}/cancel", response_model=TaskSummary)
+def post_cancel_task(
+    task_id: int,
+    user_id: CurrentUserId,
+    db: Database,
+) -> TaskSummary:
+    """Cancel a Task and cascade cancellation to active Child Subtasks."""
+    return cancel_task(db, user_id, task_id)
+
+
+@router.post("/assignments/{assignment_id}/cancel", response_model=AssignmentView)
+def post_cancel_assignment(
+    assignment_id: int,
+    user_id: CurrentUserId,
+    db: Database,
+) -> AssignmentView:
+    """Cancel a single Assignment and cascade cancellation to active Child Subtasks."""
+    return cancel_assignment(db, user_id, assignment_id)
+
+
+@router.post("/assignments/{assignment_id}/reassign", response_model=ReassignResponse)
+def post_reassign_assignment(
+    assignment_id: int,
+    request: ReassignRequest,
+    user_id: CurrentUserId,
+    db: Database,
+) -> ReassignResponse:
+    """Cancel an active Assignment and create a fresh Assignment + Draft for another member."""
+    return reassign_assignment(db, user_id, assignment_id, request.assignee_id)
