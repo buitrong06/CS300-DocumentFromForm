@@ -14,16 +14,19 @@ from app.core.models import (
     DocumentTemplate,
     FileArtifact,
     FormattingPreset,
+    Submission,
     Task,
     TaskAssignment,
     TemplateField,
     User,
     WorkspaceMember,
 )
+from app.modules.drafts.service import resolve_accessible_draft
 from app.modules.tasks.access import get_assignment_access, get_task_access
 from app.modules.templates.lifecycle import build_supported_preset_docx
 from app.modules.templates.schemas import CandidateStatus
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
+from app.shared.pagination import encode_cursor
 from tests.fixtures.workspace_workflow import (
     WorkflowScenario,
     auth_headers,
@@ -238,17 +241,24 @@ def test_uc_b02_access_requires_an_active_account_even_with_membership(
     workflow_scenario: WorkflowScenario,
     workflow_sessions: sessionmaker[Session],
 ) -> None:
+    scenario = workflow_scenario
     with workflow_sessions.begin() as db:
-        user_id = workflow_scenario.assignee_a.id
-        task_id = workflow_scenario.root_task.id
-        assignment_id = workflow_scenario.parent_assignment_a.id
+        user_id = scenario.assignee_a.id
+        task_id = scenario.root_task.id
+        assignment_id = scenario.parent_assignment_a.id
         assert get_task_access(db, user_id, task_id) is not None
         assert get_assignment_access(db, user_id, assignment_id) is not None
 
-        user = db.get(User, user_id)
-        assert user is not None
-        user.is_active = False
-        db.flush()
+        for owner_id, draft_id in (
+            (user_id, scenario.parent_draft_a.id),
+            (scenario.assigner.id, scenario.assigner_personal_draft.id),
+        ):
+            assert resolve_accessible_draft(db, owner_id, draft_id) is not None
+            user = db.get(User, owner_id)
+            assert user is not None
+            user.is_active = False
+            db.flush()
+            assert resolve_accessible_draft(db, owner_id, draft_id) is None
 
         assert get_task_access(db, user_id, task_id) is None
         assert get_assignment_access(db, user_id, assignment_id) is None
@@ -336,55 +346,37 @@ def test_uc_b02_subtask_draft_scoping_and_save_transitions(
     assert saved["draft"]["field_values"][workflow_scenario.field_editable.field_key] == "5000000"
     assert saved["required_complete"] == 1
 
-    # Save transitions: assigned -> in_progress, submitted -> in_progress
-    with workflow_sessions() as db:
-        a = db.scalar(
-            select(TaskAssignment).where(
-                TaskAssignment.id == workflow_scenario.assignment_b.id
-            )
-        )
-        assert a is not None
-        assert a.status == "assigned"
+    scenario = workflow_scenario
+    version = scenario.draft_b.version
+    for value, (initial_status, expected_status) in enumerate(
+        (
+            ("assigned", "in_progress"),
+            ("revision_needed", "in_progress"),
+            ("submitted", "submitted"),
+            ("approved", "approved"),
+        ),
+        start=1,
+    ):
+        with workflow_sessions.begin() as db:
+            assignment = db.get(TaskAssignment, scenario.assignment_b.id)
+            assert assignment is not None
+            assignment.status = initial_status
 
-    r1 = workflow_client.put(
-        f"/api/drafts/{workflow_scenario.draft_b.id}",
-        headers=auth_headers(workflow_scenario.assignee_b),
-        json={
-            "expected_version": workflow_scenario.draft_b.version,
-            "field_values": {workflow_scenario.field_editable.field_key: "1000"},
-        },
-    )
-    assert r1.status_code == 200
-    with workflow_sessions() as db:
-        a = db.scalar(
-            select(TaskAssignment).where(
-                TaskAssignment.id == workflow_scenario.assignment_b.id
-            )
+        response = workflow_client.put(
+            f"/api/drafts/{scenario.draft_b.id}",
+            headers=auth_headers(scenario.assignee_b),
+            json={
+                "expected_version": version,
+                "field_values": {scenario.field_editable.field_key: str(value)},
+            },
         )
-        assert a is not None
-        assert a.status == "in_progress"
-
-        # Set to submitted, then save -> transitions to in_progress per updated plan
-        a.status = "submitted"
-        db.commit()
-
-    r2 = workflow_client.put(
-        f"/api/drafts/{workflow_scenario.draft_b.id}",
-        headers=auth_headers(workflow_scenario.assignee_b),
-        json={
-            "expected_version": r1.json()["draft"]["version"],
-            "field_values": {workflow_scenario.field_editable.field_key: "2000"},
-        },
-    )
-    assert r2.status_code == 200
-    with workflow_sessions() as db:
-        a = db.scalar(
-            select(TaskAssignment).where(
-                TaskAssignment.id == workflow_scenario.assignment_b.id
-            )
-        )
-        assert a is not None
-        assert a.status == "in_progress"
+        assert response.status_code == 200, response.text
+        version += 1
+        assert response.json()["draft"]["version"] == version
+        with workflow_sessions() as db:
+            assignment = db.get(TaskAssignment, scenario.assignment_b.id)
+            assert assignment is not None
+            assert assignment.status == expected_status
 
 
 def test_uc_b02_subtask_final_export_ignores_hidden_required_fields(
@@ -466,6 +458,119 @@ def test_uc_b02_subtask_final_export_ignores_hidden_required_fields(
         headers=auth_headers(workflow_scenario.admin),
     )
     assert dl_denied.status_code == 404
+
+
+def test_uc_b02_assignment_ids_follow_viewer_permissions(
+    workflow_client: TestClient,
+    workflow_scenario: WorkflowScenario,
+    workflow_sessions: sessionmaker[Session],
+) -> None:
+    scenario = workflow_scenario
+    assignment_a_id = scenario.parent_assignment_a.id
+    assignment_b_id = scenario.assignment_b.id
+    submission_ids: dict[int, int] = {}
+    with workflow_sessions.begin() as db:
+        membership = db.scalar(
+            select(WorkspaceMember).where(
+                WorkspaceMember.workspace_id == scenario.ws_superior.id,
+                WorkspaceMember.user_id == scenario.assignee_a.id,
+            )
+        )
+        assert membership is not None
+        membership.role = "admin"
+
+        for assignment_id in (assignment_a_id, assignment_b_id):
+            assignment = db.get(TaskAssignment, assignment_id)
+            assert assignment is not None
+            submission = Submission(
+                public_code=f"SUB-TV2-{assignment.id}",
+                task_id=scenario.root_task.id,
+                assignment_id=assignment.id,
+                submitted_by=assignment.assignee_id,
+                template_id=scenario.template.id,
+                source_draft_version=1,
+            )
+            db.add(submission)
+            db.flush()
+            assignment.latest_submission_id = submission.id
+            assignment.status = "submitted"
+            submission_ids[assignment_id] = submission.id
+
+    for viewer, expected_ids in (
+        (scenario.assigner, {
+            assignment_a_id: (None, submission_ids[assignment_a_id]),
+            assignment_b_id: (None, submission_ids[assignment_b_id]),
+        }),
+        (scenario.admin, {assignment_a_id: (None, None), assignment_b_id: (None, None)}),
+        (scenario.assignee_a, {
+            assignment_a_id: (scenario.parent_draft_a.id, submission_ids[assignment_a_id]),
+            assignment_b_id: (None, None),
+        }),
+    ):
+        response = workflow_client.get(
+            f"/api/tasks/{scenario.root_task.id}/progress", headers=auth_headers(viewer)
+        )
+        assert response.status_code == 200, response.text
+        assert {
+            item["id"]: (item["draft_id"], item["latest_submission_id"])
+            for item in response.json()["assignments"]
+        } == expected_ids
+
+    cancelled = workflow_client.post(
+        f"/api/assignments/{assignment_a_id}/cancel", headers=auth_headers(scenario.assigner)
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == "cancelled"
+    assert cancelled.json()["draft_id"] is None
+    assert cancelled.json()["latest_submission_id"] == submission_ids[assignment_a_id]
+
+    reassigned = workflow_client.post(
+        f"/api/assignments/{assignment_b_id}/reassign",
+        headers=auth_headers(scenario.assigner),
+        json={"assignee_id": scenario.admin.id},
+    )
+    assert reassigned.status_code == 200, reassigned.text
+    old = reassigned.json()["cancelled_assignment"]
+    new = reassigned.json()["new_assignment"]
+    assert old["draft_id"] is None
+    assert old["latest_submission_id"] == submission_ids[assignment_b_id]
+    assert new["draft_id"] is None
+    assert new["latest_submission_id"] is None
+
+
+def test_uc_b02_malformed_task_cursors_return_invalid_cursor(
+    workflow_client: TestClient,
+    workflow_scenario: WorkflowScenario,
+) -> None:
+    scenario = workflow_scenario
+    timestamp = scenario.root_task.created_at.isoformat()
+    for path, viewer, valid, invalid_fields in (
+        (
+            "/api/me/assignments",
+            scenario.assignee_a,
+            {"updated_at": timestamp, "id": scenario.parent_assignment_a.id},
+            ({"updated_at": "bad-date"}, {"id": True}),
+        ),
+        (
+            f"/api/workspaces/{scenario.ws_superior.id}/tasks",
+            scenario.assigner,
+            {"created_at": timestamp, "due_at": None, "id": scenario.root_task.id},
+            ({"created_at": "bad-date"}, {"due_at": "bad-date"}, {"id": True}),
+        ),
+    ):
+        response = workflow_client.get(
+            path, headers=auth_headers(viewer), params={"cursor": encode_cursor(valid)}
+        )
+        assert response.status_code == 200, response.text
+
+        for invalid in invalid_fields:
+            response = workflow_client.get(
+                path,
+                headers=auth_headers(viewer),
+                params={"cursor": encode_cursor({**valid, **invalid})},
+            )
+            assert response.status_code == 422, (invalid, response.text)
+            assert response.json()["detail"]["code"] == "INVALID_CURSOR"
 
 
 def test_uc_b08_progress_cascade_cancel_and_reassign(
@@ -607,6 +712,21 @@ def test_uc_b01_b02_template_eligibility_progress_counts_and_render_authorizatio
     )
     assert not_published.status_code == 422
     assert not_published.json()["detail"]["code"] == "TEMPLATE_NOT_ELIGIBLE"
+
+    foreign_template = workflow_client.post(
+        f"/api/workspaces/{workflow_scenario.ws_superior.id}/tasks",
+        headers=auth_headers(workflow_scenario.admin),
+        json={
+            "template_id": workflow_scenario.template.id,
+            "title": "Dùng mẫu của người khác",
+            "assignee_ids": [workflow_scenario.assignee_a.id],
+            "due_at": due_at,
+        },
+    )
+    assert foreign_template.status_code == 422, foreign_template.text
+    error = foreign_template.json()["detail"]
+    assert error["code"] == "TEMPLATE_NOT_ELIGIBLE"
+    assert error["field_errors"][0]["field"] == "template_id"
 
     # Duplicate recipients -> 422 INVALID_ASSIGNEE
     duplicate = workflow_client.post(

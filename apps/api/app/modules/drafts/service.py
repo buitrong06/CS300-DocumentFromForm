@@ -13,6 +13,7 @@ from app.core.models import (
     Task,
     TaskAssignment,
     TemplateField,
+    User,
     WorkspaceMember,
 )
 from app.modules.drafts.schemas import (
@@ -107,6 +108,7 @@ def resolve_accessible_draft(
         .where(
             DocumentDraft.id == draft_id,
             DocumentDraft.deleted_at.is_(None),
+            select(User.id).where(User.id == user_id, User.is_active.is_(True)).exists(),
         )
         .execution_options(populate_existing=True)
     ).one_or_none()
@@ -343,11 +345,7 @@ def save_draft(
         draft.version += 1
         draft.updated_at = now
 
-        if assignment is not None and assignment.status in (
-            "submitted",
-            "assigned",
-            "revision_needed",
-        ):
+        if assignment is not None and assignment.status in ("assigned", "revision_needed"):
             assignment.status = "in_progress"
             assignment.updated_at = now
 

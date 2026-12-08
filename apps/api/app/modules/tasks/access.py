@@ -83,10 +83,10 @@ def get_task_access(
         capabilities = TaskCapabilities(
             can_cancel=(is_assigner or is_workspace_admin) and is_active_task,
             can_view_progress=is_assigner or is_workspace_admin,
-            can_view_submissions=is_assigner or (my_assignment is not None) or is_workspace_admin,
+            can_view_submissions=is_assigner or my_assignment is not None,
             can_create_subtask=has_active_assignment and is_active_task,
             can_apply=(is_assigner and task.parent_assignment_id is None) or has_active_assignment,
-            can_view_discussion=is_assigner or (my_assignment is not None) or is_workspace_admin,
+            can_view_discussion=is_assigner or my_assignment is not None,
             can_comment=(is_assigner or (my_assignment is not None)) and is_active_task,
         )
 
