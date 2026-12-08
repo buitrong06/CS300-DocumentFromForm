@@ -1,0 +1,63 @@
+.workspace-flow {
+  display: grid;
+  gap: 1rem;
+  max-width: 58rem;
+}
+
+.workspace-flow h2,
+.workspace-flow h3,
+.workspace-flow p {
+  margin: 0;
+}
+
+.workspace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.65rem;
+}
+
+.workspace-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.workspace-flow input:not([type="checkbox"]),
+.workspace-flow select,
+.workspace-flow textarea {
+  max-width: 100%;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid #8b95a3;
+  border-radius: 4px;
+  background: white;
+  color: #202631;
+  font: inherit;
+}
+
+.workspace-flow textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.workspace-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-list > li,
+.workspace-panel {
+  padding: 0.75rem;
+  border: 1px solid #d8dee7;
+  border-radius: 6px;
+}
+
+.workspace-list > li {
+  overflow-wrap: anywhere;
+}
+
+.workspace-comment-body {
+  white-space: pre-wrap;
+}

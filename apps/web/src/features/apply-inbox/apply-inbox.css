@@ -1,0 +1,30 @@
+.ai-inbox, .ai-apply { display: grid; gap: 14px; max-width: 920px; }
+.ai-inbox-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ai-inbox-header h2, .ai-apply h2 { margin: 0; font-size: 18px; }
+.ai-inbox-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.ai-inbox-item {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px;
+  padding: 12px 14px; border: 1px solid #d4dce4; border-radius: 10px; background: #fff;
+  color: #173b5e; text-decoration: none;
+}
+.ai-inbox-item:hover { border-color: #0f6cbd; background: #f5f9fd; }
+.ai-inbox-badge { padding: 3px 9px; border-radius: 999px; background: #e9f3fc; color: #0b4f8a; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.ai-inbox-title { line-height: 1.4; }
+.ai-inbox-time { color: #526270; font-size: 12.5px; white-space: nowrap; }
+@media (max-width: 640px) { .ai-inbox-item { grid-template-columns: 1fr; gap: 6px; } }
+
+.ai-apply-target { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; }
+.ai-apply-field { padding: 16px; display: grid; gap: 12px; }
+.ai-apply-field h3 { margin: 0; font-size: 15px; }
+.ai-apply-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ai-apply-box { padding: 10px 12px; border: 1px solid #d4dce4; border-radius: 8px; background: #f8fafc; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 44px; }
+.ai-apply-box.incoming { background: #f1f8f1; border-color: #9fd0a6; }
+.ai-apply-box-label { display: block; margin-bottom: 4px; color: #526270; font-size: 12px; font-weight: 650; }
+.ai-apply-sources { margin: 0; padding: 0; border: 0; display: grid; gap: 8px; }
+.ai-apply-sources legend { margin-bottom: 6px; font-weight: 650; }
+.ai-apply-source { display: flex; gap: 8px; align-items: flex-start; }
+.ai-apply-source span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-apply-modes { display: flex; flex-wrap: wrap; gap: 14px; }
+.ai-apply-editor { width: 100%; min-height: 96px; padding: 8px 10px; border: 1px solid #b7c5d1; border-radius: 7px; font: inherit; }
+.ai-apply-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+@media (max-width: 640px) { .ai-apply-compare { grid-template-columns: 1fr; } }

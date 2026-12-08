@@ -123,10 +123,10 @@ export function DraftEditorPage() {
     const ctx = current.assignment_context;
     const snapshot = ctx
       ? Object.fromEntries(
-          ctx.field_access
-            .filter((item) => item.access_mode === "editable")
-            .map((item) => [item.field_key, rawSnapshot[item.field_key] ?? ""]),
-        )
+        ctx.field_access
+          .filter((item) => item.access_mode === "editable")
+          .map((item) => [item.field_key, rawSnapshot[item.field_key] ?? ""]),
+      )
       : rawSnapshot;
     saveInFlight.current = true;
     setRetryDelay(null);
@@ -326,13 +326,11 @@ export function DraftEditorPage() {
       <header className="pa04-page-header">
         <div>
           {assignmentContext ? (
-            <Link className="fapp-back" to={`/app/tasks/${assignmentContext.task_id}`}>
-              ← Quay lại công việc
+            <Link className="fapp-breadcrumb" to={`/app/tasks/${assignmentContext.task_id}`}>
+              Công việc #{assignmentContext.task_id}
             </Link>
           ) : (
-            <Link className="fapp-back" to="/app/forms">
-              ← Thư viện biểu mẫu
-            </Link>
+            <Link className="fapp-breadcrumb" to="/app/forms">Thư viện biểu mẫu</Link>
           )}
           <h1>{editor.draft.title}</h1>
         </div>

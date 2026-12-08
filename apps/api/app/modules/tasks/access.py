@@ -2,11 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.contracts.workspace_workflow import TaskCapabilities
+from app.core.models import Task, TaskAssignment, User, WorkspaceMember
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-
-from app.contracts.workspace_workflow import TaskCapabilities
-from app.core.models import Task, TaskAssignment, WorkspaceMember
 
 
 @dataclass(frozen=True)
@@ -40,9 +39,12 @@ def get_task_access(
         return None
 
     membership = db.scalar(
-        select(WorkspaceMember).where(
+        select(WorkspaceMember)
+        .join(User, User.id == WorkspaceMember.user_id)
+        .where(
             WorkspaceMember.workspace_id == task.workspace_id,
             WorkspaceMember.user_id == user_id,
+            User.is_active.is_(True),
         )
     )
     if membership is None:
@@ -63,27 +65,32 @@ def get_task_access(
         return None
 
     is_active_task = task.status == "active"
-    is_non_participating_admin = is_workspace_admin and not is_assigner and my_assignment is None
+    is_non_participating_admin = (
+        is_workspace_admin and not is_assigner and my_assignment is None
+    )
 
     if is_non_participating_admin:
         capabilities = TaskCapabilities(
             can_cancel=is_active_task,
             can_view_progress=True,
-            can_view_submissions=True,
+            can_view_submissions=False,
             can_create_subtask=False,
             can_apply=False,
-            can_view_discussion=True,
+            can_view_discussion=False,
             can_comment=False,
         )
     else:
-        has_active_assignment = my_assignment is not None and my_assignment.status != "cancelled"
+        has_active_assignment = (
+            my_assignment is not None and my_assignment.status != "cancelled"
+        )
         capabilities = TaskCapabilities(
             can_cancel=(is_assigner or is_workspace_admin) and is_active_task,
             can_view_progress=is_assigner or is_workspace_admin,
-            can_view_submissions=is_assigner or (my_assignment is not None) or is_workspace_admin,
+            can_view_submissions=is_assigner or my_assignment is not None,
             can_create_subtask=has_active_assignment and is_active_task,
-            can_apply=is_assigner or has_active_assignment,
-            can_view_discussion=is_assigner or (my_assignment is not None) or is_workspace_admin,
+            can_apply=(is_assigner and task.parent_assignment_id is None)
+            or has_active_assignment,
+            can_view_discussion=is_assigner or my_assignment is not None,
             can_comment=(is_assigner or (my_assignment is not None)) and is_active_task,
         )
 
@@ -103,7 +110,9 @@ def get_assignment_access(
     assignment_id: int,
 ) -> AssignmentAccess | None:
     """Resolve user access for a TaskAssignment, or None if unreadable (Owner: TV2)."""
-    assignment = db.scalar(select(TaskAssignment).where(TaskAssignment.id == assignment_id))
+    assignment = db.scalar(
+        select(TaskAssignment).where(TaskAssignment.id == assignment_id)
+    )
     if assignment is None:
         return None
 
@@ -112,9 +121,12 @@ def get_assignment_access(
         return None
 
     membership = db.scalar(
-        select(WorkspaceMember).where(
+        select(WorkspaceMember)
+        .join(User, User.id == WorkspaceMember.user_id)
+        .where(
             WorkspaceMember.workspace_id == task.workspace_id,
             WorkspaceMember.user_id == user_id,
+            User.is_active.is_(True),
         )
     )
     if membership is None:

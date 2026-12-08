@@ -1,4 +1,16 @@
-import { useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+
+import type { RenderFormat, ReviewDecision, SubmissionDetail } from "../../shared/api/contracts";
+import { ApiError } from "../../shared/api/http";
+import { fetchSubmissionDetail } from "./api";
+import {
+  exportSubmission,
+  openSubmissionPreview,
+  submitReview,
+  type OpenedSubmissionPreview,
+} from "./submissionDetail";
+import { SubmissionDetailView } from "./SubmissionDetailView";
 
 import { useDemoMode } from "../../figma-app/demoMode";
 import { SubmissionDetailPageMock } from "./SubmissionDetailPage.mock";
@@ -6,15 +18,152 @@ import { SubmissionDetailPageMock } from "./SubmissionDetailPage.mock";
 /** Owner: TV3 (UC-B05 review & UC-A09 A4 submission preview/export). */
 export function SubmissionDetailPage() {
   const { taskId, submissionId } = useParams();
+  const parsedTaskId = Number(taskId);
+  const parsedSubmissionId = Number(submissionId);
+  const validParams =
+    Number.isInteger(parsedTaskId) &&
+    parsedTaskId > 0 &&
+    Number.isInteger(parsedSubmissionId) &&
+    parsedSubmissionId > 0;
+
+  const [detail, setDetail] = useState<SubmissionDetail | null>(null);
+  const [feedback, setFeedback] = useState("");
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const previewRef = useRef<OpenedSubmissionPreview | null>(null);
+
+  useEffect(() => {
+    if (!validParams) {
+      return;
+    }
+    let cancelled = false;
+
+    async function fetchFreshDetail() {
+      try {
+        const loaded = await fetchSubmissionDetail(parsedSubmissionId);
+        if (cancelled) return;
+        if (loaded.submission.task_id !== parsedTaskId) {
+          setDetail(null);
+          setErrorMessage("Không tìm thấy bài nộp thuộc công việc này.");
+          return;
+        }
+        setDetail(loaded);
+      } catch (error) {
+        if (!cancelled) {
+          setDetail(null);
+          setErrorMessage(
+            error instanceof ApiError ? error.message : "Không thể tải chi tiết bài nộp.",
+          );
+        }
+      }
+    }
+
+    void fetchFreshDetail();
+    return () => {
+      cancelled = true;
+    };
+  }, [parsedSubmissionId, parsedTaskId, reloadNonce, validParams]);
+
+  useEffect(() => {
+    return () => {
+      previewRef.current?.release();
+      previewRef.current = null;
+    };
+  }, [parsedSubmissionId]);
+
+  if (!validParams) {
+    return (
+      <section aria-label="Chi tiết bài nộp">
+        <div role="alert">Đường dẫn bài nộp không hợp lệ.</div>
+      </section>
+    );
+  }
+
+  const currentDetail =
+    detail && detail.submission.id === parsedSubmissionId ? detail : null;
+  const loading = currentDetail === null && errorMessage === null;
+
+  async function handleReview(decision: ReviewDecision) {
+    if (!currentDetail || busy) return;
+    setBusy(true);
+    setErrorMessage(null);
+    const result = await submitReview({
+      submissionId: currentDetail.submission.id,
+      decision,
+      feedback,
+    });
+    setBusy(false);
+
+    if (result.ok) {
+      setReloadNonce((n) => n + 1);
+      return;
+    }
+
+    // Preserve drafted feedback across 409 conflicts and trigger reload
+    setFeedback(result.feedback);
+    if (result.reload) {
+      setReloadNonce((n) => n + 1);
+    }
+    setErrorMessage(result.message);
+  }
+
+  async function handleOpenPreview() {
+    if (!currentDetail || busy) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const opened = await openSubmissionPreview(currentDetail.submission.id);
+      previewRef.current = opened;
+      setPreviewUrl(opened.objectUrl);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError ? error.message : "Không thể mở bản xem trước PDF.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleExport(format: RenderFormat) {
+    if (!currentDetail || busy) return;
+    setBusy(true);
+    setErrorMessage(null);
+    const result = await exportSubmission({
+      submissionId: currentDetail.submission.id,
+      format,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setErrorMessage(result.message);
+    }
+  }
 
   if (useDemoMode()) return <SubmissionDetailPageMock />;
 
   return (
     <section aria-label="Chi tiết bài nộp">
-      <h2>
-        Bài nộp #{submissionId} (Công việc #{taskId})
-      </h2>
-      <p>Placeholder cho TV3 (`UC-B05`, `UC-A09 A4` — xem snapshot, duyệt/yêu cầu sửa, xem PDF & tải DOCX/PDF).</p>
+      <nav style={{ marginBottom: 12 }}>
+        <Link to={`/app/tasks/${parsedTaskId}?tab=submissions`}>← Quay lại danh sách bài nộp</Link>
+      </nav>
+
+      {loading ? <p>Đang tải chi tiết bài nộp...</p> : null}
+      {!loading && !currentDetail && errorMessage ? <div role="alert">{errorMessage}</div> : null}
+
+      {currentDetail ? (
+        <SubmissionDetailView
+          detail={currentDetail}
+          feedback={feedback}
+          onFeedbackChange={setFeedback}
+          onReviewDecision={(decision) => void handleReview(decision)}
+          onExport={(format) => void handleExport(format)}
+          onOpenPreview={() => void handleOpenPreview()}
+          previewObjectUrl={previewUrl}
+          busy={busy}
+          errorMessage={errorMessage}
+        />
+      ) : null}
     </section>
   );
 }

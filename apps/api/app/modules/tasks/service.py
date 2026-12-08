@@ -4,10 +4,6 @@ from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from pydantic import Field
-from sqlalchemy import and_, exists, or_, select
-from sqlalchemy.orm import Session, aliased
-
 from app.contracts._base import ContractModel, EntityId
 from app.contracts.workspace_workflow import (
     AssignmentStatus,
@@ -43,6 +39,9 @@ from app.shared.pagination import (
     build_page,
     decode_cursor,
 )
+from pydantic import Field
+from sqlalchemy import and_, exists, or_, select
+from sqlalchemy.orm import Session, aliased
 
 ALL_ASSIGNMENT_STATUSES: tuple[AssignmentStatus, ...] = (
     "assigned",
@@ -154,24 +153,45 @@ def _to_assigner_task_summary(
 
 def _to_assignment_view(
     assignment: TaskAssignment,
+    task: Task,
     *,
-    task_status: str,
-    due_at: datetime | None,
     assignee_display_name: str,
     now: datetime,
-    hide_sensitive_ids: bool = False,
+    viewer_id: int,
 ) -> AssignmentView:
+    can_view_draft = viewer_id == assignment.assignee_id
+    can_view_submission = can_view_draft or viewer_id == task.assigner_id
     return AssignmentView(
         id=assignment.id,
         task_id=assignment.task_id,
         assignee_id=assignment.assignee_id,
         assignee_display_name=assignee_display_name,
         status=cast(AssignmentStatus, assignment.status),
-        overdue=compute_overdue(task_status, due_at, assignment.status, now),
+        overdue=compute_overdue(task.status, task.due_at, assignment.status, now),
         updated_at=assignment.updated_at,
-        draft_id=None if hide_sensitive_ids else assignment.draft_id,
-        latest_submission_id=None if hide_sensitive_ids else assignment.latest_submission_id,
+        draft_id=assignment.draft_id if can_view_draft else None,
+        latest_submission_id=(
+            assignment.latest_submission_id if can_view_submission else None
+        ),
     )
+
+
+def _cursor_id(value: object) -> int:
+    if type(value) is not int or not 0 < value <= 2**63 - 1:
+        raise_api_error(422, "INVALID_CURSOR", "Invalid pagination cursor.")
+    return value
+
+
+def _cursor_timestamp(value: object) -> datetime:
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value)
+        except ValueError:
+            pass
+        else:
+            if parsed.tzinfo is not None:
+                return parsed
+    raise_api_error(422, "INVALID_CURSOR", "Invalid pagination cursor.")
 
 
 def _empty_counts() -> dict[AssignmentStatus, int]:
@@ -283,7 +303,9 @@ def create_root_task(
                 ],
             )
 
-        if not request.assignee_ids or len(set(request.assignee_ids)) != len(request.assignee_ids):
+        if not request.assignee_ids or len(set(request.assignee_ids)) != len(
+            request.assignee_ids
+        ):
             raise_api_error(
                 422,
                 "INVALID_ASSIGNEE",
@@ -302,23 +324,30 @@ def create_root_task(
         template = db.scalar(
             select(DocumentTemplate).where(DocumentTemplate.id == request.template_id)
         )
-        if template is None or template.status != "published":
+        if (
+            template is None
+            or template.status != "published"
+            or template.owner_id != actor_id
+        ):
+            message = "Chỉ có thể giao việc bằng mẫu đã xuất bản do bạn sở hữu."
             raise_api_error(
                 422,
                 "TEMPLATE_NOT_ELIGIBLE",
-                "Mẫu tài liệu không tồn tại hoặc chưa được xuất bản.",
+                message,
                 field_errors=[
                     FieldError(
                         field="template_id",
                         code="TEMPLATE_NOT_ELIGIBLE",
-                        message="Mẫu tài liệu không tồn tại hoặc chưa được xuất bản.",
+                        message=message,
                     )
                 ],
             )
 
         workspace = db.scalar(select(Workspace).where(Workspace.id == workspace_id))
         if workspace is None:
-            raise_api_error(404, "WORKSPACE_NOT_FOUND", "Không tìm thấy không gian làm việc.")
+            raise_api_error(
+                404, "WORKSPACE_NOT_FOUND", "Không tìm thấy không gian làm việc."
+            )
 
         member_rows = db.execute(
             select(WorkspaceMember, User)
@@ -401,11 +430,10 @@ def create_root_task(
             assignment_views.append(
                 _to_assignment_view(
                     assignment,
-                    task_status=task.status,
-                    due_at=task.due_at,
+                    task,
                     assignee_display_name=users_by_id[assignee_id].display_name,
                     now=now,
-                    hide_sensitive_ids=(assignee_id != actor_id),
+                    viewer_id=actor_id,
                 )
             )
 
@@ -476,11 +504,8 @@ def list_my_assignments(
 
         if cursor is not None:
             payload = decode_cursor(cursor)
-            raw_updated = payload.get("updated_at")
-            cursor_id = payload.get("id")
-            if not isinstance(raw_updated, str) or not isinstance(cursor_id, int):
-                raise_api_error(422, "INVALID_CURSOR", "Invalid pagination cursor.")
-            cursor_updated = datetime.fromisoformat(raw_updated)
+            cursor_id = _cursor_id(payload.get("id"))
+            cursor_updated = _cursor_timestamp(payload.get("updated_at"))
             query = query.where(
                 or_(
                     TaskAssignment.updated_at < cursor_updated,
@@ -492,9 +517,9 @@ def list_my_assignments(
             )
 
         rows = db.execute(
-            query.order_by(TaskAssignment.updated_at.desc(), TaskAssignment.id.desc()).limit(
-                clamped_limit + 1
-            )
+            query.order_by(
+                TaskAssignment.updated_at.desc(), TaskAssignment.id.desc()
+            ).limit(clamped_limit + 1)
         ).all()
 
         items = [
@@ -504,11 +529,10 @@ def list_my_assignments(
                 ),
                 assignment=_to_assignment_view(
                     assignment,
-                    task_status=task.status,
-                    due_at=task.due_at,
+                    task,
                     assignee_display_name=display_name,
                     now=now,
-                    hide_sensitive_ids=False,
+                    viewer_id=user_id,
                 ),
             )
             for (
@@ -554,15 +578,16 @@ def get_task_detail(
         my_assignment_view: AssignmentView | None = None
         if access.my_assignment is not None:
             assignee_name = db.scalar(
-                select(User.display_name).where(User.id == access.my_assignment.assignee_id)
+                select(User.display_name).where(
+                    User.id == access.my_assignment.assignee_id
+                )
             )
             my_assignment_view = _to_assignment_view(
                 access.my_assignment,
-                task_status=access.task.status,
-                due_at=access.task.due_at,
+                access.task,
                 assignee_display_name=assignee_name or "",
                 now=now,
-                hide_sensitive_ids=False,
+                viewer_id=user_id,
             )
 
         return TaskDetail(
@@ -594,7 +619,9 @@ def list_workspace_tasks(
 
         assigner_user = aliased(User)
         query = (
-            select(Task, Workspace.name, DocumentTemplate.name, assigner_user.display_name)
+            select(
+                Task, Workspace.name, DocumentTemplate.name, assigner_user.display_name
+            )
             .join(Workspace, Workspace.id == Task.workspace_id)
             .join(DocumentTemplate, DocumentTemplate.id == Task.template_id)
             .join(assigner_user, assigner_user.id == Task.assigner_id)
@@ -647,16 +674,15 @@ def list_workspace_tasks(
                         TaskAssignment.status.in_(("approved", "cancelled")),
                     )
                 )
-            query = query.where(exists(select(TaskAssignment.id).where(*assignment_conds)))
+            query = query.where(
+                exists(select(TaskAssignment.id).where(*assignment_conds))
+            )
 
         if cursor is not None:
             payload = decode_cursor(cursor)
             raw_due = payload.get("due_at")
-            raw_created = payload.get("created_at")
-            cursor_id = payload.get("id")
-            if not isinstance(raw_created, str) or not isinstance(cursor_id, int):
-                raise_api_error(422, "INVALID_CURSOR", "Invalid pagination cursor.")
-            cursor_created = datetime.fromisoformat(raw_created)
+            cursor_id = _cursor_id(payload.get("id"))
+            cursor_created = _cursor_timestamp(payload.get("created_at"))
             if raw_due is None:
                 query = query.where(
                     Task.due_at.is_(None),
@@ -666,7 +692,7 @@ def list_workspace_tasks(
                     ),
                 )
             else:
-                cursor_due = datetime.fromisoformat(str(raw_due))
+                cursor_due = _cursor_timestamp(raw_due)
                 query = query.where(
                     or_(
                         Task.due_at.is_(None),
@@ -675,7 +701,10 @@ def list_workspace_tasks(
                             Task.due_at == cursor_due,
                             or_(
                                 Task.created_at < cursor_created,
-                                and_(Task.created_at == cursor_created, Task.id < cursor_id),
+                                and_(
+                                    Task.created_at == cursor_created,
+                                    Task.id < cursor_id,
+                                ),
                             ),
                         ),
                     )
@@ -690,7 +719,9 @@ def list_workspace_tasks(
         ).all()
 
         items = [
-            _to_assigner_task_summary(task, workspace_name, template_name, assigner_display_name)
+            _to_assigner_task_summary(
+                task, workspace_name, template_name, assigner_display_name
+            )
             for task, workspace_name, template_name, assigner_display_name in rows
         ]
         return build_page(
@@ -715,11 +746,9 @@ def get_task_progress(
         if access is None:
             raise_api_error(404, "TASK_NOT_FOUND", "Không tìm thấy công việc.")
         if not access.capabilities.can_view_progress:
-            raise_api_error(403, "FORBIDDEN", "Bạn không có quyền xem tiến độ công việc này.")
-
-        is_non_participating_admin = (
-            access.is_workspace_admin and not access.is_assigner and access.my_assignment is None
-        )
+            raise_api_error(
+                403, "FORBIDDEN", "Bạn không có quyền xem tiến độ công việc này."
+            )
 
         rows = db.execute(
             select(TaskAssignment, User.display_name)
@@ -736,19 +765,17 @@ def get_task_progress(
             assignment_ids.append(assignment.id)
             status_key = cast(AssignmentStatus, assignment.status)
             counts[status_key] += 1
-            if compute_overdue(access.task.status, access.task.due_at, assignment.status, now):
+            if compute_overdue(
+                access.task.status, access.task.due_at, assignment.status, now
+            ):
                 overdue_count += 1
-            hide_ids = is_non_participating_admin or (
-                access.is_assigner and assignment.assignee_id != user_id
-            )
             assignment_views.append(
                 _to_assignment_view(
                     assignment,
-                    task_status=access.task.status,
-                    due_at=access.task.due_at,
+                    access.task,
                     assignee_display_name=display_name,
                     now=now,
-                    hide_sensitive_ids=hide_ids,
+                    viewer_id=user_id,
                 )
             )
 
@@ -783,14 +810,18 @@ def get_task_progress(
             for subtask in visible_subtasks:
                 sub_assignments = list(
                     db.scalars(
-                        select(TaskAssignment).where(TaskAssignment.task_id == subtask.id)
+                        select(TaskAssignment).where(
+                            TaskAssignment.task_id == subtask.id
+                        )
                     )
                 )
                 sub_counts = _empty_counts()
                 sub_overdue = 0
                 for sub_a in sub_assignments:
                     sub_counts[cast(AssignmentStatus, sub_a.status)] += 1
-                    if compute_overdue(subtask.status, subtask.due_at, sub_a.status, now):
+                    if compute_overdue(
+                        subtask.status, subtask.due_at, sub_a.status, now
+                    ):
                         sub_overdue += 1
                 subtasks_summary.append(
                     SubtaskProgressSummary(
@@ -934,11 +965,10 @@ def cancel_assignment(
         )
         return _to_assignment_view(
             assignment,
-            task_status=task.status,
-            due_at=task.due_at,
+            task,
             assignee_display_name=assignee_name or "",
             now=now,
-            hide_sensitive_ids=(assignment.assignee_id != user_id),
+            viewer_id=user_id,
         )
 
 
@@ -954,7 +984,9 @@ def reassign_assignment(
         if access is None:
             raise_api_error(404, "ASSIGNMENT_NOT_FOUND", "Không tìm thấy phân công.")
         if not (access.is_assigner or access.is_workspace_admin):
-            raise_api_error(403, "FORBIDDEN", "Bạn không có quyền giao lại phân công này.")
+            raise_api_error(
+                403, "FORBIDDEN", "Bạn không có quyền giao lại phân công này."
+            )
 
         task = db.scalar(
             select(Task)
@@ -978,7 +1010,9 @@ def reassign_assignment(
             .execution_options(populate_existing=True)
         )
         if old_draft is None:
-            raise_api_error(404, "DRAFT_NOT_FOUND", "Không tìm thấy bản nháp của phân công.")
+            raise_api_error(
+                404, "DRAFT_NOT_FOUND", "Không tìm thấy bản nháp của phân công."
+            )
 
         if assignment.status in ("approved", "cancelled") or task.status == "cancelled":
             raise_api_error(
@@ -1087,18 +1121,16 @@ def reassign_assignment(
         return ReassignResponse(
             cancelled_assignment=_to_assignment_view(
                 assignment,
-                task_status=task.status,
-                due_at=task.due_at,
+                task,
                 assignee_display_name=old_assignee_name or "",
                 now=now,
-                hide_sensitive_ids=(assignment.assignee_id != user_id),
+                viewer_id=user_id,
             ),
             new_assignment=_to_assignment_view(
                 new_assignment,
-                task_status=task.status,
-                due_at=task.due_at,
+                task,
                 assignee_display_name=new_user.display_name,
                 now=now,
-                hide_sensitive_ids=(new_assignee_id != user_id),
+                viewer_id=user_id,
             ),
         )

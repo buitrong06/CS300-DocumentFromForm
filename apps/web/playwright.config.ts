@@ -1,0 +1,48 @@
+import path from "node:path";
+
+import { defineConfig } from "@playwright/test";
+
+const DATABASE_URL =
+  process.env.E2E_DATABASE_URL ?? "postgresql://docfill:docfill@127.0.0.1:55432/docfill_e2e";
+const API_DIR = path.resolve(import.meta.dirname, "../api");
+const PYTHON = process.env.E2E_PYTHON ?? path.join(API_DIR, ".venv/bin/python");
+
+/**
+ * Browser E2E for the Group B Apply tab and Inbox (TV5).
+ * Needs a throwaway PostgreSQL (database name ending in `e2e`) — see e2e/README.md.
+ * Not part of `npm test`; run with `npm run e2e`.
+ */
+export default defineConfig({
+  testDir: "./e2e",
+  testMatch: "**/*.e2e.ts",
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  timeout: 60_000,
+  reporter: "list",
+  use: {
+    baseURL: "http://localhost:5173",
+    viewport: { width: 1360, height: 1000 },
+    screenshot: "only-on-failure",
+    launchOptions: {
+      executablePath: process.env.PW_CHROMIUM_PATH || undefined,
+    },
+  },
+  webServer: [
+    {
+      command: `${PYTHON} ../web/e2e/seed_api.py`,
+      cwd: API_DIR,
+      url: "http://127.0.0.1:8000/api/health",
+      timeout: 120_000,
+      reuseExistingServer: false, // always start from a freshly seeded database
+      env: { E2E_DATABASE_URL: DATABASE_URL },
+    },
+    {
+      command: "npm run dev -- --strictPort",
+      url: "http://localhost:5173",
+      timeout: 60_000,
+      reuseExistingServer: !process.env.CI,
+      env: { VITE_API_BASE: "http://localhost:8000" },
+    },
+  ],
+});
