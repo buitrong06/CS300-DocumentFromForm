@@ -4,6 +4,20 @@ export const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:8000"
 
 const DEV_PERSONA_STORAGE_KEY = "docfill.dev_persona_uid";
 
+export type AuthTokenProvider = () => Promise<string | null>;
+export type UnauthorizedHandler = () => void;
+
+let authTokenProvider: AuthTokenProvider | null = null;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setAuthTokenProvider(provider: AuthTokenProvider | null): void {
+  authTokenProvider = provider;
+}
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler;
+}
+
 export function getDevPersonaUid(): string | null {
   try {
     return typeof window !== "undefined" ? window.localStorage.getItem(DEV_PERSONA_STORAGE_KEY) : null;
@@ -25,14 +39,23 @@ export function setDevPersonaUid(uid: string | null): void {
   }
 }
 
-function withAuthHeaders(init?: RequestInit): RequestInit | undefined {
+async function withAuthHeaders(init?: RequestInit): Promise<RequestInit | undefined> {
+  const headers = new Headers(init?.headers);
+  if (headers.has("Authorization")) {
+    return init;
+  }
+
+  if (authTokenProvider) {
+    const token = await authTokenProvider();
+    if (!token) return init;
+    headers.set("Authorization", `Bearer ${token}`);
+    return { ...init, headers };
+  }
+
   const personaUid = getDevPersonaUid();
   if (!personaUid) return init;
 
-  const headers = new Headers(init?.headers);
-  if (!headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer dev:${personaUid}`);
-  }
+  headers.set("Authorization", `Bearer dev:${personaUid}`);
   return { ...init, headers };
 }
 
@@ -107,21 +130,29 @@ function errorMessage(detail: unknown): string {
   return "Request failed";
 }
 
+async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  const response = await fetch(`${API_BASE}${path}`, await withAuthHeaders(init));
+  if (!response.ok) {
+    if (response.status === 401 && unauthorizedHandler) {
+      unauthorizedHandler();
+    }
+    throw await errorFrom(response);
+  }
+  return response;
+}
+
 export async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, withAuthHeaders(init));
-  if (!response.ok) throw await errorFrom(response);
+  const response = await apiFetch(path, init);
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
 export async function apiVoid(path: string, init?: RequestInit): Promise<void> {
-  const response = await fetch(`${API_BASE}${path}`, withAuthHeaders(init));
-  if (!response.ok) throw await errorFrom(response);
+  await apiFetch(path, init);
 }
 
 export async function apiText(path: string, init?: RequestInit): Promise<string> {
-  const response = await fetch(`${API_BASE}${path}`, withAuthHeaders(init));
-  if (!response.ok) throw await errorFrom(response);
+  const response = await apiFetch(path, init);
   return response.text();
 }
 
@@ -140,8 +171,7 @@ function filenameFrom(contentDisposition: string | null): string | null {
 }
 
 export async function apiDownload(path: string, init?: RequestInit): Promise<ApiDownload> {
-  const response = await fetch(`${API_BASE}${path}`, withAuthHeaders(init));
-  if (!response.ok) throw await errorFrom(response);
+  const response = await apiFetch(path, init);
   return {
     blob: await response.blob(),
     filename: filenameFrom(response.headers.get("Content-Disposition")),

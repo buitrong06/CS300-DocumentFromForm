@@ -23,6 +23,10 @@ dist/
 build/
 .vite/
 coverage/
+test-results/
+playwright-report/
+firebase-debug.log
+*-debug.log
 *.local
 *.log
 *.sqlite3

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
 from app.core.models import User
+from app.modules.auth.firebase_verifier import verify_firebase_id_token
 from app.modules.auth.schemas import CurrentUser
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -48,15 +49,21 @@ def get_current_user(
             auth_mode="dev_bypass",
         )
 
-    if credentials is None or not credentials.credentials:
+    if credentials is None or not credentials.credentials.strip():
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Missing bearer authentication token",
         )
 
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Firebase authentication verification is not enabled yet",
+    claims = verify_firebase_id_token(
+        credentials.credentials.strip(),
+        settings.firebase_project_id,
+    )
+    return CurrentUser(
+        firebase_uid=claims.firebase_uid,
+        email=claims.email,
+        display_name=claims.display_name,
+        auth_mode="firebase",
     )
 
 

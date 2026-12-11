@@ -19,6 +19,12 @@ class AuthMeResponse(CurrentUser):
     id: int  # row idx in db record
 
 
+class AuthSyncRequest(BaseModel):
+    """Optional profile hint passed when provisioning/syncing an authenticated user."""
+
+    display_name: str | None = None
+
+
 class DevPersonaOption(BaseModel):
     """Selectable user persona exposed only when AUTH_DEV_BYPASS is enabled."""
 

@@ -1,9 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, apiJson, apiVoid } from "../http";
+import {
+  ApiError,
+  apiJson,
+  apiVoid,
+  setAuthTokenProvider,
+  setDevPersonaUid,
+  setUnauthorizedHandler,
+} from "../http";
 
 describe("shared http client", () => {
   afterEach(() => {
+    setAuthTokenProvider(null);
+    setUnauthorizedHandler(null);
+    setDevPersonaUid(null);
     vi.restoreAllMocks();
   });
 
@@ -89,5 +99,54 @@ describe("shared http client", () => {
       status: 422,
       message: "Thiếu trường tiêu đề.",
     });
+  });
+
+  it("attaches Firebase bearer token from provider and preserves caller Authorization header", async () => {
+    setAuthTokenProvider(async () => "fb-jwt-123");
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    await apiJson("/api/auth/me");
+    const firstHeaders = new Headers(fetchSpy.mock.calls[0]?.[1]?.headers);
+    expect(firstHeaders.get("Authorization")).toBe("Bearer fb-jwt-123");
+
+    await apiJson("/api/auth/me", {
+      headers: { Authorization: "Bearer custom-override" },
+    });
+    const secondHeaders = new Headers(fetchSpy.mock.calls[1]?.[1]?.headers);
+    expect(secondHeaders.get("Authorization")).toBe("Bearer custom-override");
+  });
+
+  it("falls back to dev persona token when no token provider is registered", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, val: string) => storage.set(key, val),
+        removeItem: (key: string) => storage.delete(key),
+      },
+    });
+    setDevPersonaUid("dev-user-002");
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    await apiJson("/api/workspaces");
+    const headers = new Headers(fetchSpy.mock.calls[0]?.[1]?.headers);
+    expect(headers.get("Authorization")).toBe("Bearer dev:dev-user-002");
+    vi.unstubAllGlobals();
+  });
+
+  it("invokes unauthorized handler on 401 responses", async () => {
+    const onUnauthorized = vi.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ detail: "Invalid token" }), { status: 401 }),
+    );
+
+    await expect(apiJson("/api/auth/me")).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 });

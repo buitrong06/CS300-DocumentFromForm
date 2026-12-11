@@ -12,7 +12,8 @@ import { ContentCheckResultScreen } from './screens/ContentCheckResultScreen';
 import { ExportDocumentScreen } from './screens/ExportDocumentScreen';
 import { PresetsScreen } from './screens/PresetsScreen';
 import { TeamScreen } from './screens/TeamScreen';
-import { LoginScreen, ProfileScreen, WorkspaceScreen } from './screens/AccountScreens';
+import { ProfileScreen, WorkspaceScreen } from './screens/AccountScreens';
+import { useAuth, userInitials } from '../features/auth/useAuth';
 import './styles.css';
 import './pa04.css';
 
@@ -118,12 +119,9 @@ function resolvePageMeta(pathname: string): PageMeta {
 
 export function FigmaApp() {
   const { pathname } = useLocation();
+  const { user } = useAuth();
   const [fillValues, setFillValues] = useState<FillDocumentValues>(INITIAL_FILL_VALUES);
   const [toast, setToast] = useState<{ title: string; detail: string } | null>(null);
-
-  if (pathname === '/app/login') {
-    return <LoginScreen />;
-  }
 
   const notify = (title: string, detail: string) => {
     setToast({ title, detail });
@@ -132,6 +130,10 @@ export function FigmaApp() {
 
   const isPA04 = Boolean(matchPath('/app/forms/*', pathname) || matchPath('/app/drafts/:id', pathname));
   const meta = resolvePageMeta(pathname);
+  const avatarInitials = userInitials(user?.display_name);
+  const avatarTitle = user?.display_name
+    ? `${user.display_name} · Hồ sơ cá nhân`
+    : 'Hồ sơ cá nhân';
 
   return (
     <div className={isPA04 ? 'fapp-shell fapp-pa04' : 'fapp-shell'} lang="vi">
@@ -147,7 +149,9 @@ export function FigmaApp() {
             </div>
 
             <div className="fapp-header-right">
-              <Link to="/app/profile" className="fapp-avatar" title="Le Gia Phuc · Hồ sơ cá nhân">LP</Link>
+              <Link to="/app/profile" className="fapp-avatar" title={avatarTitle}>
+                {avatarInitials}
+              </Link>
             </div>
           </header>
         )}

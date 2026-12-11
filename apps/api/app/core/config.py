@@ -41,9 +41,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_dev_bypass_guard(self) -> "Settings":
-        """Prevent accidental dev auth bypass in production."""
-        if self.app_env == "production" and self.auth_dev_bypass:
-            raise ValueError("AUTH_DEV_BYPASS must be false when APP_ENV=production")
+        """Prevent accidental dev auth bypass or missing Firebase project in production."""
+        if self.app_env == "production":
+            if self.auth_dev_bypass:
+                raise ValueError("AUTH_DEV_BYPASS must be false when APP_ENV=production")
+            if not self.firebase_project_id.strip():
+                raise ValueError("FIREBASE_PROJECT_ID must be set when APP_ENV=production")
         return self
 
 
