@@ -276,3 +276,89 @@ def test_preset_creation_rejects_a_document_type_missing_from_that_preset(
 
     assert response.status_code == 422
     assert "does not support" in response.json()["detail"]
+
+
+def test_one_off_personal_docx_import_is_hidden_from_library_and_creates_single_draft(
+    client: TestClient,
+    owner: User,
+    postgres_sessions: sessionmaker[Session],
+) -> None:
+    from app.core.models import Workspace, WorkspaceMember
+
+    source = docx_with_body("<w:p><w:r><w:t>Ngày ký: {{ngày ký}}</w:t></w:r></w:p>")
+    uploaded = client.post(
+        "/api/templates/uploaded-docx?one_off=true",
+        content=source,
+        headers={"Content-Type": DOCX_MEDIA_TYPE, "X-Filename": quote("don-ca-nhan.docx")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    created = uploaded.json()
+    template_id = created["id"]
+    assert created["is_one_off"] is True
+
+    # Hidden from the shared template library while in draft
+    library_before = client.get("/api/templates")
+    assert library_before.status_code == 200
+    assert all(item["id"] != template_id for item in library_before.json())
+
+    saved = client.put(
+        f"/api/templates/{template_id}/field-review",
+        json=accepted_review(created["review"]),
+    )
+    assert saved.status_code == 200, saved.text
+
+    # Cannot be published to the template library
+    publish_attempt = client.post(f"/api/templates/{template_id}/publish")
+    assert publish_attempt.status_code == 422
+    assert "one-off" in publish_attempt.json()["detail"].casefold()
+
+    # Finalizes into a single personal Draft
+    draft_resp = client.post(
+        f"/api/templates/{template_id}/one-off-draft",
+        json={"title": "Đơn cá nhân tháng 12"},
+    )
+    assert draft_resp.status_code == 201, draft_resp.text
+    draft_id = draft_resp.json()["draft"]["id"]
+    assert draft_resp.json()["draft"]["title"] == "Đơn cá nhân tháng 12"
+
+    # Still hidden from the template library, but visible in personal drafts
+    library_after = client.get("/api/templates")
+    assert library_after.status_code == 200
+    assert all(item["id"] != template_id for item in library_after.json())
+
+    drafts_list = client.get("/api/drafts")
+    assert drafts_list.status_code == 200
+    assert any(item["id"] == draft_id for item in drafts_list.json())
+
+    # Cannot spawn a second draft via either endpoint
+    second_one_off = client.post(
+        f"/api/templates/{template_id}/one-off-draft",
+        json={"title": "Bản nháp thứ 2"},
+    )
+    assert second_one_off.status_code == 422
+    second_regular = client.post(
+        f"/api/templates/{template_id}/drafts",
+        json={"title": "Bản nháp thứ 2"},
+    )
+    assert second_regular.status_code == 404
+
+    # Cannot be used to assign a workspace task (UC-B01)
+    with postgres_sessions.begin() as db:
+        ws = Workspace(slug="ws-one-off-guard", name="WS One-Off Guard", created_by=owner.id)
+        db.add(ws)
+        db.flush()
+        db.add(WorkspaceMember(workspace_id=ws.id, user_id=owner.id, role="admin", can_assign=True))
+        ws_id = ws.id
+
+    task_resp = client.post(
+        f"/api/workspaces/{ws_id}/tasks",
+        json={
+            "template_id": template_id,
+            "title": "Giao việc từ one-off",
+            "instructions": None,
+            "due_at": None,
+            "assignee_ids": [owner.id],
+        },
+    )
+    assert task_resp.status_code == 422
+    assert task_resp.json()["detail"]["code"] == "TEMPLATE_NOT_ELIGIBLE"

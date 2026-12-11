@@ -302,7 +302,12 @@ def create_root_task(
         template = db.scalar(
             select(DocumentTemplate).where(DocumentTemplate.id == request.template_id)
         )
-        if template is None or template.status != "published" or template.owner_id != actor_id:
+        if (
+            template is None
+            or template.status != "published"
+            or template.owner_id != actor_id
+            or template.is_one_off
+        ):
             message = "Chỉ có thể giao việc bằng mẫu đã xuất bản do bạn sở hữu."
             raise_api_error(
                 422,

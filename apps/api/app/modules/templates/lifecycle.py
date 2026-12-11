@@ -22,7 +22,14 @@ from sqlalchemy.orm import Session
 
 from app.contracts.templates import TemplateFieldType, TemplateSourceType
 from app.contracts.validation import GateDecision, ValidationFinding
-from app.core.models import DocumentTemplate, FileArtifact, FormattingPreset, TemplateField, User
+from app.core.models import (
+    DocumentDraft,
+    DocumentTemplate,
+    FileArtifact,
+    FormattingPreset,
+    TemplateField,
+    User,
+)
 from app.modules.templates.bindings import BindingError, validate_accepted_bindings
 from app.modules.templates.schemas import (
     CandidateStatus,
@@ -68,6 +75,7 @@ class TemplateDraftView(BaseModel):
     document_type_key: str | None
     source_artifact_id: int | None
     org_constants: dict[str, Any]
+    is_one_off: bool = False
     published_at: datetime | None
     review: FormGeneration | None
     fields: list[TemplateFieldView]
@@ -98,7 +106,10 @@ class ContentCheckView(BaseModel):
 def list_templates(db: Session, owner_id: int) -> list[TemplateSummary]:
     templates = db.scalars(
         select(DocumentTemplate)
-        .where(DocumentTemplate.owner_id == owner_id)
+        .where(
+            DocumentTemplate.owner_id == owner_id,
+            DocumentTemplate.is_one_off.is_(False),
+        )
         .order_by(DocumentTemplate.created_at.desc(), DocumentTemplate.id.desc())
     )
     return [
@@ -201,6 +212,7 @@ def template_view(
         document_type_key=template.document_type_key,
         source_artifact_id=template.source_artifact_id,
         org_constants=dict(template.org_constants),
+        is_one_off=template.is_one_off,
         published_at=template.published_at,
         review=generation_from_template(template, artifact),
         fields=[template_field_view(field) for field in fields_for_template(db, template.id)],
@@ -220,10 +232,12 @@ def create_uploaded_template(
     storage_dir: Path,
     source: bytes,
     filename: str,
+    *,
+    is_one_off: bool = False,
 ) -> TemplateDraftView:
     generation = DocxAnalyzer().analyze(source, filename)
     store = FormGenerationStore(db, owner_id, storage_dir)
-    store.create(generation, source)
+    store.create(generation, source, is_one_off=is_one_off)
     with db.begin():
         row = owned_template_by_slug(db, owner_id, generation.id)
         if row is None:
@@ -296,6 +310,29 @@ def test_fill(
     return generation, source
 
 
+def _validate_reviewed_fields(template: DocumentTemplate, artifact: FileArtifact) -> None:
+    generation = generation_from_template(template, artifact)
+    if generation is None:
+        raise TemplatePublishError("The Template has no reviewed field configuration")
+    if generation.status != "ready" or any(
+        candidate.status is CandidateStatus.PROPOSED for candidate in generation.candidates
+    ):
+        raise TemplatePublishError("Review every detected field before publishing the Template")
+    accepted = [
+        candidate
+        for candidate in generation.candidates
+        if candidate.status is CandidateStatus.ACCEPTED
+    ]
+    if not accepted:
+        raise TemplatePublishError("A published Template requires at least one accepted Field")
+    if len({candidate.id for candidate in accepted}) != len(accepted):
+        raise TemplatePublishError("Accepted Field identifiers must be unique")
+    try:
+        validate_accepted_bindings(generation.blocks, accepted)
+    except BindingError as exc:
+        raise TemplatePublishError(str(exc)) from exc
+
+
 def publish_template(
     db: Session, owner_id: int, template_id: int
 ) -> TemplateDraftView | None:
@@ -304,31 +341,56 @@ def publish_template(
         if row is None:
             return None
         template, artifact = row
+        if template.is_one_off:
+            raise TemplatePublishError(
+                "One-off personal documents cannot be published to the template library"
+            )
         if template.status == "published":
             return template_view(db, template, artifact)
-        generation = generation_from_template(template, artifact)
-        if generation is None:
-            raise TemplatePublishError("The Template has no reviewed field configuration")
-        if generation.status != "ready" or any(
-            candidate.status is CandidateStatus.PROPOSED for candidate in generation.candidates
-        ):
-            raise TemplatePublishError("Review every detected field before publishing the Template")
-        accepted = [
-            candidate
-            for candidate in generation.candidates
-            if candidate.status is CandidateStatus.ACCEPTED
-        ]
-        if not accepted:
-            raise TemplatePublishError("A published Template requires at least one accepted Field")
-        if len({candidate.id for candidate in accepted}) != len(accepted):
-            raise TemplatePublishError("Accepted Field identifiers must be unique")
-        try:
-            validate_accepted_bindings(generation.blocks, accepted)
-        except BindingError as exc:
-            raise TemplatePublishError(str(exc)) from exc
+        _validate_reviewed_fields(template, artifact)
         template.status = "published"
         template.published_at = datetime.now(UTC)
         return template_view(db, template, artifact)
+
+
+def finalize_one_off_personal_draft(
+    db: Session, owner_id: int, template_id: int, title: str
+) -> int | None:
+    trimmed_title = title.strip()
+    if not trimmed_title:
+        raise TemplatePublishError("Personal document title must not be empty")
+    with db.begin():
+        row = owned_template(db, owner_id, template_id, for_update=True)
+        if row is None:
+            return None
+        template, artifact = row
+        if not template.is_one_off:
+            raise TemplatePublishError(
+                "Only one-off personal documents can create a one-off personal Draft"
+            )
+        existing_draft_id = db.scalar(
+            select(DocumentDraft.id)
+            .where(DocumentDraft.template_id == template.id)
+            .limit(1)
+        )
+        if existing_draft_id is not None:
+            raise TemplatePublishError(
+                "A Draft has already been created for this one-off personal document"
+            )
+        _validate_reviewed_fields(template, artifact)
+        template.status = "published"
+        template.published_at = datetime.now(UTC)
+        draft = DocumentDraft(
+            template_id=template.id,
+            owner_id=owner_id,
+            title=trimmed_title,
+            is_personal=True,
+            field_values={},
+            version=1,
+        )
+        db.add(draft)
+        db.flush()
+        return draft.id
 
 
 def create_preset_template(

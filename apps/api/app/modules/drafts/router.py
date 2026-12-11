@@ -12,6 +12,7 @@ from app.modules.drafts.schemas import (
     DraftEditorView,
     DraftSavePayload,
     DraftSummary,
+    RenameDraftRequest,
 )
 from app.modules.drafts.service import (
     DraftConflictError,
@@ -19,7 +20,9 @@ from app.modules.drafts.service import (
     create_personal_draft,
     get_editor_view,
     list_personal_drafts,
+    rename_personal_draft,
     save_draft,
+    soft_delete_personal_draft,
 )
 
 router = APIRouter(prefix="/api", tags=["drafts"])
@@ -83,3 +86,33 @@ def save_document_draft(
     if view is None:
         raise HTTPException(status_code=404, detail="Draft not found")
     return view
+
+
+@router.patch("/drafts/{draft_id}", response_model=DraftSummary)
+def rename_document_draft(
+    draft_id: int,
+    payload: RenameDraftRequest,
+    owner_id: CurrentUserId,
+    db: Database,
+) -> DraftSummary:
+    try:
+        summary = rename_personal_draft(db, owner_id, draft_id, payload)
+    except DraftConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This Draft changed elsewhere. Reload before renaming.",
+        ) from exc
+    if summary is None:
+        raise HTTPException(status_code=404, detail="Draft not found")
+    return summary
+
+
+@router.delete("/drafts/{draft_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_document_draft(
+    draft_id: int,
+    owner_id: CurrentUserId,
+    db: Database,
+) -> None:
+    deleted = soft_delete_personal_draft(db, owner_id, draft_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Draft not found")

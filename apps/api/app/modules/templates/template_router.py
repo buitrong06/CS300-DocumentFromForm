@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
 from app.modules.auth.dependencies import CurrentUserId
+from app.modules.drafts.schemas import CreateDraftRequest, DraftEditorView
+from app.modules.drafts.service import get_editor_view
 from app.modules.templates.bindings import BindingError
 from app.modules.templates.lifecycle import (
     ContentCheckView,
@@ -20,6 +22,7 @@ from app.modules.templates.lifecycle import (
     create_preset_template,
     create_uploaded_template,
     fields_for_template,
+    finalize_one_off_personal_draft,
     list_templates,
     owned_template,
     publish_template,
@@ -59,6 +62,7 @@ def create_uploaded_docx_template(
     db: Database,
     settings: AppSettings,
     x_filename: Annotated[str | None, Header(alias="X-Filename")] = None,
+    one_off: bool = False,
 ) -> TemplateDraftView:
     filename = unquote(x_filename or "template.docx")
     if "\x00" in filename or not filename.lower().endswith(".docx"):
@@ -72,6 +76,7 @@ def create_uploaded_docx_template(
             require_local_storage(settings),
             content,
             filename,
+            is_one_off=one_off,
         )
     except DocxAnalysisError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -209,3 +214,26 @@ def publish_template_draft(
     if published is None:
         raise HTTPException(status_code=404, detail="Template not found")
     return published
+
+
+@router.post(
+    "/{template_id}/one-off-draft",
+    response_model=DraftEditorView,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_one_off_personal_draft(
+    template_id: int,
+    request: CreateDraftRequest,
+    owner_id: CurrentUserId,
+    db: Database,
+) -> DraftEditorView:
+    try:
+        draft_id = finalize_one_off_personal_draft(db, owner_id, template_id, request.title)
+    except TemplatePublishError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if draft_id is None:
+        raise HTTPException(status_code=404, detail="Template not found")
+    view = get_editor_view(db, owner_id, draft_id)
+    if view is None:
+        raise RuntimeError("Created Draft could not be loaded")
+    return view

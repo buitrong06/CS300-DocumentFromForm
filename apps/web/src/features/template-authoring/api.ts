@@ -1,4 +1,5 @@
 import { apiDownload, apiJson, apiText } from "../../shared/api/http";
+import type { DraftEditor } from "../document-filling/types";
 import type {
   ContentCheck,
   CreatePresetTemplateRequest,
@@ -17,14 +18,31 @@ export async function getTemplate(templateId: number): Promise<TemplateDraft> {
   return apiJson<TemplateDraft>(`/api/templates/${templateId}`);
 }
 
-export async function uploadTemplate(file: File): Promise<TemplateDraft> {
-  return apiJson<TemplateDraft>("/api/templates/uploaded-docx", {
+export async function uploadTemplate(
+  file: File,
+  options?: { oneOff?: boolean },
+): Promise<TemplateDraft> {
+  const path = options?.oneOff
+    ? "/api/templates/uploaded-docx?one_off=true"
+    : "/api/templates/uploaded-docx";
+  return apiJson<TemplateDraft>(path, {
     method: "POST",
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       "X-Filename": encodeURIComponent(file.name),
     },
     body: file,
+  });
+}
+
+export async function createOneOffDraft(
+  templateId: number,
+  title: string,
+): Promise<DraftEditor> {
+  return apiJson<DraftEditor>(`/api/templates/${templateId}/one-off-draft`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title }),
   });
 }
 
