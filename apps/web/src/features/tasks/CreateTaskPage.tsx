@@ -1,13 +1,202 @@
-import { useParams } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+
+import type { EntityId, WorkspaceMemberView } from "../../shared/api/contracts";
+import { ApiError } from "../../shared/api/http";
+import { createTask, listTemplatesForTask, listWorkspaceMembersForTask } from "./api";
+import type { TemplateSummaryOption } from "./types";
 
 /** Owner: TV2 (UC-B01 POST /api/workspaces/{workspace_id}/tasks). */
 export function CreateTaskPage() {
   const { workspaceId } = useParams();
+  const navigate = useNavigate();
+  const parsedWorkspaceId = Number(workspaceId);
+
+  const [templates, setTemplates] = useState<TemplateSummaryOption[]>([]);
+  const [members, setMembers] = useState<WorkspaceMemberView[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [templateId, setTemplateId] = useState<string>("");
+  const [title, setTitle] = useState("");
+  const [instructions, setInstructions] = useState("");
+  const [dueAt, setDueAt] = useState("");
+  const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<EntityId[]>([]);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!Number.isInteger(parsedWorkspaceId) || parsedWorkspaceId <= 0) {
+      const timer = window.setTimeout(() => {
+        setLoadError("Mã Workspace không hợp lệ.");
+        setLoading(false);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+
+    let cancelled = false;
+
+    Promise.all([listTemplatesForTask(), listWorkspaceMembersForTask(parsedWorkspaceId)])
+      .then(([templateRows, memberPage]) => {
+        if (cancelled) return;
+        const published = templateRows.filter((t) => t.status === "published");
+        setTemplates(published);
+        setTemplateId((prev) => (prev || (published.length > 0 ? String(published[0].id) : "")));
+        setMembers(memberPage.items.filter((m) => m.is_active));
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setLoadError(error instanceof Error ? error.message : "Không thể tải dữ liệu biểu mẫu và thành viên.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [parsedWorkspaceId]);
+
+  const toggleAssignee = (userId: EntityId) => {
+    setSelectedAssigneeIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
+    );
+  };
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!Number.isInteger(parsedWorkspaceId) || parsedWorkspaceId <= 0) return;
+
+    setSubmitting(true);
+    setSubmitError(null);
+    setFieldErrors({});
+
+    try {
+      const response = await createTask(parsedWorkspaceId, {
+        template_id: Number(templateId),
+        title: title.trim(),
+        assignee_ids: selectedAssigneeIds,
+        instructions: instructions.trim() ? instructions.trim() : null,
+        due_at: dueAt ? new Date(dueAt).toISOString() : null,
+      });
+      navigate(`/app/tasks/${response.task.id}`);
+    } catch (error: unknown) {
+      if (error instanceof ApiError && error.fieldErrors?.length) {
+        const mapped: Record<string, string> = {};
+        for (const item of error.fieldErrors) {
+          mapped[item.field] = item.message;
+        }
+        setFieldErrors(mapped);
+      }
+      setSubmitError(error instanceof Error ? error.message : "Không thể giao việc.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return <p>Đang tải dữ liệu giao việc…</p>;
+  }
+
+  if (loadError) {
+    return (
+      <section aria-label="Giao việc mới">
+        <p role="alert">{loadError}</p>
+        <Link to={`/app/workspaces/${workspaceId ?? ""}`}>Quay lại Workspace</Link>
+      </section>
+    );
+  }
 
   return (
     <section aria-label="Giao việc mới">
-      <h2>Giao việc mới trong Workspace #{workspaceId}</h2>
-      <p>Placeholder cho TV2 (`UC-B01` — chọn 1 mẫu published và 1 hoặc nhiều người nhận).</p>
+      <div style={{ marginBottom: 12 }}>
+        <Link to={`/app/workspaces/${parsedWorkspaceId}`}>← Quay lại Workspace</Link>
+      </div>
+      <h2>Giao việc mới trong Workspace #{parsedWorkspaceId}</h2>
+
+      {submitError && <p role="alert">{submitError}</p>}
+
+      <form onSubmit={(e) => void handleSubmit(e)}>
+        <div style={{ marginBottom: 12 }}>
+          <label htmlFor="task-template-select">Mẫu tài liệu (đã xuất bản)</label>
+          <select
+            id="task-template-select"
+            value={templateId}
+            onChange={(e) => setTemplateId(e.target.value)}
+            required
+          >
+            <option value="">Chọn mẫu tài liệu</option>
+            {templates.map((tpl) => (
+              <option key={tpl.id} value={tpl.id}>
+                {tpl.name}
+              </option>
+            ))}
+          </select>
+          {fieldErrors.template_id && <p role="alert">{fieldErrors.template_id}</p>}
+        </div>
+
+        <div style={{ marginBottom: 12 }}>
+          <label htmlFor="task-title-input">Tiêu đề công việc</label>
+          <input
+            id="task-title-input"
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+            maxLength={255}
+          />
+          {fieldErrors.title && <p role="alert">{fieldErrors.title}</p>}
+        </div>
+
+        <div style={{ marginBottom: 12 }}>
+          <label htmlFor="task-instructions-input">Hướng dẫn (tùy chọn)</label>
+          <textarea
+            id="task-instructions-input"
+            value={instructions}
+            onChange={(e) => setInstructions(e.target.value)}
+            rows={3}
+          />
+        </div>
+
+        <div style={{ marginBottom: 12 }}>
+          <label htmlFor="task-due-input">Hạn hoàn thành (tùy chọn)</label>
+          <input
+            id="task-due-input"
+            type="datetime-local"
+            value={dueAt}
+            onChange={(e) => setDueAt(e.target.value)}
+          />
+          {fieldErrors.due_at && <p role="alert">{fieldErrors.due_at}</p>}
+        </div>
+
+        <fieldset style={{ marginBottom: 12 }}>
+          <legend>Người nhận (chọn ít nhất 1 thành viên)</legend>
+          {members.length === 0 ? (
+            <p>Không có thành viên đang hoạt động.</p>
+          ) : (
+            members.map((member) => (
+              <label key={member.user_id} style={{ display: "block", marginBottom: 4 }}>
+                <input
+                  type="checkbox"
+                  checked={selectedAssigneeIds.includes(member.user_id)}
+                  onChange={() => toggleAssignee(member.user_id)}
+                />{" "}
+                {member.display_name} ({member.role})
+              </label>
+            ))
+          )}
+          {fieldErrors.assignee_ids && <p role="alert">{fieldErrors.assignee_ids}</p>}
+        </fieldset>
+
+        <button
+          type="submit"
+          disabled={submitting || !templateId || !title.trim() || selectedAssigneeIds.length === 0}
+        >
+          {submitting ? "Đang giao việc…" : "Giao việc"}
+        </button>
+      </form>
     </section>
   );
 }

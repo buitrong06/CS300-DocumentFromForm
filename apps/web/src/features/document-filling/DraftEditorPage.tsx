@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
-import { apiUrl, ApiError } from "../../shared/api/http";
+import { apiDownload, ApiError } from "../../shared/api/http";
+import { SubmitAssignmentAction } from "../submissions/SubmitAssignmentAction";
 import { exportDraft, getDraft, requestPreview, saveDraft } from "./api";
 import { DraftFieldInput } from "./components/DraftFieldInput";
 import {
@@ -59,6 +60,7 @@ export function DraftEditorPage() {
   const [saveState, setSaveState] = useState<SaveState>("loading");
   const [message, setMessage] = useState<string | null>(null);
   const [preview, setPreview] = useState<RenderSnapshot | null>(null);
+  const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewExpanded, setPreviewExpanded] = useState(true);
   const [exporting, setExporting] = useState<string | null>(null);
@@ -113,10 +115,19 @@ export function DraftEditorPage() {
     [assignEditor, assignValues, draftId],
   );
 
-  const saveCurrent = useCallback(async (): Promise<void> => {
+  const saveCurrent = useCallback(async (): Promise<number | null> => {
     const current = editorRef.current;
-    if (!current || saveInFlight.current || !dirtyRef.current) return;
-    const snapshot = { ...valuesRef.current };
+    if (!current) return null;
+    if (saveInFlight.current || !dirtyRef.current) return current.draft.version;
+    const rawSnapshot = { ...valuesRef.current };
+    const ctx = current.assignment_context;
+    const snapshot = ctx
+      ? Object.fromEntries(
+          ctx.field_access
+            .filter((item) => item.access_mode === "editable")
+            .map((item) => [item.field_key, rawSnapshot[item.field_key] ?? ""]),
+        )
+      : rawSnapshot;
     saveInFlight.current = true;
     setRetryDelay(null);
     setSaveState("saving");
@@ -127,7 +138,7 @@ export function DraftEditorPage() {
       });
       assignEditor(saved);
       failedSaves.current = 0;
-      if (!hasUnsavedDraftEdits(valuesRef.current, snapshot)) {
+      if (!hasUnsavedDraftEdits(valuesRef.current, rawSnapshot)) {
         dirtyRef.current = false;
         assignValues(saved.draft.field_values);
         setSaveState("saved");
@@ -136,6 +147,7 @@ export function DraftEditorPage() {
         setSaveState("unsaved");
       }
       setMessage(null);
+      return saved.draft.version;
     } catch (error) {
       const status = error instanceof ApiError ? error.status : null;
       if (status !== 409 && isRetryableSaveStatus(status)) {
@@ -144,6 +156,7 @@ export function DraftEditorPage() {
       }
       setSaveState(status === 409 ? "conflict" : "error");
       setMessage(errorMessage(error));
+      return null;
     } finally {
       saveInFlight.current = false;
     }
@@ -222,6 +235,30 @@ export function DraftEditorPage() {
     saveState,
   ]);
 
+  useEffect(() => {
+    if (!preview || !previewExpanded) {
+      const timer = window.setTimeout(() => setPreviewBlobUrl(null), 0);
+      return () => window.clearTimeout(timer);
+    }
+    let cancelled = false;
+    let createdUrl: string | null = null;
+    void apiDownload(preview.content_url)
+      .then((result) => {
+        if (cancelled) return;
+        createdUrl = URL.createObjectURL(result.blob);
+        setPreviewBlobUrl(createdUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setPreviewBlobUrl(null);
+      });
+    return () => {
+      cancelled = true;
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
+      }
+    };
+  }, [preview, previewExpanded]);
+
   async function refreshPreviewNow(): Promise<void> {
     if (dirtyRef.current) await saveCurrent();
     immediatePreviewRef.current = true;
@@ -274,12 +311,24 @@ export function DraftEditorPage() {
   const displayedPreviewError = previewError;
   const failedFindings = editor.validation.findings.filter((finding) => finding.status === "failed");
   const exportAllowed = canExportPersistedDraft(saveState, values, editor.draft.field_values);
+  const assignmentContext = editor.assignment_context ?? null;
+  const readonlyKeys = new Set(
+    (assignmentContext?.field_access ?? [])
+      .filter((item) => item.access_mode === "readonly")
+      .map((item) => item.field_key),
+  );
 
   return (
     <div className="pa04-shell">
       <header className="pa04-page-header">
         <div>
-          <Link className="fapp-breadcrumb" to="/app/forms">Thư viện biểu mẫu</Link>
+          {assignmentContext ? (
+            <Link className="fapp-breadcrumb" to={`/app/tasks/${assignmentContext.task_id}`}>
+              Công việc #{assignmentContext.task_id}
+            </Link>
+          ) : (
+            <Link className="fapp-breadcrumb" to="/app/forms">Thư viện biểu mẫu</Link>
+          )}
           <h1>{editor.draft.title}</h1>
         </div>
         <div className="pa04-actions">
@@ -287,6 +336,16 @@ export function DraftEditorPage() {
           <button className="pa04-secondary" onClick={() => void saveCurrent()} disabled={saveState === "saving"}>
             Lưu ngay
           </button>
+          {assignmentContext && (
+            <SubmitAssignmentAction
+              assignmentId={assignmentContext.assignment_id}
+              draftVersion={editor.draft.version}
+              canSubmit={assignmentContext.can_submit}
+              submitAllowed={editor.validation.gate.submit_allowed}
+              onBeforeSubmit={async () => (await saveCurrent()) ?? editor.draft.version}
+              onSubmitted={() => void loadDraft()}
+            />
+          )}
         </div>
       </header>
 
@@ -319,6 +378,7 @@ export function DraftEditorPage() {
                 field={field}
                 value={values[field.field_key] ?? ""}
                 findings={editor.validation.findings.filter((finding) => finding.field_key === field.field_key)}
+                disabled={readonlyKeys.has(field.field_key)}
                 onChange={(value) => updateValue(field.field_key, value)}
               />
             ))}
@@ -365,11 +425,11 @@ export function DraftEditorPage() {
                   </button>
                 </div>
               )}
-              {displayedPreview ? (
+              {displayedPreview && previewBlobUrl ? (
                 <iframe
                   className="pa04-pdf-frame"
                   title={`PDF preview ${displayedPreview.filename}`}
-                  src={apiUrl(displayedPreview.content_url)}
+                  src={previewBlobUrl}
                 />
               ) : (
                 !displayedPreviewError && (

@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -20,6 +20,17 @@ from app.modules.rendering.service import (
     preview_draft,
     read_snapshot_content,
 )
+from app.modules.rendering.submission_service import (
+    export_submission_file,
+    get_visible_submission_snapshot,
+    preview_submission,
+)
+from app.modules.submissions.schemas import (
+    SubmissionExportRequest,
+    SubmissionPreviewRequest,
+    SubmissionPreviewResponse,
+)
+from app.shared.errors import raise_api_error
 
 router = APIRouter(prefix="/api", tags=["rendering"])
 
@@ -93,7 +104,47 @@ def get_render_snapshot_content(
     with db.begin():
         row = get_owned_snapshot(db, owner_id, snapshot_id)
         if row is None:
-            raise HTTPException(status_code=404, detail="Rendered artifact not found")
+            row = get_visible_submission_snapshot(db, owner_id, snapshot_id)
+        if row is None:
+            raise_api_error(404, "RENDER_SNAPSHOT_NOT_FOUND", "Rendered artifact not found.")
         _, artifact = row
-        content = read_snapshot_content(Path(settings.storage_local_dir), artifact)
+        try:
+            content = read_snapshot_content(Path(settings.storage_local_dir), artifact)
+        except RenderError as exc:
+            raise_api_error(422, "RENDER_FAILED", str(exc))
     return Response(content=content, media_type=artifact.mime_type)
+
+
+@router.post(
+    "/submissions/{submission_id}/renders/preview",
+    response_model=SubmissionPreviewResponse,
+)
+def render_submission_preview(
+    submission_id: int,
+    user_id: CurrentUserId,
+    db: Database,
+    settings: AppSettings,
+    _payload: Annotated[SubmissionPreviewRequest | None, Body()] = None,
+) -> SubmissionPreviewResponse:
+    return preview_submission(db, user_id, submission_id, settings)
+
+
+@router.post("/submissions/{submission_id}/exports")
+def export_submission_document(
+    submission_id: int,
+    payload: SubmissionExportRequest,
+    user_id: CurrentUserId,
+    db: Database,
+    settings: AppSettings,
+) -> Response:
+    rendered = export_submission_file(db, user_id, submission_id, payload.format, settings)
+    encoded_filename = quote(rendered.filename, safe="")
+    return Response(
+        content=rendered.content,
+        media_type=rendered.mime_type,
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{encoded_filename}",
+            "X-Render-Snapshot-Id": str(rendered.snapshot_id),
+            "X-Artifact-SHA256": rendered.sha256,
+        },
+    )

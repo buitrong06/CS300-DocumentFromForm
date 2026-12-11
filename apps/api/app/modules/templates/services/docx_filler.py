@@ -87,11 +87,17 @@ class DocxFiller:
         request: FillRequest,
         *,
         allow_missing_required: bool = False,
+        required_field_keys: frozenset[str] | None = None,
     ) -> bytes:
         accepted = [
             field for field in generation.candidates if field.status is CandidateStatus.ACCEPTED
         ]
-        self._validate_values(accepted, request, allow_missing_required=allow_missing_required)
+        self._validate_values(
+            accepted,
+            request,
+            allow_missing_required=allow_missing_required,
+            required_field_keys=required_field_keys,
+        )
         try:
             with ZipFile(BytesIO(source)) as archive:
                 parts = {name: archive.read(name) for name in archive.namelist()}
@@ -209,6 +215,7 @@ class DocxFiller:
         request: FillRequest,
         *,
         allow_missing_required: bool,
+        required_field_keys: frozenset[str] | None = None,
     ) -> None:
         known = {field.id for field in fields}
         unexpected = set(request.values) - known
@@ -220,6 +227,7 @@ class DocxFiller:
             field.label
             for field in fields
             if field.rules.required
+            and (required_field_keys is None or field.id in required_field_keys)
             and not self._has_content(field, request.values.get(field.id, ""))
         ]
         if missing:

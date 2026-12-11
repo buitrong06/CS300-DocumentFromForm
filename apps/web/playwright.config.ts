@@ -1,73 +1,48 @@
-import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig } from "@playwright/test";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const apiDir = path.resolve(__dirname, "../api");
-const pythonExe =
-  process.platform === "win32"
-    ? path.join(apiDir, ".venv", "Scripts", "python.exe")
-    : path.join(apiDir, ".venv", "bin", "python");
+const DATABASE_URL =
+  process.env.E2E_DATABASE_URL ?? "postgresql://docfill:docfill@127.0.0.1:55432/docfill_e2e";
+const API_DIR = path.resolve(import.meta.dirname, "../api");
+const PYTHON = process.env.E2E_PYTHON ?? path.join(API_DIR, ".venv/bin/python");
 
-const scopedDbUrl = execFileSync(pythonExe, ["tests/e2e_db_ctl.py", "url"], {
-  cwd: apiDir,
-  encoding: "utf-8",
-}).trim();
-
+/**
+ * Browser E2E for the Group B Apply tab and Inbox (TV5).
+ * Needs a throwaway PostgreSQL (database name ending in `e2e`) — see e2e/README.md.
+ * Not part of `npm test`; run with `npm run e2e`.
+ */
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: "**/*.pw.ts",
+  testMatch: "**/*.e2e.ts",
   fullyParallel: false,
   workers: 1,
-  timeout: 45_000,
-  expect: {
-    timeout: 10_000,
-  },
+  retries: 0,
+  timeout: 60_000,
+  reporter: "list",
   use: {
-    baseURL: "http://localhost:5183",
-    trace: "retain-on-failure",
-  },
-  projects: [
-    {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+    baseURL: "http://localhost:5173",
+    viewport: { width: 1360, height: 1000 },
+    screenshot: "only-on-failure",
+    launchOptions: {
+      executablePath: process.env.PW_CHROMIUM_PATH || undefined,
     },
-  ],
+  },
   webServer: [
     {
-      command: `"${pythonExe}" -m uvicorn app.main:app --host 127.0.0.1 --port 8010`,
-      cwd: apiDir,
-      url: "http://127.0.0.1:8010/api/health",
-      reuseExistingServer: false,
-      timeout: 30_000,
-      env: {
-        ...process.env,
-        APP_ENV: "test",
-        DATABASE_URL: scopedDbUrl,
-        AUTH_DEV_BYPASS: "false",
-        FIREBASE_PROJECT_ID: "demo-docfill-e2e",
-        FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
-        FRONTEND_ORIGIN: "http://localhost:5183",
-      },
+      command: `${PYTHON} ../web/e2e/seed_api.py`,
+      cwd: API_DIR,
+      url: "http://127.0.0.1:8000/api/health",
+      timeout: 120_000,
+      reuseExistingServer: false, // always start from a freshly seeded database
+      env: { E2E_DATABASE_URL: DATABASE_URL },
     },
     {
-      command: "npx vite --port 5183 --strictPort",
-      cwd: __dirname,
-      url: "http://localhost:5183/login",
-      reuseExistingServer: false,
-      timeout: 30_000,
-      env: {
-        ...process.env,
-        VITE_API_BASE: "http://localhost:8010",
-        VITE_AUTH_MODE: "firebase",
-        VITE_FIREBASE_API_KEY: "demo-api-key",
-        VITE_FIREBASE_AUTH_DOMAIN: "demo-docfill-e2e.firebaseapp.com",
-        VITE_FIREBASE_PROJECT_ID: "demo-docfill-e2e",
-        VITE_FIREBASE_APP_ID: "1:1234567890:web:abcdef123456",
-        VITE_FIREBASE_AUTH_EMULATOR_URL: "http://127.0.0.1:9099",
-      },
+      command: "npm run dev -- --strictPort",
+      url: "http://localhost:5173",
+      timeout: 60_000,
+      reuseExistingServer: !process.env.CI,
+      env: { VITE_API_BASE: "http://localhost:8000" },
     },
   ],
 });

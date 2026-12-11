@@ -1,3 +1,5 @@
+import type { AssignmentEditorContext } from "../../shared/api/contracts";
+
 export type DraftFieldType =
   | "short_text"
   | "long_text"
@@ -65,6 +67,7 @@ export interface DraftEditor {
   validation: ValidationResult;
   required_complete: number;
   required_total: number;
+  assignment_context?: AssignmentEditorContext | null;
 }
 
 export interface DraftSummary {
