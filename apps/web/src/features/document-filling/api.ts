@@ -1,4 +1,4 @@
-import { apiDownload, apiJson } from "../../shared/api/http";
+import { apiDownload, apiJson, apiVoid } from "../../shared/api/http";
 import type {
   DraftEditor,
   DraftSaveRequest,
@@ -48,5 +48,27 @@ export async function exportDraft(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
+  });
+}
+
+export async function renameDraft(
+  draftId: number,
+  title: string,
+  expectedVersion?: number,
+): Promise<DraftSummary> {
+  return apiJson<DraftSummary>(`/api/drafts/${draftId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(
+      expectedVersion !== undefined
+        ? { title, expected_version: expectedVersion }
+        : { title },
+    ),
+  });
+}
+
+export async function deleteDraft(draftId: number): Promise<void> {
+  await apiVoid(`/api/drafts/${draftId}`, {
+    method: "DELETE",
   });
 }

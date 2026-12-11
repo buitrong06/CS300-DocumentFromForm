@@ -127,6 +127,7 @@ export interface TemplateDraft {
   document_type_key: string | null;
   source_artifact_id: number | null;
   org_constants: Record<string, unknown>;
+  is_one_off?: boolean;
   published_at: string | null;
   review: FormGeneration | null;
   fields: TemplateFieldView[];

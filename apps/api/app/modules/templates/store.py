@@ -33,11 +33,18 @@ class FormGenerationStore:
         self.owner_id = owner_id
         self.storage_dir = storage_dir
 
-    def create(self, generation: FormGeneration, source: bytes) -> FormGeneration:
+    def create(
+        self,
+        generation: FormGeneration,
+        source: bytes,
+        *,
+        is_one_off: bool = False,
+    ) -> FormGeneration:
         return self.create_template(
             generation,
             source,
             source_type=TemplateSourceType.UPLOADED_DOCX,
+            is_one_off=is_one_off,
         )
 
     def create_template(
@@ -51,6 +58,7 @@ class FormGenerationStore:
         name: str | None = None,
         org_constants: Mapping[str, object] | None = None,
         version: int = 1,
+        is_one_off: bool = False,
     ) -> FormGeneration:
         """Persist a draft Template plus its source DOCX and candidate state."""
         storage_key = f"template-sources/{uuid4()}.docx"
@@ -80,6 +88,7 @@ class FormGenerationStore:
                     document_type_key=document_type_key,
                     source_artifact_id=artifact.id,
                     org_constants=dict(org_constants or {}),
+                    is_one_off=is_one_off,
                     created_at=generation.created_at,
                 )
                 self.db.add(template)

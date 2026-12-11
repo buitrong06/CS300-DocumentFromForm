@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { createDraft } from "../document-filling/api";
 import { DraftFieldInput } from "../document-filling/components/DraftFieldInput";
@@ -25,6 +25,7 @@ import {
 } from "./reviewEditing";
 import { ApiError } from "../../shared/api/http";
 import {
+  createOneOffDraft,
   createPresetTemplate,
   getTemplate,
   getTemplateSourcePreview,
@@ -77,6 +78,14 @@ function candidateValues(candidates: FieldCandidate[]): Record<string, string> {
   );
 }
 
+function defaultDraftTitle(loaded: TemplateDraft): string {
+  if (loaded.is_one_off) {
+    const stripped = loaded.name.replace(/\.docx$/i, "").trim();
+    return stripped || loaded.name;
+  }
+  return `${loaded.name} – Bản nháp`;
+}
+
 export function TemplateImportPage() {
   const { templateId } = useParams();
   const navigate = useNavigate();
@@ -120,7 +129,7 @@ export function TemplateImportPage() {
         setTemplate(loaded);
         setSelectedId(loaded.review?.candidates[0]?.id ?? null);
         setTestValues(candidateValues(loaded.review?.candidates ?? []));
-        setDraftTitle(`${loaded.name} – Bản nháp`);
+        setDraftTitle(defaultDraftTitle(loaded));
       })
       .catch((error: unknown) => active && setMessage(errorMessage(error)));
     return () => {
@@ -174,6 +183,10 @@ export function TemplateImportPage() {
   const selected = review?.candidates.find((candidate) => candidate.id === selectedId) ?? null;
   const unresolvedCount = useMemo(
     () => review?.candidates.filter((candidate) => candidate.status === "proposed").length ?? 0,
+    [review],
+  );
+  const acceptedCount = useMemo(
+    () => review?.candidates.filter((candidate) => candidate.status === "accepted").length ?? 0,
     [review],
   );
 
@@ -263,7 +276,7 @@ export function TemplateImportPage() {
     setTestValues((current) => ({ ...candidateValues(next.review?.candidates ?? []), ...current }));
     setUnsavedReview(false);
     setEditorGeneration((value) => value + 1);
-    setDraftTitle(`${next.name} – Bản nháp`);
+    setDraftTitle((current) => (current.trim() ? current : defaultDraftTitle(next)));
   }
 
   async function upload(file: File): Promise<void> {
@@ -471,6 +484,22 @@ export function TemplateImportPage() {
     }
   }
 
+  async function completeOneOffDraft(): Promise<void> {
+    if (!template || !review || !template.is_one_off || !draftTitle.trim()) return;
+    const saved = unsavedReview ? await saveReview() : template;
+    if (!saved) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const editor = await createOneOffDraft(saved.id, draftTitle.trim());
+      navigate(`/app/drafts/${editor.draft.id}`, { replace: true });
+    } catch (error) {
+      setMessage(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!template) {
     return (
       <div className="pa04-shell">
@@ -602,9 +631,13 @@ export function TemplateImportPage() {
           <h1>{template.name}</h1>
           {template.status === "draft" && (
             <p aria-live="polite">
-              {unresolvedCount === 0 && review?.candidates.length
-                ? "Đã duyệt hết Field"
-                : `${unresolvedCount} Field chờ duyệt`}
+              {unresolvedCount === 0 && acceptedCount === 0
+                ? template.is_one_off
+                  ? "Cần duyệt ít nhất 1 trường trước khi tạo bản nháp."
+                  : "Cần duyệt ít nhất 1 trường trước khi xuất bản."
+                : unresolvedCount === 0 && review?.candidates.length
+                  ? "Đã duyệt hết Field"
+                  : `${unresolvedCount} Field chờ duyệt`}
               {unsavedReview && " · Chưa lưu cấu hình"}
             </p>
           )}
@@ -618,16 +651,35 @@ export function TemplateImportPage() {
               <button disabled={busy} className="pa04-secondary" onClick={() => void openTestMode()}>
                 Chế độ test
               </button>
-              <button
-                disabled={busy || unresolvedCount > 0}
-                className="pa04-primary"
-                onClick={() => void publish()}
-              >
-                Xuất bản Mẫu biểu
-              </button>
+              {template.is_one_off ? (
+                <>
+                  <input
+                    aria-label="Tên tài liệu cá nhân"
+                    value={draftTitle}
+                    onChange={(event) => setDraftTitle(event.target.value)}
+                  />
+                  <button
+                    disabled={
+                      busy || unresolvedCount > 0 || acceptedCount === 0 || !draftTitle.trim()
+                    }
+                    className="pa04-primary"
+                    onClick={() => void completeOneOffDraft()}
+                  >
+                    Tạo bản nháp &amp; Điền ngay
+                  </button>
+                </>
+              ) : (
+                <button
+                  disabled={busy || unresolvedCount > 0 || acceptedCount === 0}
+                  className="pa04-primary"
+                  onClick={() => void publish()}
+                >
+                  Xuất bản Mẫu biểu
+                </button>
+              )}
             </>
           )}
-          {template.status === "published" && (
+          {template.status === "published" && !template.is_one_off && (
             <>
               <input
                 aria-label="Tên Bản nháp"
@@ -638,6 +690,11 @@ export function TemplateImportPage() {
                 Tạo Bản nháp
               </button>
             </>
+          )}
+          {template.status === "published" && template.is_one_off && (
+            <Link className="pa04-secondary" to="/app/forms">
+              Về Thư viện biểu mẫu
+            </Link>
           )}
         </div>
       </header>

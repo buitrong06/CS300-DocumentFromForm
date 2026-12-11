@@ -21,6 +21,7 @@ from app.modules.drafts.schemas import (
     DraftSavePayload,
     DraftSummary,
     DraftView,
+    RenameDraftRequest,
 )
 from app.modules.tasks.scope import TaskFieldScopeSet, resolve_task_field_scope
 from app.modules.templates.lifecycle import (
@@ -59,6 +60,7 @@ def create_personal_draft(
                 DocumentTemplate.id == template_id,
                 DocumentTemplate.owner_id == owner_id,
                 DocumentTemplate.status == "published",
+                DocumentTemplate.is_one_off.is_(False),
             )
             .with_for_update()
         )
@@ -351,6 +353,65 @@ def save_draft(
 
         db.flush()
         return editor_view(db, draft, template, accessible=accessible)
+
+
+def rename_personal_draft(
+    db: Session, owner_id: int, draft_id: int, payload: RenameDraftRequest
+) -> DraftSummary | None:
+    """Rename an active personal Draft owned by ``owner_id``."""
+    with db.begin():
+        row = db.execute(
+            select(DocumentDraft, DocumentTemplate.name)
+            .join(DocumentTemplate, DocumentDraft.template_id == DocumentTemplate.id)
+            .where(
+                DocumentDraft.id == draft_id,
+                DocumentDraft.owner_id == owner_id,
+                DocumentDraft.is_personal.is_(True),
+                DocumentDraft.deleted_at.is_(None),
+            )
+            .with_for_update(of=DocumentDraft)
+        ).one_or_none()
+        if row is None:
+            return None
+        draft, template_name = row
+        if payload.expected_version is not None and draft.version != payload.expected_version:
+            raise DraftConflictError
+
+        now = datetime.now(UTC)
+        draft.title = payload.title
+        draft.version += 1
+        draft.updated_at = now
+        db.flush()
+        return DraftSummary(
+            id=draft.id,
+            template_id=draft.template_id,
+            template_name=template_name,
+            title=draft.title,
+            version=draft.version,
+            updated_at=draft.updated_at,
+        )
+
+
+def soft_delete_personal_draft(db: Session, owner_id: int, draft_id: int) -> bool:
+    """Soft-delete an active personal Draft owned by ``owner_id``."""
+    with db.begin():
+        draft = db.scalar(
+            select(DocumentDraft)
+            .where(
+                DocumentDraft.id == draft_id,
+                DocumentDraft.owner_id == owner_id,
+                DocumentDraft.is_personal.is_(True),
+                DocumentDraft.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if draft is None:
+            return False
+        now = datetime.now(UTC)
+        draft.deleted_at = now
+        draft.updated_at = now
+        db.flush()
+        return True
 
 
 def validate_payload_fields(fields: list[TemplateField], values: dict[str, str]) -> None:

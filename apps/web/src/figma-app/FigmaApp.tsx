@@ -1,15 +1,8 @@
 import { lazy, Suspense, useState } from 'react';
 import { Link, matchPath, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { Sidebar } from './components/Sidebar';
-import {
-  INITIAL_FILL_VALUES,
-  type FillDocumentValues,
-} from './state';
 import { OverviewScreen } from './screens/OverviewScreen';
 import { AssignTaskScreen } from './screens/AssignTaskScreen';
-import { FormFillingScreen } from './screens/FormFillingScreen';
-import { ContentCheckResultScreen } from './screens/ContentCheckResultScreen';
-import { ExportDocumentScreen } from './screens/ExportDocumentScreen';
 import { PresetsScreen } from './screens/PresetsScreen';
 import { TeamScreen } from './screens/TeamScreen';
 import { ProfileScreen, WorkspaceScreen } from './screens/AccountScreens';
@@ -90,9 +83,6 @@ const META_BY_PATH: Record<string, PageMeta> = {
   '/app/workspaces': { breadcrumb: 'Không gian làm việc', title: 'Không gian làm việc', sub: 'Quản lý Workspace, thành viên và công việc được giao.' },
   '/app/tasks': { breadcrumb: 'Công việc / Việc của tôi', title: 'Việc của tôi', sub: 'Theo dõi các công việc được giao và tiến độ nộp bài.' },
   '/app/tasks/assign': { breadcrumb: 'Công việc / Giao việc', title: 'Giao việc', sub: 'Gửi biểu mẫu kèm bộ tài liệu cho người nhận.' },
-  '/app/tasks/fill': { breadcrumb: 'Công việc / Điền biểu mẫu', title: 'Điền biểu mẫu' },
-  '/app/tasks/check': { breadcrumb: 'Không gian làm việc / Kết quả kiểm tra', title: 'Kết quả kiểm tra nội dung', sub: 'Xem lỗi xác định, cảnh báo ngữ nghĩa và bằng chứng cho từng kết quả.' },
-  '/app/tasks/export': { breadcrumb: 'Không gian làm việc / Xuất tài liệu', title: 'Xuất tài liệu', sub: 'Chọn định dạng và tải tài liệu đã được kiểm tra.' },
   '/app/presets': { breadcrumb: 'Workspace / Preset', title: 'Thư viện preset', sub: 'Quy chuẩn định dạng để tạo mẫu và dựng file xuất.' },
   '/app/team': { breadcrumb: 'Workspace / Nhóm', title: 'Nhóm và workspace', sub: 'Giao việc, trao đổi và theo dõi tài liệu trong workspace.' },
   '/app/inbox': { breadcrumb: 'Thông báo', title: 'Thông báo', sub: 'Cập nhật giao việc, bài nộp, duyệt, hủy việc và thảo luận.' },
@@ -120,7 +110,6 @@ function resolvePageMeta(pathname: string): PageMeta {
 export function FigmaApp() {
   const { pathname } = useLocation();
   const { user } = useAuth();
-  const [fillValues, setFillValues] = useState<FillDocumentValues>(INITIAL_FILL_VALUES);
   const [toast, setToast] = useState<{ title: string; detail: string } | null>(null);
 
   const notify = (title: string, detail: string) => {
@@ -174,21 +163,9 @@ export function FigmaApp() {
               <Route path="workspaces/:workspaceId/tasks/new" element={<CreateTaskPage />} />
               <Route path="tasks" element={<MyTasksPage />} />
               <Route path="tasks/assign" element={<AssignTaskScreen />} />
-              <Route
-                path="tasks/fill"
-                element={
-                  <FormFillingScreen
-                    values={fillValues}
-                    onChange={(patch) => setFillValues((prev) => ({ ...prev, ...patch }))}
-                    onNotify={notify}
-                  />
-                }
-              />
-              <Route path="tasks/check" element={<ContentCheckResultScreen values={fillValues} />} />
-              <Route
-                path="tasks/export"
-                element={<ExportDocumentScreen values={fillValues} onNotify={notify} />}
-              />
+              <Route path="tasks/fill" element={<Navigate to="/app/tasks" replace />} />
+              <Route path="tasks/check" element={<Navigate to="/app/tasks" replace />} />
+              <Route path="tasks/export" element={<Navigate to="/app/tasks" replace />} />
               <Route path="tasks/:taskId/submissions/:submissionId" element={<SubmissionDetailPage />} />
               <Route path="tasks/:taskId" element={<TaskDetailPage />} />
               <Route path="presets" element={<PresetsScreen />} />

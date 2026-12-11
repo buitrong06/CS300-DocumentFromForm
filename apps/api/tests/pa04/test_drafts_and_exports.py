@@ -5,7 +5,9 @@ from zipfile import ZipFile
 
 from docx import Document
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.models import DocumentDraft, User
 from app.modules.templates.schemas import CandidateStatus
 from app.modules.templates.store import DOCX_MEDIA_TYPE
 
@@ -135,3 +137,102 @@ def test_missing_template_source_becomes_a_render_error(
 
     assert response.status_code == 422, response.text
     assert response.json()["detail"] == "The original template DOCX is unavailable"
+
+
+def test_rename_and_soft_delete_personal_draft(
+    client: TestClient, postgres_sessions: sessionmaker[Session]
+) -> None:
+    template_id, field_key = published_template(client)
+    created = client.post(f"/api/templates/{template_id}/drafts", json={"title": "Bản nháp cũ"})
+    assert created.status_code == 201, created.text
+    draft = created.json()["draft"]
+    draft_id = draft["id"]
+
+    # Whitespace-only title is rejected.
+    blank = client.patch(f"/api/drafts/{draft_id}", json={"title": "   "})
+    assert blank.status_code == 422
+
+    # Stale expected_version returns 409 Conflict.
+    conflict = client.patch(
+        f"/api/drafts/{draft_id}",
+        json={"title": "Tên mới", "expected_version": 99},
+    )
+    assert conflict.status_code == 409
+
+    # Valid rename trims whitespace and increments version.
+    renamed = client.patch(
+        f"/api/drafts/{draft_id}",
+        json={"title": "  Bản nháp đã đổi tên  ", "expected_version": 1},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["title"] == "Bản nháp đã đổi tên"
+    assert renamed.json()["version"] == 2
+
+    listed_before = client.get("/api/drafts")
+    assert listed_before.status_code == 200
+    assert [item["id"] for item in listed_before.json()] == [draft_id]
+    assert listed_before.json()[0]["title"] == "Bản nháp đã đổi tên"
+
+    # Soft delete returns 204 and sets deleted_at without hard-deleting.
+    deleted = client.delete(f"/api/drafts/{draft_id}")
+    assert deleted.status_code == 204, deleted.text
+
+    with postgres_sessions() as db:
+        row = db.get(DocumentDraft, draft_id)
+        assert row is not None
+        assert row.deleted_at is not None
+
+    # Excluded from list and 404 on all single-draft endpoints.
+    listed_after = client.get("/api/drafts")
+    assert listed_after.status_code == 200
+    assert listed_after.json() == []
+
+    assert client.get(f"/api/drafts/{draft_id}").status_code == 404
+    assert (
+        client.put(
+            f"/api/drafts/{draft_id}",
+            json={"expected_version": 2, "field_values": {field_key: "2026-11-15"}},
+        ).status_code
+        == 404
+    )
+    assert client.patch(f"/api/drafts/{draft_id}", json={"title": "Sau khi xóa"}).status_code == 404
+    assert client.delete(f"/api/drafts/{draft_id}").status_code == 404
+
+
+def test_rename_and_delete_reject_non_personal_and_non_owner_drafts(
+    client: TestClient, owner: User, postgres_sessions: sessionmaker[Session]
+) -> None:
+    template_id, _ = published_template(client)
+    with postgres_sessions.begin() as db:
+        other_user = User(
+            firebase_uid="other-uid-401",
+            email="other401@example.test",
+            display_name="Other User",
+        )
+        db.add(other_user)
+        db.flush()
+
+        non_personal = DocumentDraft(
+            template_id=template_id,
+            owner_id=owner.id,
+            title="Assigned Draft",
+            is_personal=False,
+            field_values={},
+            version=1,
+        )
+        other_personal = DocumentDraft(
+            template_id=template_id,
+            owner_id=other_user.id,
+            title="Other User Draft",
+            is_personal=True,
+            field_values={},
+            version=1,
+        )
+        db.add_all([non_personal, other_personal])
+        db.flush()
+        non_personal_id = non_personal.id
+        other_personal_id = other_personal.id
+
+    for target_id in (non_personal_id, other_personal_id):
+        assert client.patch(f"/api/drafts/{target_id}", json={"title": "Hack"}).status_code == 404
+        assert client.delete(f"/api/drafts/{target_id}").status_code == 404
