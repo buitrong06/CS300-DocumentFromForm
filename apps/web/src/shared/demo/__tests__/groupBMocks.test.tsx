@@ -2,7 +2,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setDemoMode } from "../../../figma-app/demoMode";
+import { setDemoMode, setDevEnabled } from "../../../figma-app/demoMode";
 import { ApplyTab } from "../../../features/apply-inbox/ApplyTab";
 import { InboxPage } from "../../../features/apply-inbox/InboxPage";
 import { SubmissionDetailPage } from "../../../features/submissions/SubmissionDetailPage";
@@ -51,23 +51,31 @@ describe("Group B placeholders", () => {
     vi.unstubAllGlobals();
     vi.stubGlobal("localStorage", demoStorage());
     setDemoMode(false);
+    setDevEnabled(true);
   });
 
-  it("keeps the placeholder text while demo mode is off", () => {
+  it("keeps the real components while demo mode is off", () => {
     const submissions = withRouter(<SubmissionsTab taskId={5} />);
-    expect(submissions).toContain("Placeholder cho TV3");
+    expect(submissions).toContain("Chưa có bài nộp nào cho phân công này.");
     expect(submissions).not.toContain("MOCK_DATA");
 
-    expect(withRouter(<ApplyTab taskId={5} />)).toContain("Placeholder cho TV5");
-    expect(withRouter(<InboxPage />, "/app/inbox", "/app/inbox")).toContain("Placeholder cho TV5");
-    expect(withRouter(<WorkspacesPage />, "/app/workspaces", "/app/workspaces")).toContain(
-      "Placeholder cho TV1",
+    const apply = withRouter(<ApplyTab taskId={5} />);
+    expect(apply).toContain("Tích hợp kết quả");
+    expect(apply).not.toContain("MOCK_DATA");
+
+    const inbox = withRouter(<InboxPage />, "/app/inbox", "/app/inbox");
+    expect(inbox).toContain("Thông báo gần đây");
+    expect(inbox).not.toContain("MOCK_DATA");
+
+    const workspaces = withRouter(<WorkspacesPage />, "/app/workspaces", "/app/workspaces");
+    expect(workspaces).toContain("Không gian làm việc");
+    expect(workspaces).not.toContain("MOCK_DATA");
+
+    const discussion = withRouter(
+      <TaskDiscussion taskId={5} myAssignmentId={null} canViewDiscussion canComment />,
     );
-    expect(
-      withRouter(
-        <TaskDiscussion taskId={5} myAssignmentId={null} canViewDiscussion canComment />,
-      ),
-    ).toContain("Placeholder cho TV1");
+    expect(discussion).toContain("Thảo luận");
+    expect(discussion).not.toContain("MOCK_DATA");
   });
 
   it("renders a labelled mock section for every pending slice when demo mode is on", () => {
@@ -94,6 +102,15 @@ describe("Group B placeholders", () => {
         </MemoryRouter>,
       ),
     ).toContain("MOCK_DATA");
+  });
+
+  it("falls back to the real empty state once non-development is detected", () => {
+    setDemoMode(true);
+    setDevEnabled(false);
+
+    const submissions = withRouter(<SubmissionsTab taskId={5} />);
+    expect(submissions).toContain("Chưa có bài nộp nào cho phân công này.");
+    expect(submissions).not.toContain("MOCK_DATA");
   });
 
   it("keeps the discussion read-only rules in demo mode", () => {

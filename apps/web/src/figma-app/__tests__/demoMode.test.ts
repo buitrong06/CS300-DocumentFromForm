@@ -45,6 +45,36 @@ describe("demoMode", () => {
     expect(localStorage.getItem(KEY)).toBeNull();
   });
 
+  it("suppresses and clears demo mode once non-development is detected", async () => {
+    const demoMode = await loadModule();
+    demoMode.setDemoMode(true);
+    expect(demoMode.getDemoMode()).toBe(true);
+    expect(demoMode.getDevEnabled()).toBeNull();
+
+    demoMode.setDevEnabled(false);
+    expect(demoMode.getDevEnabled()).toBe(false);
+    expect(demoMode.getDemoMode()).toBe(false);
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(demoMode.demoPath("/api/tasks/1")).toBe("/api/tasks/1");
+  });
+
+  it("does not re-enable demo mode while non-development is detected", async () => {
+    const demoMode = await loadModule();
+    demoMode.setDevEnabled(false);
+    demoMode.setDemoMode(true);
+
+    expect(demoMode.getDemoMode()).toBe(false);
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("keeps a stored preference while the backend is in development", async () => {
+    const demoMode = await loadModule();
+    demoMode.setDevEnabled(true);
+    demoMode.setDemoMode(true);
+
+    expect(demoMode.getDemoMode()).toBe(true);
+  });
+
   it("notifies subscribers once per change and stops after unsubscribe", async () => {
     const demoMode = await loadModule();
     const listener = vi.fn();

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { EntityId } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
+import { useDemoMode } from "../../figma-app/demoMode";
 import { createDraft } from "../document-filling/api";
+import { ApplyTabMock } from "./ApplyTab.mock";
 import { getApplyOptions } from "./api";
 import { ApplyFieldCard } from "./ApplyFieldCard";
 import type { ApplyOptions } from "./types";
@@ -24,6 +26,12 @@ function loadErrorMessage(cause: unknown): string {
 
 /** Owner: TV5 (UC-B06 manual Apply tab inside TaskDetailPage). Nothing is applied automatically. */
 export function ApplyTab({ taskId }: ApplyTabProps) {
+  if (useDemoMode()) return <ApplyTabMock taskId={taskId} />;
+
+  return <ApplyTabReal taskId={taskId} />;
+}
+
+function ApplyTabReal({ taskId }: ApplyTabProps) {
   const [options, setOptions] = useState<ApplyOptions | null>(null);
   const [targetDraftId, setTargetDraftId] = useState<EntityId | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -33,8 +33,8 @@ def list_dev_personas(
     settings: Annotated[Settings, Depends(get_settings)],
     db: Annotated[Session, Depends(get_db)],
 ) -> list[DevPersonaOption]:
-    """List active users for local dev persona switching when AUTH_DEV_BYPASS is enabled."""
-    if not settings.auth_dev_bypass:
+    """List active users for dev persona switching in development with dev auth on."""
+    if settings.app_env != "development" or not settings.auth_dev_bypass:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     with db.begin():
         # actually get all active users when in dev bypass mode

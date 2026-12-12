@@ -77,7 +77,9 @@ Create another endpoint `<current_endpoint>/mock`, returning a list of mock data
   (`useSyncExternalStore`), plus a `storage` listener so a second tab follows. make it query the mock endpoint instead of the actual endpoint
 - `Sidebar` renders a `Dữ liệu minh hoạ` switch directly under the existing
   persona picker, inside the same dev-only block — it appears only when
-  `GET /api/auth/dev-personas` succeeds, i.e. when `AUTH_DEV_BYPASS` is on.
+  `GET /api/auth/dev-personas` succeeds, i.e. when `APP_ENV=development` and
+  `AUTH_DEV_BYPASS` are on. Non-development clears any persisted switch and the
+  backend serves `404` for every `/mock` route.
   Toggling it does **not** reload the page (the persona picker does, because the
   auth header changes).
 

@@ -4,6 +4,8 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import type { EntityId, WorkspaceMemberView, WorkspaceView } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
+import { useDemoMode } from "../../figma-app/demoMode";
+import { WorkspaceMembersMock } from "./WorkspaceMembers.mock";
 import { WorkspaceTasksList } from "../tasks/WorkspaceTasksList";
 import { WorkspaceSignIn } from "./WorkspaceSignIn";
 import {
@@ -87,6 +89,15 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
 }
 
 function WorkspaceMembers({
+  workspace, refreshWorkspace,
+}: { workspace: WorkspaceView; refreshWorkspace: () => void }) {
+  const demoMode = useDemoMode();
+  if (demoMode) return <WorkspaceMembersMock workspaceId={workspace.id} />;
+
+  return <WorkspaceMembersReal workspace={workspace} refreshWorkspace={refreshWorkspace} />;
+}
+
+function WorkspaceMembersReal({
   workspace, refreshWorkspace,
 }: { workspace: WorkspaceView; refreshWorkspace: () => void }) {
   const { id } = workspace;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { apiJson, getDevPersonaUid, setDevPersonaUid } from '../../shared/api/http';
-import { setDemoMode, useDemoMode } from '../demoMode';
+import { setDemoMode, setDevEnabled, useDemoMode } from '../demoMode';
 import { SIDEBAR_NAV_ITEMS } from '../navigation';
 
 interface DevPersonaOption {
@@ -22,13 +22,15 @@ export function Sidebar() {
     apiJson<DevPersonaOption[]>('/api/auth/dev-personas')
       .then((items) => {
         if (!active) return;
+        setDevEnabled(true);
         setPersonas(items);
         if (!getDevPersonaUid() && items.length > 0) {
           setSelectedUid(items[0].firebase_uid);
         }
       })
       .catch(() => {
-        // Hidden when backend disables dev bypass or is unreachable.
+        // Hidden when the backend is not a development instance or is unreachable.
+        if (active) setDevEnabled(false);
       });
     return () => {
       active = false;

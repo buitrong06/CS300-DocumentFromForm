@@ -30,6 +30,8 @@ function readFromStorage(): boolean {
 }
 
 let demoMode = readFromStorage();
+// null until the backend confirms it runs in development; false suppresses mocks.
+let devEnabled: boolean | null = null;
 let watchingStorage = false;
 
 function emit(): void {
@@ -45,11 +47,35 @@ function watchStorage(): void {
   });
 }
 
+/** True only when demo mode is on and the backend has not reported non-development. */
 export function getDemoMode(): boolean {
-  return demoMode;
+  return devEnabled === false ? false : demoMode;
+}
+
+/** Latest development-environment signal, or null while it is still unknown. */
+export function getDevEnabled(): boolean | null {
+  return devEnabled;
+}
+
+/** Record whether the backend runs in development; non-development clears demo mode. */
+export function setDevEnabled(enabled: boolean): void {
+  const changed = devEnabled !== enabled;
+  devEnabled = enabled;
+  if (enabled || !demoMode) {
+    if (changed) emit();
+    return;
+  }
+  try {
+    storage()?.removeItem(DEMO_MODE_STORAGE_KEY);
+  } catch {
+    // Private-mode or disabled storage: keep the in-memory flag.
+  }
+  demoMode = false;
+  emit();
 }
 
 export function setDemoMode(on: boolean): void {
+  if (on && devEnabled === false) return;
   try {
     if (on) storage()?.setItem(DEMO_MODE_STORAGE_KEY, ON);
     else storage()?.removeItem(DEMO_MODE_STORAGE_KEY);
@@ -71,6 +97,7 @@ export function subscribeDemoMode(listener: () => void): () => void {
 
 /** Re-read the flag after another tab changed it (exported for the storage test). */
 export function __syncFromStorage(): void {
+  if (devEnabled === false) return;
   const next = readFromStorage();
   if (next === demoMode) return;
   demoMode = next;
@@ -83,7 +110,7 @@ export function useDemoMode(): boolean {
 
 /** `<path>/mock` while demo mode is on; the untouched path otherwise. */
 export function demoPath(path: string): string {
-  if (!demoMode) return path;
+  if (!getDemoMode()) return path;
   const [base, query] = path.split("?", 2);
   const trimmed = base.replace(/\/+$/, "");
   return query === undefined ? `${trimmed}/mock` : `${trimmed}/mock?${query}`;

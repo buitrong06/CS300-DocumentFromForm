@@ -35,7 +35,6 @@ export function TaskDetailPage() {
   const demoMode = useDemoMode();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get("tab");
-  const activeTab: TaskTab = TABS.some((item) => item.id === rawTab) ? (rawTab as TaskTab) : "overview";
   const parsedTaskId = Number(taskId);
 
   const [detail, setDetail] = useState<TaskDetail | null>(null);
@@ -48,6 +47,19 @@ export function TaskDetailPage() {
 
   const [reassignTargetId, setReassignTargetId] = useState<EntityId | null>(null);
   const [newAssigneeId, setNewAssigneeId] = useState<string>("");
+
+  // Tabs follow the capability payload so non-participating admins only see Overview.
+  const allowedTabs = TABS.filter((tab) => {
+    if (tab.id === "overview") return true;
+    if (!detail) return false;
+    if (tab.id === "submissions") return detail.capabilities.can_view_submissions;
+    if (tab.id === "subtasks") return detail.capabilities.can_create_subtask;
+    if (tab.id === "apply") return detail.capabilities.can_apply;
+    return detail.capabilities.can_view_discussion;
+  });
+  const activeTab: TaskTab = allowedTabs.some((item) => item.id === rawTab)
+    ? (rawTab as TaskTab)
+    : "overview";
 
   const loadData = useCallback(async () => {
     if (!Number.isInteger(parsedTaskId) || parsedTaskId <= 0) return;
@@ -164,7 +176,7 @@ export function TaskDetailPage() {
     <section aria-label="Chi tiết công việc">
       {backToMyTasks}
       <div role="tablist" aria-label="Mục công việc" className="fapp-toolbar">
-        {TABS.map((tab) => (
+        {allowedTabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
@@ -340,20 +352,28 @@ export function TaskDetailPage() {
         </div>
       )}
 
-      {activeTab === "submissions" && <SubmissionsTab taskId={parsedTaskId} />}
+      {activeTab === "submissions" && (
+        <SubmissionsTab
+          taskId={parsedTaskId}
+          assignments={progress?.assignments}
+          myAssignmentId={detail?.my_assignment?.id ?? null}
+        />
+      )}
       {activeTab === "subtasks" && (
         <SubtasksTab
           taskId={parsedTaskId}
-          parentAssignmentId={detail.my_assignment?.id ?? null}
+          parentAssignmentId={detail?.my_assignment?.id ?? null}
         />
       )}
       {activeTab === "apply" && <ApplyTab taskId={parsedTaskId} />}
       {activeTab === "discussion" && (
         <TaskDiscussion
           taskId={parsedTaskId}
-          myAssignmentId={detail.my_assignment?.id ?? null}
-          canViewDiscussion={detail.capabilities.can_view_discussion}
-          canComment={detail.capabilities.can_comment}
+          myAssignmentId={detail?.my_assignment?.id ?? null}
+          assignments={progress?.assignments ?? []}
+          myDraftId={detail?.my_assignment?.draft_id ?? null}
+          canViewDiscussion={detail?.capabilities.can_view_discussion ?? false}
+          canComment={detail?.capabilities.can_comment ?? false}
         />
       )}
     </section>

@@ -2,10 +2,20 @@ from __future__ import annotations
 
 from typing import Annotated
 
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.orm import Session
+
 from app.contracts.submissions import SubmissionCreateRequest
 from app.contracts.workspace_workflow import SubmissionDetail
 from app.core.db import get_db
 from app.modules.auth.dependencies import CurrentUserId
+from app.modules.demo.guard import require_mock_mode
+from app.modules.demo.mock_data import (
+    MockSubmissionDetail,
+    MockSubmissionList,
+    submission_detail_payload,
+    submissions_payload,
+)
 from app.modules.submissions.schemas import (
     ReviewCreateRequest,
     ReviewCreateResponse,
@@ -19,13 +29,24 @@ from app.modules.submissions.service import (
     review_submission,
 )
 from app.shared.pagination import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, Page
-from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy.orm import Session
 
 # Owner: TV3 (UC-B04 submit, UC-B05 review & history).
 router = APIRouter(prefix="/api", tags=["submissions"])
 
 Database = Annotated[Session, Depends(get_db)]
+MockMode = Annotated[None, Depends(require_mock_mode)]
+
+
+@router.get("/tasks/{task_id}/submissions/mock", response_model=MockSubmissionList)
+def get_mock_task_submissions(task_id: int, _: MockMode) -> MockSubmissionList:
+    """Static submission history for local demos (404 outside development)."""
+    return submissions_payload(task_id)
+
+
+@router.get("/submissions/{submission_id}/mock", response_model=MockSubmissionDetail)
+def get_mock_submission(submission_id: int, _: MockMode) -> MockSubmissionDetail:
+    """Static submission snapshot for local demos (404 outside development)."""
+    return submission_detail_payload(submission_id)
 
 
 @router.post(

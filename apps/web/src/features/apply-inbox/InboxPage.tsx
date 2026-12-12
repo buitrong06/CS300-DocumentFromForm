@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { NotificationView } from "../../shared/api/contracts";
+import { useDemoMode } from "../../figma-app/demoMode";
+import { InboxPageMock } from "./InboxPage.mock";
 import { listNotifications } from "./api";
 import { eventLabel } from "./eventLabels";
 import "./apply-inbox.css";
@@ -14,6 +16,12 @@ function errorText(cause: unknown): string {
 
 /** Owner: TV5 (GET /api/me/notifications in-app Inbox feed). No read/unread state in the MVP. */
 export function InboxPage() {
+  if (useDemoMode()) return <InboxPageMock />;
+
+  return <InboxPageReal />;
+}
+
+function InboxPageReal() {
   const [items, setItems] = useState<NotificationView[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);

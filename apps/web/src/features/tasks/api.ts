@@ -6,6 +6,7 @@ import type {
   TaskSummary,
   WorkspaceMemberView,
 } from "../../shared/api/contracts";
+import { demoPath } from "../../figma-app/demoMode";
 import { apiJson } from "../../shared/api/http";
 import type {
   CreateTaskPayload,
@@ -44,18 +45,20 @@ export function createTask(workspaceId: EntityId, payload: CreateTaskPayload): P
 
 export function listMyAssignments(query: MyAssignmentsQuery = {}): Promise<Page<MyAssignmentItem>> {
   return apiJson<Page<MyAssignmentItem>>(
-    `/api/me/assignments${toQueryString({
-      workspace_id: query.workspace_id,
-      status: query.status,
-      overdue: query.overdue,
-      cursor: query.cursor,
-      limit: query.limit,
-    })}`,
+    demoPath(
+      `/api/me/assignments${toQueryString({
+        workspace_id: query.workspace_id,
+        status: query.status,
+        overdue: query.overdue,
+        cursor: query.cursor,
+        limit: query.limit,
+      })}`,
+    ),
   );
 }
 
 export function getTaskDetail(taskId: EntityId): Promise<TaskDetail> {
-  return apiJson<TaskDetail>(`/api/tasks/${taskId}`);
+  return apiJson<TaskDetail>(demoPath(`/api/tasks/${taskId}`));
 }
 
 export function listWorkspaceTasks(
@@ -63,18 +66,20 @@ export function listWorkspaceTasks(
   query: WorkspaceTasksQuery = {},
 ) : Promise<Page<TaskCardItem>> {
   return apiJson<Page<TaskCardItem>>(
-    `/api/workspaces/${workspaceId}/tasks${toQueryString({
-      status: query.status,
-      assignment_status: query.assignment_status,
-      overdue: query.overdue,
-      cursor: query.cursor,
-      limit: query.limit,
-    })}`,
+    demoPath(
+      `/api/workspaces/${workspaceId}/tasks${toQueryString({
+        status: query.status,
+        assignment_status: query.assignment_status,
+        overdue: query.overdue,
+        cursor: query.cursor,
+        limit: query.limit,
+      })}`,
+    ),
   );
 }
 
 export function getTaskProgress(taskId: EntityId): Promise<TaskProgressResponse> {
-  return apiJson<TaskProgressResponse>(`/api/tasks/${taskId}/progress`);
+  return apiJson<TaskProgressResponse>(demoPath(`/api/tasks/${taskId}/progress`));
 }
 
 export function cancelTask(taskId: EntityId): Promise<TaskSummary> {
@@ -95,9 +100,11 @@ export function reassignAssignment(
 }
 
 export function listTemplatesForTask(): Promise<TemplateSummaryOption[]> {
-  return apiJson<TemplateSummaryOption[]>("/api/templates");
+  return apiJson<TemplateSummaryOption[]>(demoPath("/api/templates"));
 }
 
 export function listWorkspaceMembersForTask(workspaceId: EntityId): Promise<Page<WorkspaceMemberView>> {
-  return apiJson<Page<WorkspaceMemberView>>(`/api/workspaces/${workspaceId}/members?active=true`);
+  return apiJson<Page<WorkspaceMemberView>>(
+    demoPath(`/api/workspaces/${workspaceId}/members?active=true`),
+  );
 }

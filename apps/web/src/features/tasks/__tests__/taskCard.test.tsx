@@ -42,8 +42,8 @@ describe("TaskCard", () => {
     const html = render(<TaskCard task={task} assignment={assignment} />);
 
     expect(html).toContain("Lập tờ trình kinh phí MHX");
-    expect(html).toContain("Từ Ban Tổ chức");
-    expect(html).toContain("Người giao: Trưởng ban Bình");
+    expect(html).toContain("Từ <strong>Ban Tổ chức</strong>");
+    expect(html).toContain("<strong>Người giao</strong>: Trưởng ban Bình");
     expect(html).toContain("Tờ trình kinh phí");
     expect(html).toContain("Đang tiến hành");
     expect(html).toContain("Quá hạn nộp");
@@ -67,7 +67,7 @@ describe("TaskCard", () => {
     const html = render(<TaskCard task={task} />);
 
     expect(html).toContain("Đang hoạt động");
-    expect(html).toContain("Người giao: Trưởng ban Bình");
+    expect(html).toContain("<strong>Người giao</strong>: Trưởng ban Bình");
     expect(html).not.toContain("Quá hạn nộp");
     expect(html).toContain('href="/app/tasks/1"');
   });

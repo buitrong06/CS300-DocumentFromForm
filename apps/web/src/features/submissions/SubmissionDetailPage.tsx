@@ -33,6 +33,7 @@ export function SubmissionDetailPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewRef = useRef<OpenedSubmissionPreview | null>(null);
+  const demoMode = useDemoMode();
 
   useEffect(() => {
     if (!validParams) {
@@ -140,7 +141,7 @@ export function SubmissionDetailPage() {
     }
   }
 
-  if (useDemoMode()) return <SubmissionDetailPageMock />;
+  if (demoMode) return <SubmissionDetailPageMock />;
 
   return (
     <section aria-label="Chi tiết bài nộp">

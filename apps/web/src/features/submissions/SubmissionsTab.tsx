@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 
 import type { AssignmentView, EntityId } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
+import { useDemoMode } from "../../figma-app/demoMode";
+import { SubmissionsTabMock } from "./SubmissionsTab.mock";
 import {
   fetchAssignmentSubmissions,
   fetchTaskAssignmentsForSubmissions,
@@ -26,6 +28,22 @@ interface SubmissionsPageState {
 
 /** Owner: TV3 (UC-B05 submissions history tab inside TaskDetailPage). */
 export function SubmissionsTab({
+  taskId,
+  assignments: propAssignments,
+  myAssignmentId: propMyAssignmentId,
+}: SubmissionsTabProps) {
+  if (useDemoMode()) return <SubmissionsTabMock taskId={taskId} />;
+
+  return (
+    <SubmissionsTabReal
+      taskId={taskId}
+      assignments={propAssignments}
+      myAssignmentId={propMyAssignmentId}
+    />
+  );
+}
+
+function SubmissionsTabReal({
   taskId,
   assignments: propAssignments,
   myAssignmentId: propMyAssignmentId,

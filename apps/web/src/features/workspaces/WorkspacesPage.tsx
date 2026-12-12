@@ -3,12 +3,20 @@ import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { ApiError } from "../../shared/api/http";
+import { useDemoMode } from "../../figma-app/demoMode";
 import { WorkspaceSignIn } from "./WorkspaceSignIn";
+import { WorkspacesPageMock } from "./WorkspacesPage.mock";
 import { createWorkspace, listWorkspaces } from "./api";
 import { usePagedList } from "./usePagedList";
 import "./workspaces.css";
 
 export function WorkspacesPage() {
+  if (useDemoMode()) return <WorkspacesPageMock />;
+
+  return <WorkspacesPageReal />;
+}
+
+function WorkspacesPageReal() {
   const navigate = useNavigate();
   const list = usePagedList(listWorkspaces);
   const [name, setName] = useState("");

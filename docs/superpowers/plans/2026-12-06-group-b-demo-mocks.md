@@ -4,7 +4,7 @@
 
 **Goal:** Make all seven Group B placeholder screens walkable with clickable demo data served from dev-only `<endpoint>/mock` routes behind one sidebar switch, and move TV2's controls onto the app's `fapp-*` button style.
 
-**Architecture:** Each pending slice router (submissions, apply, notifications, comments, workspaces) gains one `GET …/mock` route that returns a static payload tagged `mock_data: true` / `mock_label: "MOCK_DATA"`; the routes 404 unless `AUTH_DEV_BYPASS` is on. The frontend keeps a `demoMode` store (`useSyncExternalStore` + `localStorage`); when it is on, each placeholder component renders a `.mock.tsx` sibling that fetches its `/mock` route and mutates only local state. Styling is extracted into `figma-app/styles.css` classes.
+**Architecture:** Each pending slice router (submissions, apply, notifications, comments, workspaces) gains one `GET …/mock` route that returns a static payload tagged `mock_data: true` / `mock_label: "MOCK_DATA"`; the routes 404 unless `APP_ENV=development` and `AUTH_DEV_BYPASS` are on. The frontend keeps a `demoMode` store (`useSyncExternalStore` + `localStorage`); when it is on, each placeholder component renders a `.mock.tsx` sibling that fetches its `/mock` route and mutates only local state. Styling is extracted into `figma-app/styles.css` classes.
 
 **Tech Stack:** FastAPI + Pydantic (module-local models, no `app/contracts/*` changes), React 19 + TypeScript + Vite, Vitest (SSR `renderToString`, no DOM library), Pytest.
 
@@ -14,7 +14,7 @@
 
 - Frozen, do not modify: `apps/api/app/main.py`, `apps/api/app/contracts/*`, `apps/web/src/shared/api/*`, `apps/web/src/figma-app/FigmaApp.tsx`.
 - No new npm or Python dependencies.
-- Mock endpoints 404 when `settings.auth_dev_bypass` is false; they never read or write the database.
+- Mock endpoints 404 unless `settings.app_env == "development"` and `settings.auth_dev_bypass` is true; they never read or write the database.
 - Buttons in mocks mutate local component state only; nothing is persisted, nothing calls a real endpoint.
 - Every mock payload carries `mock_data: true` and `mock_label: "MOCK_DATA"`; every mock section renders that label as a badge.
 - Vietnamese UI copy, matching the existing screens.
@@ -23,7 +23,7 @@
 
 - A grader with demo mode off must still see the current placeholder text, not an empty screen, and no badge.
 - Demo mode must never redirect a real call: `/api/tasks/{id}` must still hit `/api/tasks/{id}`, not `/api/tasks/{id}/mock`.
-- Mock routes must be unreachable with `AUTH_DEV_BYPASS=false` even when the caller is authenticated.
+- Mock routes must be unreachable outside development and with `AUTH_DEV_BYPASS=false`, even when the caller is authenticated.
 - Clicking a fake action twice must not corrupt local state (double approve, empty apply, comment while read-only).
 - Restyling must not change text a test or a person relies on (`aria-label`s, button labels, link hrefs).
 
@@ -37,7 +37,7 @@
 - Test: `apps/api/tests/test_group_b_mock_endpoints.py`
 
 **Interfaces:**
-- Produces: `require_mock_mode(settings)` dependency raising `404` unless `settings.auth_dev_bypass`; `MOCK_LABEL = "MOCK_DATA"`; `MockEnvelope` base model with `mock_data: bool = True`, `mock_label: str = MOCK_LABEL`; `notification_items() -> list[NotificationItemMock]`.
+- Produces: `require_mock_mode(settings)` dependency raising `404` unless `settings.app_env == "development"` and `settings.auth_dev_bypass`; `MOCK_LABEL = "MOCK_DATA"`; `MockEnvelope` base model with `mock_data: bool = True`, `mock_label: str = MOCK_LABEL`; `notification_items() -> list[NotificationItemMock]`.
 - Produces: `GET /api/me/notifications/mock` → `MockNotifications` (`items: list[NotificationItemMock]`, each `{id, kind, title, body, created_at, read}`).
 
 - [x] **Step 1: Write the failing test** — `tests/test_group_b_mock_endpoints.py` with a `mock_client` fixture (TestClient + `dependency_overrides[get_settings]` returning `Settings(auth_dev_bypass=True)`) asserting `GET /api/me/notifications/mock` is `200`, `body["mock_data"] is True`, `body["mock_label"] == "MOCK_DATA"`, and `len(body["items"]) >= 3`; a second test with `auth_dev_bypass=False` asserting `404`.

@@ -105,7 +105,7 @@ export function MyTasksPage() {
     });
 
     return overdue_filtered;
-  }, [items, searchText, sortField, sortOrder]);
+  }, [items, searchText, sortField, sortOrder, overdueOnly]);
 
   return (
     <section aria-label="Việc của tôi">

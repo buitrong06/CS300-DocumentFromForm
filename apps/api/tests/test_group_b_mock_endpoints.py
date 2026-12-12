@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Literal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,21 +11,23 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings, get_settings
 from app.main import app
 
+AppEnv = Literal["development", "test", "production"]
+
 
 @pytest.fixture
 def demo_client() -> Iterator[TestClient]:
-    """TestClient whose settings can be re-pointed at dev bypass on/off."""
+    """TestClient whose settings can be re-pointed at a given environment."""
     with TestClient(app) as http:
         yield http
     app.dependency_overrides.clear()
 
 
-def _settings(bypass: bool) -> Settings:
-    return Settings(auth_dev_bypass=bypass)
+def _settings(app_env: AppEnv = "development", *, bypass: bool = True) -> Settings:
+    return Settings(app_env=app_env, auth_dev_bypass=bypass)
 
 
 def test_inbox_mock_feed_is_labelled_and_dev_only(demo_client: TestClient) -> None:
-    app.dependency_overrides[get_settings] = lambda: _settings(True)
+    app.dependency_overrides[get_settings] = lambda: _settings()
     res = demo_client.get("/api/me/notifications/mock")
     assert res.status_code == 200, res.text
     body = res.json()
@@ -37,13 +40,13 @@ def test_inbox_mock_feed_is_labelled_and_dev_only(demo_client: TestClient) -> No
         "task_cancelled",
     }
 
-    app.dependency_overrides[get_settings] = lambda: _settings(False)
+    app.dependency_overrides[get_settings] = lambda: _settings("test")
     hidden = demo_client.get("/api/me/notifications/mock")
     assert hidden.status_code == 404
 
 
 def test_submissions_tab_and_detail_mocks(demo_client: TestClient) -> None:
-    app.dependency_overrides[get_settings] = lambda: _settings(True)
+    app.dependency_overrides[get_settings] = lambda: _settings()
 
     tab = demo_client.get("/api/tasks/5/submissions/mock")
     assert tab.status_code == 200, tab.text
@@ -65,7 +68,7 @@ def test_submissions_tab_and_detail_mocks(demo_client: TestClient) -> None:
 
 
 def test_apply_options_mock(demo_client: TestClient) -> None:
-    app.dependency_overrides[get_settings] = lambda: _settings(True)
+    app.dependency_overrides[get_settings] = lambda: _settings()
     res = demo_client.get("/api/tasks/5/apply-options/mock")
     assert res.status_code == 200, res.text
     body = res.json()
@@ -76,7 +79,7 @@ def test_apply_options_mock(demo_client: TestClient) -> None:
 
 
 def test_task_discussion_mock_has_two_channels(demo_client: TestClient) -> None:
-    app.dependency_overrides[get_settings] = lambda: _settings(True)
+    app.dependency_overrides[get_settings] = lambda: _settings()
     res = demo_client.get("/api/tasks/5/comments/mock")
     assert res.status_code == 200, res.text
     channels = res.json()["channels"]
@@ -85,7 +88,7 @@ def test_task_discussion_mock_has_two_channels(demo_client: TestClient) -> None:
 
 
 def test_workspaces_and_members_mocks(demo_client: TestClient) -> None:
-    app.dependency_overrides[get_settings] = lambda: _settings(True)
+    app.dependency_overrides[get_settings] = lambda: _settings()
 
     workspaces = demo_client.get("/api/workspaces/mock")
     assert workspaces.status_code == 200, workspaces.text
@@ -100,8 +103,14 @@ def test_workspaces_and_members_mocks(demo_client: TestClient) -> None:
     assert {"user_id", "display_name", "role", "can_assign", "is_active"} <= set(rows[0])
 
 
-def test_every_mock_route_disappears_without_dev_bypass(demo_client: TestClient) -> None:
-    app.dependency_overrides[get_settings] = lambda: _settings(False)
+@pytest.mark.parametrize(
+    ("app_env", "bypass"),
+    [("test", True), ("production", False), ("development", False)],
+)
+def test_every_mock_route_disappears_outside_development(
+    demo_client: TestClient, app_env: AppEnv, bypass: bool
+) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(app_env, bypass=bypass)
     for path in (
         "/api/me/notifications/mock",
         "/api/tasks/5/submissions/mock",
@@ -115,7 +124,7 @@ def test_every_mock_route_disappears_without_dev_bypass(demo_client: TestClient)
 
 
 def test_task_read_mocks_keep_the_contract_shape(demo_client: TestClient) -> None:
-    app.dependency_overrides[get_settings] = lambda: _settings(True)
+    app.dependency_overrides[get_settings] = lambda: _settings()
 
     mine = demo_client.get("/api/me/assignments/mock")
     assert mine.status_code == 200, mine.text
@@ -170,7 +179,7 @@ def test_task_read_mocks_keep_the_contract_shape(demo_client: TestClient) -> Non
 
 
 def test_template_library_mock_lists_published_templates(demo_client: TestClient) -> None:
-    app.dependency_overrides[get_settings] = lambda: _settings(True)
+    app.dependency_overrides[get_settings] = lambda: _settings()
     res = demo_client.get("/api/templates/mock")
     assert res.status_code == 200, res.text
     rows = res.json()
@@ -179,8 +188,14 @@ def test_template_library_mock_lists_published_templates(demo_client: TestClient
     assert "published" in {row["status"] for row in rows}
 
 
-def test_task_read_mocks_disappear_without_dev_bypass(demo_client: TestClient) -> None:
-    app.dependency_overrides[get_settings] = lambda: _settings(False)
+@pytest.mark.parametrize(
+    ("app_env", "bypass"),
+    [("test", True), ("production", False), ("development", False)],
+)
+def test_task_read_mocks_disappear_outside_development(
+    demo_client: TestClient, app_env: AppEnv, bypass: bool
+) -> None:
+    app.dependency_overrides[get_settings] = lambda: _settings(app_env, bypass=bypass)
     for path in (
         "/api/me/assignments/mock",
         "/api/tasks/1/mock",

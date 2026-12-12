@@ -167,23 +167,23 @@ def post_reassign_assignment(
 
 @router.get("/me/assignments/mock", response_model=Page[MyAssignmentItemMock])
 def get_mock_my_assignments(_: MockMode) -> Page[MyAssignmentItemMock]:
-    """Static My Assignments feed for local demos (404 unless AUTH_DEV_BYPASS)."""
+    """Static My Assignments feed for local demos (404 outside development)."""
     return my_assignments_payload()
 
 
 @router.get("/tasks/{task_id}/mock", response_model=TaskDetail)
 def get_mock_task(task_id: int, _: MockMode) -> TaskDetail:
-    """Static Task detail for local demos (404 unless AUTH_DEV_BYPASS)."""
+    """Static Task detail for local demos (404 outside development)."""
     return task_detail_payload(task_id)
 
 
 @router.get("/tasks/{task_id}/progress/mock", response_model=TaskProgressMock)
 def get_mock_task_progress(task_id: int, _: MockMode) -> TaskProgressMock:
-    """Static Task progress for local demos (404 unless AUTH_DEV_BYPASS)."""
+    """Static Task progress for local demos (404 outside development)."""
     return task_progress_payload(task_id)
 
 
 @router.get("/workspaces/{workspace_id}/tasks/mock", response_model=Page[MockTaskSummary])
 def get_mock_workspace_tasks(workspace_id: int, _: MockMode) -> Page[MockTaskSummary]:
-    """Static Workspace Task list for local demos (404 unless AUTH_DEV_BYPASS)."""
+    """Static Workspace Task list for local demos (404 outside development)."""
     return workspace_tasks_payload(workspace_id)

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.contracts.workspace_workflow import TaskCapabilities
-from app.core.models import Task, TaskAssignment, User, WorkspaceMember
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from app.contracts.workspace_workflow import TaskCapabilities
+from app.core.models import Task, TaskAssignment, User, WorkspaceMember
 
 
 @dataclass(frozen=True)

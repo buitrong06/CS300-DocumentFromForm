@@ -100,7 +100,7 @@ def list_template_library(owner_id: CurrentUserId, db: Database) -> list[Templat
 
 @router.get("/mock", response_model=list[TemplateSummary])
 def get_mock_templates(_: Annotated[None, Depends(require_mock_mode)]) -> list[TemplateSummary]:
-    """Static template library for local Create Task demos (404 unless AUTH_DEV_BYPASS)."""
+    """Static template library for local Create Task demos (404 outside development)."""
     return templates_payload()
 
 

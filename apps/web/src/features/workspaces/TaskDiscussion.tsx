@@ -6,6 +6,8 @@ import type {
   AssignmentView, CommentMentionInput, EntityId, MentionType, TaskCommentView,
 } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
+import { useDemoMode } from "../../figma-app/demoMode";
+import { TaskDiscussionMock } from "./TaskDiscussion.mock";
 import { WorkspaceSignIn } from "./WorkspaceSignIn";
 import { createTaskComment, listMentionOptions, listTaskComments, type MentionOption } from "./api";
 import { commentSegments, insertMention, mentionsAfterEdit } from "./commentMentions";
@@ -24,6 +26,32 @@ export interface TaskDiscussionProps {
 }
 
 export function TaskDiscussion({
+  taskId, myAssignmentId, canViewDiscussion, canComment, assignments = [], myDraftId = null,
+}: TaskDiscussionProps) {
+  if (useDemoMode()) {
+    return (
+      <TaskDiscussionMock
+        taskId={taskId}
+        myAssignmentId={myAssignmentId}
+        canViewDiscussion={canViewDiscussion}
+        canComment={canComment}
+      />
+    );
+  }
+
+  return (
+    <TaskDiscussionReal
+      taskId={taskId}
+      myAssignmentId={myAssignmentId}
+      canViewDiscussion={canViewDiscussion}
+      canComment={canComment}
+      assignments={assignments}
+      myDraftId={myDraftId}
+    />
+  );
+}
+
+function TaskDiscussionReal({
   taskId, myAssignmentId, canViewDiscussion, canComment, assignments = [], myDraftId = null,
 }: TaskDiscussionProps) {
   const [params, setParams] = useSearchParams();

@@ -4,6 +4,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
 from app.core.models import (
     ActivityEvent,
     DocumentDraft,
@@ -23,9 +27,6 @@ from app.modules.templates.lifecycle import build_supported_preset_docx
 from app.modules.templates.schemas import CandidateStatus
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
 from app.shared.pagination import encode_cursor
-from fastapi.testclient import TestClient
-from sqlalchemy import select
-from sqlalchemy.orm import Session, sessionmaker
 from tests.fixtures.workspace_workflow import (
     WorkflowScenario,
     auth_headers,
@@ -844,8 +845,9 @@ def test_uc_b08_cancel_rejects_concurrently_approved_assignment(
     workflow_sessions: sessionmaker[Session],
 ) -> None:
     """A status change committed after our first read must still block cancel (row lock re-read)."""
-    from app.modules.tasks.service import cancel_assignment
     from fastapi import HTTPException
+
+    from app.modules.tasks.service import cancel_assignment
 
     with workflow_sessions() as stale_db:
         # First read of the Assignment inside this transaction (status: in_progress).
