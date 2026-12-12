@@ -22,6 +22,7 @@ node_modules/
 dist/
 build/
 .vite/
+.firebase/
 coverage/
 test-results/
 playwright-report/

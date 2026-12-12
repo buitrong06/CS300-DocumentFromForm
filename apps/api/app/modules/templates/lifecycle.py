@@ -44,6 +44,7 @@ from app.modules.templates.schemas import (
 )
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
 from app.modules.templates.store import FormGenerationStore, RevisionConflict
+from app.shared.storage import ObjectStore, coerce_object_store
 
 
 class TemplateFieldView(BaseModel):
@@ -219,9 +220,10 @@ def template_view(
     )
 
 
-def load_source(storage_dir: Path, artifact: FileArtifact) -> bytes:
+def load_source(storage: Path | ObjectStore, artifact: FileArtifact | str) -> bytes:
+    storage_key = artifact if isinstance(artifact, str) else artifact.storage_key
     try:
-        return (storage_dir / artifact.storage_key).read_bytes()
+        return coerce_object_store(storage).get_bytes(storage_key)
     except FileNotFoundError as exc:
         raise TemplatePublishError("The original template DOCX is unavailable") from exc
 
@@ -229,14 +231,14 @@ def load_source(storage_dir: Path, artifact: FileArtifact) -> bytes:
 def create_uploaded_template(
     db: Session,
     owner_id: int,
-    storage_dir: Path,
+    storage: Path | ObjectStore,
     source: bytes,
     filename: str,
     *,
     is_one_off: bool = False,
 ) -> TemplateDraftView:
     generation = DocxAnalyzer().analyze(source, filename)
-    store = FormGenerationStore(db, owner_id, storage_dir)
+    store = FormGenerationStore(db, owner_id, storage)
     store.create(generation, source, is_one_off=is_one_off)
     with db.begin():
         row = owned_template_by_slug(db, owner_id, generation.id)
@@ -266,7 +268,7 @@ def owned_template_by_slug(
 def save_field_review(
     db: Session,
     owner_id: int,
-    storage_dir: Path,
+    storage: Path | ObjectStore,
     template_id: int,
     patch: GenerationPatch,
 ) -> TemplateDraftView | None:
@@ -279,7 +281,7 @@ def save_field_review(
             raise TemplatePublishError("Published Templates cannot be reconfigured in place")
         slug = template.slug
     try:
-        generation = FormGenerationStore(db, owner_id, storage_dir).update(slug, patch)
+        generation = FormGenerationStore(db, owner_id, storage).update(slug, patch)
     except RevisionConflict:
         raise
     if generation is None:
@@ -295,7 +297,7 @@ def save_field_review(
 def test_fill(
     db: Session,
     owner_id: int,
-    storage_dir: Path,
+    storage: Path | ObjectStore,
     template_id: int,
 ) -> tuple[FormGeneration, bytes] | None:
     with db.begin():
@@ -306,7 +308,8 @@ def test_fill(
         generation = generation_from_template(template, artifact)
         if generation is None:
             raise TemplatePublishError("The Template has no configured field review")
-        source = load_source(storage_dir, artifact)
+        storage_key = artifact.storage_key
+    source = load_source(storage, storage_key)
     return generation, source
 
 
@@ -396,7 +399,7 @@ def finalize_one_off_personal_draft(
 def create_preset_template(
     db: Session,
     owner_id: int,
-    storage_dir: Path,
+    storage: Path | ObjectStore,
     request: CreatePresetTemplateRequest,
 ) -> TemplateDraftView:
     with db.begin():
@@ -413,22 +416,25 @@ def create_preset_template(
             raise TemplatePublishError(
                 "The selected FormattingPreset does not support the requested document type"
             )
-        source = build_supported_preset_docx(
-            request.document_type_key,
-            request.org_constants,
-            core=preset.core,
-            advanced=preset.advanced,
-        )
-        filename = f"{request.name}.docx"
-        generation = apply_preset_field_defaults(
-            DocxAnalyzer().analyze(source, filename), request.document_type_key
-        )
-    store = FormGenerationStore(db, owner_id, storage_dir)
+        preset_id = preset.id
+        preset_core = dict(preset.core)
+        preset_advanced = dict(preset.advanced)
+    source = build_supported_preset_docx(
+        request.document_type_key,
+        request.org_constants,
+        core=preset_core,
+        advanced=preset_advanced,
+    )
+    filename = f"{request.name}.docx"
+    generation = apply_preset_field_defaults(
+        DocxAnalyzer().analyze(source, filename), request.document_type_key
+    )
+    store = FormGenerationStore(db, owner_id, storage)
     store.create_template(
         generation,
         source,
         source_type=TemplateSourceType.PRESET,
-        preset_id=preset.id,
+        preset_id=preset_id,
         document_type_key=request.document_type_key,
         name=request.name,
         org_constants=cast(dict[str, object], request.org_constants),

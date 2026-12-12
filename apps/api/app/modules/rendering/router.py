@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote
 
@@ -31,6 +30,7 @@ from app.modules.submissions.schemas import (
     SubmissionPreviewResponse,
 )
 from app.shared.errors import raise_api_error
+from app.shared.storage import get_object_store
 
 router = APIRouter(prefix="/api", tags=["rendering"])
 
@@ -81,15 +81,18 @@ def export_document(
         if row is None:
             raise HTTPException(status_code=404, detail="Rendered artifact not found")
         _, artifact = row
-        content = read_snapshot_content(Path(settings.storage_local_dir), artifact)
+        storage_key = artifact.storage_key
+        mime_type = artifact.mime_type
+        sha256 = artifact.sha256
+    content = read_snapshot_content(get_object_store(settings), storage_key)
     filename = quote(snapshot.filename, safe="")
     return Response(
         content=content,
-        media_type=artifact.mime_type,
+        media_type=mime_type,
         headers={
             "Content-Disposition": f"attachment; filename*=UTF-8''{filename}",
             "X-Render-Snapshot-Id": str(snapshot.id),
-            "X-Artifact-SHA256": artifact.sha256,
+            "X-Artifact-SHA256": sha256,
         },
     )
 
@@ -108,11 +111,13 @@ def get_render_snapshot_content(
         if row is None:
             raise_api_error(404, "RENDER_SNAPSHOT_NOT_FOUND", "Rendered artifact not found.")
         _, artifact = row
-        try:
-            content = read_snapshot_content(Path(settings.storage_local_dir), artifact)
-        except RenderError as exc:
-            raise_api_error(422, "RENDER_FAILED", str(exc))
-    return Response(content=content, media_type=artifact.mime_type)
+        storage_key = artifact.storage_key
+        mime_type = artifact.mime_type
+    try:
+        content = read_snapshot_content(get_object_store(settings), storage_key)
+    except RenderError as exc:
+        raise_api_error(422, "RENDER_FAILED", str(exc))
+    return Response(content=content, media_type=mime_type)
 
 
 @router.post(

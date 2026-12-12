@@ -32,5 +32,40 @@ services:
       # Licensed fonts such as Times New Roman go here; see fonts/README.md.
       - ${DOCFILL_FONTS_DIR:-./fonts}:/usr/local/share/fonts/docfill:ro
 
+  # Containerized FastAPI backend (opt-in via `--profile container` so default host dev on :8000 is untouched)
+  api:
+    profiles: ["container"]
+    build:
+      context: ./apps/api
+    container_name: docfill-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      renderer:
+        condition: service_started
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://127.0.0.1:5000}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-docfill}
+      AUTH_DEV_BYPASS: ${AUTH_DEV_BYPASS:-true}
+      AUTH_DEV_USER_EMAIL: ${AUTH_DEV_USER_EMAIL:-dev@example.com}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      STORAGE_LOCAL_DIR: /app/storage
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      GCS_BUCKET: ${GCS_BUCKET:-}
+      RENDER_SERVICE_URL: http://renderer:3000
+      RENDER_WORK_DIR: /tmp/render
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - api_storage:/app/storage
+      - ./docs/analysis-and-design/preset_example.yaml:/app/docs/analysis-and-design/preset_example.yaml:ro
+
 volumes:
   pgdata:
+  api_storage:

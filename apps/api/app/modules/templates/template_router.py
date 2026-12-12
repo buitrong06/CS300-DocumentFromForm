@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote, unquote
 
@@ -37,14 +36,9 @@ from app.modules.templates.services.docx_filler import DocxFillError
 from app.modules.templates.services.docx_preview import DocxPreviewError
 from app.modules.templates.store import DOCX_MEDIA_TYPE, RevisionConflict
 from app.modules.validation.service import check_values
+from app.shared.storage import get_object_store
 
 router = APIRouter(prefix="/api/templates", tags=["templates"])
-
-
-def require_local_storage(settings: Settings) -> Path:
-    if settings.storage_backend != "local":
-        raise HTTPException(status_code=503, detail="PA04 currently requires local file storage")
-    return Path(settings.storage_local_dir)
 
 
 Database = Annotated[Session, Depends(get_db)]
@@ -73,7 +67,7 @@ def create_uploaded_docx_template(
         return create_uploaded_template(
             db,
             owner_id,
-            require_local_storage(settings),
+            get_object_store(settings),
             content,
             filename,
             is_one_off=one_off,
@@ -90,7 +84,7 @@ def create_preset_template_draft(
     settings: AppSettings,
 ) -> TemplateDraftView:
     try:
-        return create_preset_template(db, owner_id, require_local_storage(settings), request)
+        return create_preset_template(db, owner_id, get_object_store(settings), request)
     except TemplatePublishError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -115,7 +109,7 @@ def get_template(template_id: int, owner_id: CurrentUserId, db: Database) -> Tem
 def get_template_source_preview(
     template_id: int, owner_id: CurrentUserId, db: Database, settings: AppSettings
 ) -> Response:
-    storage_dir = require_local_storage(settings)
+    store = get_object_store(settings)
     with db.begin():
         row = owned_template(db, owner_id, template_id)
         if row is None:
@@ -124,9 +118,9 @@ def get_template_source_preview(
         view = template_view(db, template, artifact)
         if view.review is None:
             raise HTTPException(status_code=422, detail="Template has no field review")
-        source_path = storage_dir / artifact.storage_key
+        storage_key = artifact.storage_key
     try:
-        source = source_path.read_bytes()
+        source = store.get_bytes(storage_key)
         html = preview_renderer.render(source, view.review)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Template source document not found") from exc
@@ -144,7 +138,7 @@ def update_template_field_review(
     settings: AppSettings,
 ) -> TemplateDraftView:
     try:
-        saved = save_field_review(db, owner_id, require_local_storage(settings), template_id, patch)
+        saved = save_field_review(db, owner_id, get_object_store(settings), template_id, patch)
     except BindingError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RevisionConflict as exc:
@@ -167,7 +161,7 @@ def test_fill_template(
     settings: AppSettings,
 ) -> Response:
     try:
-        result = test_fill(db, owner_id, require_local_storage(settings), template_id)
+        result = test_fill(db, owner_id, get_object_store(settings), template_id)
         if result is None:
             raise HTTPException(status_code=404, detail="Template not found")
         generation, source = result
