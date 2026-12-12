@@ -362,7 +362,7 @@ def test_libreoffice_conversions_are_capped(monkeypatch: pytest.MonkeyPatch) -> 
         return b"%PDF"
 
     monkeypatch.setattr(rendering_service, "_run_libreoffice", slow)
-    settings = Settings(render_timeout_seconds=30)
+    settings = Settings(_env_file=None, render_timeout_seconds=30, render_service_url="")
     threads = [
         threading.Thread(target=rendering_service.convert_to_pdf, args=(b"x", settings))
         for _ in range(rendering_service.MAX_CONCURRENT_CONVERSIONS + 3)

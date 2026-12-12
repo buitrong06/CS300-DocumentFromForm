@@ -19,6 +19,7 @@ from app.modules.templates.schemas import (
     GenerationPatch,
     utc_now,
 )
+from app.shared.storage import ObjectStore, coerce_object_store
 
 DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -28,10 +29,10 @@ class RevisionConflict(Exception):
 
 
 class FormGenerationStore:
-    def __init__(self, db: Session, owner_id: int, storage_dir: Path) -> None:
+    def __init__(self, db: Session, owner_id: int, storage: Path | ObjectStore) -> None:
         self.db = db
         self.owner_id = owner_id
-        self.storage_dir = storage_dir
+        self.storage: ObjectStore = coerce_object_store(storage)
 
     def create(
         self,
@@ -62,9 +63,7 @@ class FormGenerationStore:
     ) -> FormGeneration:
         """Persist a draft Template plus its source DOCX and candidate state."""
         storage_key = f"template-sources/{uuid4()}.docx"
-        source_path = self.storage_dir / storage_key
-        file_created = False
-        write_finished = False
+        self.storage.put_bytes(storage_key, source, content_type=DOCX_MEDIA_TYPE)
         try:
             with self.db.begin():
                 artifact = FileArtifact(
@@ -95,19 +94,14 @@ class FormGenerationStore:
                 self.db.flush()
                 self._save_review(template, generation)
                 self.db.flush()
-
-                source_path.parent.mkdir(parents=True, exist_ok=True)
-                with source_path.open("xb") as file:
-                    file_created = True
-                    file.write(source)
-                write_finished = True
         except Exception as exc:
-            # A lost connection at commit can leave a committed row. Retain its source file.
-            commit_unknown = (
-                write_finished and isinstance(exc, DBAPIError) and exc.connection_invalidated
-            )
-            if file_created and not commit_unknown:
-                source_path.unlink(missing_ok=True)
+            # A lost connection at commit can leave a committed row. Retain its source object.
+            commit_unknown = isinstance(exc, DBAPIError) and exc.connection_invalidated
+            if not commit_unknown:
+                try:
+                    self.storage.delete(storage_key)
+                except Exception:
+                    pass
             raise
         return generation
 
@@ -123,9 +117,9 @@ class FormGenerationStore:
                 return None
             template, artifact = row
             generation = self._generation(template, artifact)
-            source_path = self.storage_dir / artifact.storage_key
+            storage_key = artifact.storage_key
         try:
-            return generation, source_path.read_bytes()
+            return generation, self.storage.get_bytes(storage_key)
         except FileNotFoundError:
             return None
 

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.contracts.templates import TemplateSourceType
-from app.core.config import get_settings
+from app.core.config import REPO_ROOT, get_settings
 from app.core.db import SessionLocal
 from app.core.models import (
     DocumentDraft,
@@ -28,8 +28,8 @@ from app.modules.templates.lifecycle import (
 from app.modules.templates.schemas import CandidateStatus
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
 from app.modules.templates.store import FormGenerationStore
+from app.shared.storage import ObjectStore, coerce_object_store, get_object_store
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
 PRESET_EXAMPLE_PATH = REPO_ROOT / "docs" / "analysis-and-design" / "preset_example.yaml"
 SEED_TEMPLATE_FIELD_KEYS = frozenset(
     {"trich_yeu", "kinh_gui", "noi_dung_de_xuat", "kinh_phi_du_kien", "noi_nhan"}
@@ -50,7 +50,7 @@ def load_preset_example_yaml(path: Path = PRESET_EXAMPLE_PATH) -> dict[str, Any]
 
 
 def is_renderable_seed_template(
-    session: Session, template: DocumentTemplate, storage_dir: Path
+    session: Session, template: DocumentTemplate, storage: Path | ObjectStore
 ) -> bool:
     """Only reuse the baseline Template when its PA04 render contract remains intact."""
     if (
@@ -60,7 +60,7 @@ def is_renderable_seed_template(
     ):
         return False
     artifact = session.get(FileArtifact, template.source_artifact_id)
-    if artifact is None or not (storage_dir / artifact.storage_key).is_file():
+    if artifact is None or not coerce_object_store(storage).exists(artifact.storage_key):
         return False
     field_keys = set(
         session.scalars(
@@ -220,8 +220,8 @@ def seed_baseline_data(session: Session) -> dict[str, int]:
             DocumentTemplate.slug == template_slug,
         ).order_by(DocumentTemplate.version.desc())
     )
-    storage_dir = Path(settings.storage_local_dir)
-    if template is None or not is_renderable_seed_template(session, template, storage_dir):
+    storage = get_object_store(settings)
+    if template is None or not is_renderable_seed_template(session, template, storage):
         next_version = 1 if template is None else template.version + 1
         # FormGenerationStore owns the source artifact and its cleanup path, so
         # commit the foundational rows before entering its transaction boundary.
@@ -239,7 +239,7 @@ def seed_baseline_data(session: Session) -> dict[str, int]:
         generation.status = "ready"
         for candidate in generation.candidates:
             candidate.status = CandidateStatus.ACCEPTED
-        FormGenerationStore(session, user.id, storage_dir).create_template(
+        FormGenerationStore(session, user.id, storage).create_template(
             generation,
             source,
             source_type=TemplateSourceType.PRESET,

@@ -29,6 +29,7 @@ from app.modules.templates.lifecycle import (
 from app.modules.templates.schemas import FillRequest
 from app.modules.templates.services.docx_filler import DocxFiller, DocxFillError
 from app.modules.validation.service import validate_draft
+from app.shared.storage import ObjectStore, coerce_object_store, get_object_store
 
 DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 PDF_MEDIA_TYPE = "application/pdf"
@@ -96,9 +97,10 @@ def get_owned_snapshot(
     return None
 
 
-def read_snapshot_content(storage_dir: Path, artifact: FileArtifact) -> bytes:
+def read_snapshot_content(storage: Path | ObjectStore, artifact: FileArtifact | str) -> bytes:
+    storage_key = artifact if isinstance(artifact, str) else artifact.storage_key
     try:
-        return (storage_dir / artifact.storage_key).read_bytes()
+        return coerce_object_store(storage).get_bytes(storage_key)
     except FileNotFoundError as exc:
         raise RenderError("Rendered artifact is no longer available") from exc
 
@@ -164,7 +166,7 @@ def render_draft(
     purpose: str,
     settings: Settings,
 ) -> RenderSnapshotView | None:
-    storage_dir = Path(settings.storage_local_dir)
+    store = get_object_store(settings)
     required_field_keys: frozenset[str] | None = None
     with db.begin():
         accessible = resolve_accessible_draft(db, owner_id, draft_id)
@@ -193,25 +195,60 @@ def render_draft(
         if purpose == "final_export" and not validation.gate.final_export_allowed:
             raise FinalExportBlockedError(validation)
         existing = existing_snapshot(db, draft.id, draft.version, format_name, purpose)
-        if existing is not None:
-            snapshot, artifact = existing
-            if (storage_dir / artifact.storage_key).is_file():
-                return snapshot_view(snapshot, artifact)
-        if format_name == "pdf" and purpose != "draft_export":
-            shared = reuse_canonical_pdf(db, storage_dir, draft.id, draft.version, purpose)
-            if shared is not None:
-                return shared
+        canonical = (
+            canonical_pdf_snapshot(db, draft.id, draft.version)
+            if format_name == "pdf" and purpose != "draft_export"
+            else None
+        )
         source_artifact = db.get(FileArtifact, template.source_artifact_id)
         if source_artifact is None:
             raise RenderError("This Template has no renderable DOCX source artifact")
         generation = generation_from_template(template, source_artifact)
         if generation is None:
             raise RenderError("This Template has no reviewed field bindings")
-        try:
-            source = load_source(storage_dir, source_artifact)
-        except TemplatePublishError as exc:
-            raise RenderError(str(exc)) from exc
+        source_storage_key = source_artifact.storage_key
+        template_name = template.name
         draft_version = draft.version
+
+    stale_artifact_ids: set[int] = set()
+    if existing is not None:
+        existing_snap, existing_art = existing
+        if store.exists(existing_art.storage_key):
+            return snapshot_view(existing_snap, existing_art)
+        stale_artifact_ids.add(existing_art.id)
+
+    if canonical is not None:
+        canon_snap, canon_art = canonical
+        if canon_art.id not in stale_artifact_ids and store.exists(canon_art.storage_key):
+            if canon_snap.purpose == purpose:
+                return snapshot_view(canon_snap, canon_art)
+            with db.begin():
+                locked_check = resolve_accessible_draft(db, owner_id, draft_id, for_update=True)
+                if locked_check is None:
+                    return None
+                if locked_check.draft.version != draft_version:
+                    raise RenderConflictError(
+                        "This Draft changed elsewhere. Reload before rendering."
+                    )
+                already = existing_snapshot(db, draft_id, draft_version, format_name, purpose)
+                if already is not None and already[1].id not in stale_artifact_ids:
+                    return snapshot_view(*already)
+                reference = RenderSnapshot(
+                    draft_id=draft_id,
+                    source_draft_version=draft_version,
+                    format="pdf",
+                    purpose=purpose,
+                    artifact_id=canon_art.id,
+                )
+                db.add(reference)
+                db.flush()
+                return snapshot_view(reference, canon_art)
+        stale_artifact_ids.add(canon_art.id)
+
+    try:
+        source = load_source(store, source_storage_key)
+    except TemplatePublishError as exc:
+        raise RenderError(str(exc)) from exc
 
     try:
         docx = DocxFiller().fill(
@@ -234,44 +271,56 @@ def render_draft(
         raise RenderError(str(exc)) from exc
 
     suffix = ".docx" if format_name == "docx" else ".pdf"
-    filename = output_filename(template.name, purpose, suffix)
-    artifact, written_path = write_artifact(
-        storage_dir,
+    filename = output_filename(template_name, purpose, suffix)
+    artifact = write_artifact(
+        store,
         content,
         filename=filename,
         mime_type=DOCX_MEDIA_TYPE if format_name == "docx" else PDF_MEDIA_TYPE,
         owner_id=owner_id,
     )
+    cleanup_uploaded = False
+    result: RenderSnapshotView | None = None
     try:
         with db.begin():
             # The row lock serializes concurrent persists so one version keeps one PDF.
             locked_accessible = resolve_accessible_draft(db, owner_id, draft_id, for_update=True)
             if locked_accessible is None:
-                return None
-            if locked_accessible.draft.version != draft_version:
+                cleanup_uploaded = True
+            elif locked_accessible.draft.version != draft_version:
                 raise RenderConflictError(
                     "This Draft changed during rendering. Reload before rendering."
                 )
-            if format_name == "pdf" and purpose != "draft_export":
-                shared = reuse_canonical_pdf(db, storage_dir, draft_id, draft_version, purpose)
+            else:
+                shared = (
+                    reuse_canonical_pdf(
+                        db, draft_id, draft_version, purpose, ignore_artifact_ids=stale_artifact_ids
+                    )
+                    if format_name == "pdf" and purpose != "draft_export"
+                    else None
+                )
                 if shared is not None:
-                    written_path.unlink(missing_ok=True)
-                    return shared
-            db.add(artifact)
-            db.flush()
-            snapshot = RenderSnapshot(
-                draft_id=draft_id,
-                source_draft_version=draft_version,
-                format=format_name,
-                purpose=purpose,
-                artifact_id=artifact.id,
-            )
-            db.add(snapshot)
-            db.flush()
-            return snapshot_view(snapshot, artifact)
+                    cleanup_uploaded = True
+                    result = shared
+                else:
+                    db.add(artifact)
+                    db.flush()
+                    snapshot = RenderSnapshot(
+                        draft_id=draft_id,
+                        source_draft_version=draft_version,
+                        format=format_name,
+                        purpose=purpose,
+                        artifact_id=artifact.id,
+                    )
+                    db.add(snapshot)
+                    db.flush()
+                    result = snapshot_view(snapshot, artifact)
     except Exception:
-        written_path.unlink(missing_ok=True)
+        _safe_delete_object(store, artifact.storage_key)
         raise
+    if cleanup_uploaded:
+        _safe_delete_object(store, artifact.storage_key)
+    return result
 
 
 def require_draft_version(db: Session, owner_id: int, draft_id: int, version: int) -> None:
@@ -284,14 +333,19 @@ def require_draft_version(db: Session, owner_id: int, draft_id: int, version: in
 
 
 def reuse_canonical_pdf(
-    db: Session, storage_dir: Path, draft_id: int, version: int, purpose: str
+    db: Session,
+    draft_id: int,
+    version: int,
+    purpose: str,
+    *,
+    ignore_artifact_ids: set[int] | None = None,
 ) -> RenderSnapshotView | None:
-    """Point this purpose at the already rendered preview/final PDF bytes, if any."""
+    """Point this purpose at a freshly committed preview/final PDF row, if any."""
     canonical = canonical_pdf_snapshot(db, draft_id, version)
     if canonical is None:
         return None
     snapshot, artifact = canonical
-    if not (storage_dir / artifact.storage_key).is_file():
+    if ignore_artifact_ids and artifact.id in ignore_artifact_ids:
         return None
     if snapshot.purpose == purpose:
         return snapshot_view(snapshot, artifact)
@@ -340,34 +394,31 @@ def canonical_pdf_snapshot(
     ).first()
 
 
+def _safe_delete_object(store: ObjectStore, storage_key: str) -> None:
+    try:
+        store.delete(storage_key)
+    except Exception:
+        pass
+
+
 def write_artifact(
-    storage_dir: Path,
+    storage: Path | ObjectStore,
     content: bytes,
     *,
     filename: str,
     mime_type: str,
     owner_id: int,
-) -> tuple[FileArtifact, Path]:
+) -> FileArtifact:
     extension = Path(filename).suffix
     storage_key = f"render-snapshots/{uuid4()}{extension}"
-    destination = storage_dir / storage_key
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temp = destination.with_suffix(f"{extension}.tmp-{uuid4().hex}")
-    try:
-        temp.write_bytes(content)
-        os.replace(temp, destination)
-    finally:
-        temp.unlink(missing_ok=True)
-    return (
-        FileArtifact(
-            storage_key=storage_key,
-            original_filename=filename,
-            mime_type=mime_type,
-            byte_size=len(content),
-            sha256=hashlib.sha256(content).hexdigest(),
-            uploaded_by=owner_id,
-        ),
-        destination,
+    coerce_object_store(storage).put_bytes(storage_key, content, content_type=mime_type)
+    return FileArtifact(
+        storage_key=storage_key,
+        original_filename=filename,
+        mime_type=mime_type,
+        byte_size=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
+        uploaded_by=owner_id,
     )
 
 

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import subprocess
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Literal
 
 from fastapi import status
@@ -36,6 +35,7 @@ from app.modules.templates.lifecycle import (
 from app.modules.templates.schemas import CandidateStatus, FillRequest
 from app.modules.templates.services.docx_filler import DocxFiller, DocxFillError
 from app.shared.errors import raise_api_error
+from app.shared.storage import ObjectStore, get_object_store
 
 
 @dataclass(frozen=True)
@@ -93,14 +93,11 @@ def _existing_submission_snapshot(
     return snapshot, artifact
 
 
-def _reuse_canonical_submission_pdf(
+def _canonical_submission_pdf(
     db: Session,
-    storage_dir: Path,
     submission_id: int,
-    purpose: Literal["preview", "final_export"],
 ) -> tuple[RenderSnapshot, FileArtifact] | None:
-    """Share immutable PDF bytes between Submission preview and final export."""
-    canonical = db.execute(
+    return db.execute(
         select(RenderSnapshot, FileArtifact)
         .join(FileArtifact, RenderSnapshot.artifact_id == FileArtifact.id)
         .where(
@@ -110,10 +107,21 @@ def _reuse_canonical_submission_pdf(
         )
         .order_by(RenderSnapshot.id.desc())
     ).first()
+
+
+def _reuse_canonical_submission_pdf(
+    db: Session,
+    submission_id: int,
+    purpose: Literal["preview", "final_export"],
+    *,
+    ignore_artifact_ids: set[int] | None = None,
+) -> tuple[RenderSnapshot, FileArtifact] | None:
+    """Share immutable PDF bytes between Submission preview and final export."""
+    canonical = _canonical_submission_pdf(db, submission_id)
     if canonical is None:
         return None
     snapshot, artifact = canonical
-    if not (storage_dir / artifact.storage_key).is_file():
+    if ignore_artifact_ids and artifact.id in ignore_artifact_ids:
         return None
     if snapshot.purpose == purpose:
         return snapshot, artifact
@@ -173,6 +181,13 @@ def _require_still_authorized(
         )
 
 
+def _safe_delete_submission_object(store: ObjectStore, storage_key: str) -> None:
+    try:
+        store.delete(storage_key)
+    except Exception:
+        pass
+
+
 def render_submission(
     db: Session,
     user_id: int,
@@ -184,10 +199,10 @@ def render_submission(
     settings: Settings,
 ) -> tuple[int, str, FileArtifact]:
     """Execute 3-phase Submission rendering strictly outside DB transactions (AGENTS.md #10)."""
-    storage_dir = Path(settings.storage_local_dir)
+    store = get_object_store(settings)
     suffix = ".docx" if format_name == "docx" else ".pdf"
 
-    # Phase 1: Short read transaction
+    # Phase 1a: Short read transaction (zero storage I/O)
     with db.begin():
         submission, _ = _verify_submission_render_access(
             db, user_id, submission_id, require_assigner=require_assigner
@@ -200,18 +215,8 @@ def render_submission(
                 "Template for submission not found.",
             )
         template_name = template.name
-
         cached = _existing_submission_snapshot(db, submission.id, format_name, purpose)
-        if cached is not None:
-            snapshot, artifact = cached
-            if (storage_dir / artifact.storage_key).is_file():
-                return snapshot.id, output_filename(template_name, purpose, suffix), artifact
-
-        if format_name == "pdf":
-            shared = _reuse_canonical_submission_pdf(db, storage_dir, submission.id, purpose)
-            if shared is not None:
-                snapshot, artifact = shared
-                return snapshot.id, output_filename(template_name, purpose, suffix), artifact
+        canonical = _canonical_submission_pdf(db, submission.id) if format_name == "pdf" else None
 
         if template.source_artifact_id is None:
             raise_api_error(
@@ -233,14 +238,7 @@ def render_submission(
                 "RENDER_FAILED",
                 "This template has no reviewed field bindings.",
             )
-        try:
-            source_bytes = load_source(storage_dir, source_artifact)
-        except TemplatePublishError as exc:
-            raise_api_error(
-                status.HTTP_422_UNPROCESSABLE_CONTENT,
-                "RENDER_FAILED",
-                str(exc),
-            )
+        source_storage_key = source_artifact.storage_key
         accepted_ids = {
             candidate.id
             for candidate in generation.candidates
@@ -251,6 +249,51 @@ def render_submission(
             for key, val in submission.field_values_snapshot.items()
             if key in accepted_ids
         }
+
+    filename = output_filename(template_name, purpose, suffix)
+    stale_artifact_ids: set[int] = set()
+    if cached is not None:
+        cached_snap, cached_art = cached
+        if store.exists(cached_art.storage_key):
+            return cached_snap.id, filename, cached_art
+        stale_artifact_ids.add(cached_art.id)
+
+    if canonical is not None:
+        canon_snap, canon_art = canonical
+        if canon_art.id not in stale_artifact_ids and store.exists(canon_art.storage_key):
+            if canon_snap.purpose == purpose:
+                return canon_snap.id, filename, canon_art
+            with db.begin():
+                _verify_submission_render_access(
+                    db, user_id, submission_id, require_assigner=require_assigner
+                )
+                db.scalar(
+                    select(Submission.id).where(Submission.id == submission_id).with_for_update()
+                )
+                already = _existing_submission_snapshot(db, submission_id, format_name, purpose)
+                if already is not None and already[1].id not in stale_artifact_ids:
+                    return already[0].id, filename, already[1]
+                reference = RenderSnapshot(
+                    draft_id=None,
+                    submission_id=submission_id,
+                    source_draft_version=None,
+                    format="pdf",
+                    purpose=purpose,
+                    artifact_id=canon_art.id,
+                )
+                db.add(reference)
+                db.flush()
+                return reference.id, filename, canon_art
+        stale_artifact_ids.add(canon_art.id)
+
+    try:
+        source_bytes = load_source(store, source_storage_key)
+    except TemplatePublishError as exc:
+        raise_api_error(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "RENDER_FAILED",
+            str(exc),
+        )
 
     # Phase 2: Heavy DOCX fill + optional LibreOffice/Gotenberg conversion OUTSIDE DB transaction
     try:
@@ -278,16 +321,16 @@ def render_submission(
             str(exc),
         )
 
-    filename = output_filename(template_name, purpose, suffix)
-    artifact, written_path = write_artifact(
-        storage_dir,
+    artifact = write_artifact(
+        store,
         content,
         filename=filename,
         mime_type=DOCX_MEDIA_TYPE if format_name == "docx" else PDF_MEDIA_TYPE,
         owner_id=user_id,
     )
 
-    # Phase 3: Short write transaction with re-authorization & row lock
+    # Phase 3: Short write transaction with re-authorization & row lock (zero storage I/O)
+    cleanup_uploaded = False
     try:
         with db.begin():
             _verify_submission_render_access(
@@ -306,37 +349,52 @@ def render_submission(
             cached_after_lock = _existing_submission_snapshot(
                 db, submission_id, format_name, purpose
             )
-            if cached_after_lock is not None:
+            if cached_after_lock is not None and cached_after_lock[1].id not in stale_artifact_ids:
                 snap, art = cached_after_lock
-                if (storage_dir / art.storage_key).is_file():
-                    written_path.unlink(missing_ok=True)
-                    return snap.id, filename, art
-
-            if format_name == "pdf":
+                cleanup_uploaded = True
+                result = (snap.id, filename, art)
+            elif format_name == "pdf":
                 shared_after_lock = _reuse_canonical_submission_pdf(
-                    db, storage_dir, submission_id, purpose
+                    db, submission_id, purpose, ignore_artifact_ids=stale_artifact_ids
                 )
                 if shared_after_lock is not None:
                     snap, art = shared_after_lock
-                    written_path.unlink(missing_ok=True)
-                    return snap.id, filename, art
-
-            db.add(artifact)
-            db.flush()
-            snapshot = RenderSnapshot(
-                draft_id=None,
-                submission_id=submission_id,
-                source_draft_version=None,
-                format=format_name,
-                purpose=purpose,
-                artifact_id=artifact.id,
-            )
-            db.add(snapshot)
-            db.flush()
-            return snapshot.id, filename, artifact
+                    cleanup_uploaded = True
+                    result = (snap.id, filename, art)
+                else:
+                    db.add(artifact)
+                    db.flush()
+                    snapshot = RenderSnapshot(
+                        draft_id=None,
+                        submission_id=submission_id,
+                        source_draft_version=None,
+                        format=format_name,
+                        purpose=purpose,
+                        artifact_id=artifact.id,
+                    )
+                    db.add(snapshot)
+                    db.flush()
+                    result = (snapshot.id, filename, artifact)
+            else:
+                db.add(artifact)
+                db.flush()
+                snapshot = RenderSnapshot(
+                    draft_id=None,
+                    submission_id=submission_id,
+                    source_draft_version=None,
+                    format=format_name,
+                    purpose=purpose,
+                    artifact_id=artifact.id,
+                )
+                db.add(snapshot)
+                db.flush()
+                result = (snapshot.id, filename, artifact)
     except Exception:
-        written_path.unlink(missing_ok=True)
+        _safe_delete_submission_object(store, artifact.storage_key)
         raise
+    if cleanup_uploaded:
+        _safe_delete_submission_object(store, artifact.storage_key)
+    return result
 
 
 def preview_submission(
@@ -380,7 +438,7 @@ def export_submission_file(
         settings=settings,
     )
     try:
-        content = read_snapshot_content(Path(settings.storage_local_dir), artifact)
+        content = read_snapshot_content(get_object_store(settings), artifact.storage_key)
     except RenderError as exc:
         raise_api_error(
             status.HTTP_422_UNPROCESSABLE_CONTENT,

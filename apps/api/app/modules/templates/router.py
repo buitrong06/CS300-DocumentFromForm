@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote, unquote
 
@@ -23,6 +22,7 @@ from app.modules.templates.services.docx_filler import DocxFiller, DocxFillError
 from app.modules.templates.services.docx_preview import DocxPreviewError, DocxPreviewRenderer
 from app.modules.templates.services.ollama import OllamaSuggester
 from app.modules.templates.store import DOCX_MEDIA_TYPE, FormGenerationStore, RevisionConflict
+from app.shared.storage import get_object_store
 
 analyzer = DocxAnalyzer()
 filler = DocxFiller()
@@ -37,9 +37,7 @@ def get_form_generation_store(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> FormGenerationStore:
-    if settings.storage_backend != "local":
-        raise HTTPException(status_code=503, detail="Form generation requires local file storage")
-    return FormGenerationStore(db, owner_id, Path(settings.storage_local_dir))
+    return FormGenerationStore(db, owner_id, get_object_store(settings))
 
 
 GenerationStore = Annotated[FormGenerationStore, Depends(get_form_generation_store)]

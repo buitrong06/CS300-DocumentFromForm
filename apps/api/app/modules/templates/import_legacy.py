@@ -14,6 +14,7 @@ from app.core.db import SessionLocal
 from app.core.models import User
 from app.modules.templates.schemas import FormGeneration, GenerationPatch
 from app.modules.templates.store import FormGenerationStore
+from app.shared.storage import get_object_store
 
 
 def import_generations(database_path: Path, store: FormGenerationStore) -> tuple[int, int, int]:
@@ -44,8 +45,6 @@ def main() -> None:
     parser.add_argument("--owner-uid", required=True, help="UID of the active template owner")
     args = parser.parse_args()
     settings = get_settings()
-    if settings.storage_backend != "local":
-        parser.exit(1, "Form generation requires local file storage\n")
     with SessionLocal() as db:
         with db.begin():
             owner_id = db.scalar(
@@ -53,7 +52,7 @@ def main() -> None:
             )
         if owner_id is None:
             parser.exit(1, "The selected owner must be an active PostgreSQL user\n")
-        store = FormGenerationStore(db, owner_id, Path(settings.storage_local_dir))
+        store = FormGenerationStore(db, owner_id, get_object_store(settings))
         try:
             imported, existing, skipped = import_generations(args.sqlite_file, store)
         except IntegrityError:
