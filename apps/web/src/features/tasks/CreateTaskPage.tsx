@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import type { EntityId, WorkspaceMemberView } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
-import { createTask, listTemplatesForTask, listWorkspaceMembersForTask } from "./api";
+import { getWorkspace, listActiveWorkspaceMembers } from "../workspaces/api";
+import { createTask, listTemplatesForTask } from "./api";
 import type { TemplateSummaryOption } from "./types";
 
 /** Owner: TV2 (UC-B01 POST /api/workspaces/{workspace_id}/tasks). */
@@ -36,27 +37,34 @@ export function CreateTaskPage() {
       return () => window.clearTimeout(timer);
     }
 
-    let cancelled = false;
+    const request = new AbortController();
 
-    Promise.all([listTemplatesForTask(), listWorkspaceMembersForTask(parsedWorkspaceId)])
-      .then(([templateRows, memberPage]) => {
-        if (cancelled) return;
+    void getWorkspace(parsedWorkspaceId, request.signal)
+      .then((workspace) => {
+        if (!workspace.capabilities.can_assign) {
+          throw new Error("Bạn không có quyền giao việc trong workspace này.");
+        }
+        return Promise.all([
+          listTemplatesForTask(),
+          listActiveWorkspaceMembers(parsedWorkspaceId, request.signal),
+        ]);
+      })
+      .then(([templateRows, activeMembers]) => {
+        if (request.signal.aborted) return;
         const published = templateRows.filter((t) => t.status === "published");
         setTemplates(published);
         setTemplateId((prev) => (prev || (published.length > 0 ? String(published[0].id) : "")));
-        setMembers(memberPage.items.filter((m) => m.is_active));
+        setMembers(activeMembers);
       })
       .catch((error: unknown) => {
-        if (cancelled) return;
+        if (request.signal.aborted) return;
         setLoadError(error instanceof Error ? error.message : "Không thể tải dữ liệu biểu mẫu và thành viên.");
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!request.signal.aborted) setLoading(false);
       });
 
-    return () => {
-      cancelled = true;
-    };
+    return () => request.abort();
   }, [parsedWorkspaceId]);
 
   const toggleAssignee = (userId: EntityId) => {

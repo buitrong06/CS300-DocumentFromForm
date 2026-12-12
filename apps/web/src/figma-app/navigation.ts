@@ -22,7 +22,7 @@ export type FigmaRoutePath =
   | '/app/login';
 
 export interface SidebarNavItem {
-  id: 'overview' | 'workspaces' | 'forms' | 'tasks' | 'inbox' | 'presets' | 'team';
+  id: 'overview' | 'workspaces' | 'forms' | 'tasks' | 'inbox' | 'presets';
   label: string;
   icon: string;
   path: FigmaRoutePath;
@@ -71,12 +71,5 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
     icon: '◇',
     path: '/app/presets',
     matchPrefixes: ['/app/presets'],
-  },
-  {
-    id: 'team',
-    label: 'Nhóm',
-    icon: '◒',
-    path: '/app/team',
-    matchPrefixes: ['/app/team'],
   },
 ];

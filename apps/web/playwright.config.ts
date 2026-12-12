@@ -5,7 +5,14 @@ import { defineConfig } from "@playwright/test";
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? "postgresql://docfill:docfill@127.0.0.1:55432/docfill_e2e";
 const API_DIR = path.resolve(import.meta.dirname, "../api");
-const PYTHON = process.env.E2E_PYTHON ?? path.join(API_DIR, ".venv/bin/python");
+const PYTHON = process.env.E2E_PYTHON ?? path.join(
+  API_DIR,
+  process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python",
+);
+const API_PORT = process.env.E2E_API_PORT ?? "8000";
+const WEB_PORT = process.env.E2E_WEB_PORT ?? "5173";
+const API_BASE = `http://127.0.0.1:${API_PORT}`;
+const WEB_BASE = `http://127.0.0.1:${WEB_PORT}`;
 
 /**
  * Browser E2E for the Group B Apply tab and Inbox (TV5).
@@ -21,7 +28,7 @@ export default defineConfig({
   timeout: 60_000,
   reporter: "list",
   use: {
-    baseURL: "http://localhost:5173",
+    baseURL: WEB_BASE,
     viewport: { width: 1360, height: 1000 },
     screenshot: "only-on-failure",
     launchOptions: {
@@ -30,19 +37,19 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `${PYTHON} ../web/e2e/seed_api.py`,
+      command: `"${PYTHON}" ../web/e2e/seed_api.py`,
       cwd: API_DIR,
-      url: "http://127.0.0.1:8000/api/health",
+      url: `${API_BASE}/api/health`,
       timeout: 120_000,
       reuseExistingServer: false, // always start from a freshly seeded database
-      env: { E2E_DATABASE_URL: DATABASE_URL },
+      env: { E2E_DATABASE_URL: DATABASE_URL, E2E_API_PORT: API_PORT, FRONTEND_ORIGIN: WEB_BASE },
     },
     {
-      command: "npm run dev -- --strictPort",
-      url: "http://localhost:5173",
+      command: `npm run dev -- --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
+      url: WEB_BASE,
       timeout: 60_000,
-      reuseExistingServer: !process.env.CI,
-      env: { VITE_API_BASE: "http://localhost:8000" },
+      reuseExistingServer: false,
+      env: { VITE_API_BASE: API_BASE, VITE_AUTH_MODE: "dev" },
     },
   ],
 });

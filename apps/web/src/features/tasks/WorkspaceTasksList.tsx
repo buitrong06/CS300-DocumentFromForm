@@ -6,10 +6,11 @@ import { listWorkspaceTasks } from "./api";
 
 export interface WorkspaceTasksListProps {
   workspaceId: EntityId;
+  canAssign: boolean;
 }
 
 /** Owner: TV2 (GET /api/workspaces/{workspace_id}/tasks). Embedded inside TV1 WorkspaceDetailPage. */
-export function WorkspaceTasksList({ workspaceId }: WorkspaceTasksListProps) {
+export function WorkspaceTasksList({ workspaceId, canAssign }: WorkspaceTasksListProps) {
   const [tasks, setTasks] = useState<TaskSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -57,7 +58,7 @@ export function WorkspaceTasksList({ workspaceId }: WorkspaceTasksListProps) {
     <section aria-label="Danh sách công việc trong Workspace">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
         <h2>Công việc của Workspace #{workspaceId}</h2>
-        <Link to={`/app/workspaces/${workspaceId}/tasks/new`}>Giao việc mới</Link>
+        {canAssign && <Link to={`/app/workspaces/${workspaceId}/tasks/new`}>Giao việc mới</Link>}
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>

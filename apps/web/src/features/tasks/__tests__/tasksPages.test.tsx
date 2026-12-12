@@ -12,7 +12,7 @@ describe("TV2 tasks pages", () => {
   it("renders WorkspaceTasksList with create task link and filters", () => {
     const html = renderToString(
       <MemoryRouter>
-        <WorkspaceTasksList workspaceId={7} />
+        <WorkspaceTasksList workspaceId={7} canAssign />
       </MemoryRouter>,
     );
 
@@ -20,6 +20,13 @@ describe("TV2 tasks pages", () => {
     expect(html).toMatch(/Công việc của Workspace #(<!-- -->)?7/);
     expect(html).toContain("/app/workspaces/7/tasks/new");
     expect(html).toContain("Giao việc mới");
+  });
+
+  it("hides the create task action from members without permission", () => {
+    const html = renderToString(
+      <MemoryRouter><WorkspaceTasksList workspaceId={7} canAssign={false} /></MemoryRouter>,
+    );
+    expect(html).not.toContain("/app/workspaces/7/tasks/new");
   });
 
   it("renders MyTasksPage with status, search, and sort controls", () => {

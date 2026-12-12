@@ -21,3 +21,11 @@ Live tracking of implemented vertical slices in **this** repository. Do not mark
 | :--- | :--- | :--- |
 | Workspace and membership (`UC-B01`, `DEC-011`) | Workspace creation and name validation, role-based admin assignment permission, paginated member reads, member management, and concurrent authorization and last-admin checks. | PostgreSQL API tests in `apps/api/tests/test_tv1_workspace_discussion.py`, Vitest coverage for permission controls, removal confirmation and form retention, and a local Chrome walkthrough with API fixtures. |
 | Two-channel Discussion (`UC-B07`, `DEC-018`, `DEC-026`) | Channel isolation, chronological history, scoped mentions and links, Unicode offsets, read-only history after cancellation, access revocation with history preserved, and comment events. | PostgreSQL API tests with test doubles for the TV2 Task-access and TV4 field-scope interfaces, Vitest coverage for mention links and `401` navigation, and a local Chrome walkthrough with API fixtures. Live Task integration still depends on TV2 Task access. |
+
+### Workflow stabilization
+
+| Scope | Verified behavior | Evidence |
+| :--- | :--- | :--- |
+| Preset and Workspace entry points (`UC-A02`, `UC-B01`) | The Preset library opens the selected available preset in Template creation. Overview opens eligible Workspaces for Task creation. Legacy Team and Workspace links resolve to the live Workspace list. | Template creation and shell component regressions, plus Chrome walkthroughs against the seeded API and PostgreSQL. |
+| Recipient selection (`UC-B01`, `UC-B03`, `UC-B08`) | Task creation, Subtask creation, and reassignment read every page of active Workspace members. Reselecting the current Workspace in the Subtask form keeps its loaded recipients. Creation controls use capabilities from the API. | Cursor and capability regressions in Vitest, plus browser scenarios for Task creation, Subtask creation, reassignment, and cancellation. |
+| Draft save before Submit (`UC-B04`, `DEC-026`) | A failed or pending Draft save stops Submit. Retrying after a transient save failure captures the newly persisted editable values. | Chromium regression using a scoped Subtask, a simulated `503` on Draft save, and successful Submit after retry against PostgreSQL. |

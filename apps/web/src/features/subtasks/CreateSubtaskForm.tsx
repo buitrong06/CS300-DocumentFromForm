@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 
 import type { EntityId, WorkspaceMemberView } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
-import { createSubtask, getSubtaskOptions, listWorkspaceMembers } from "./api";
+import { listActiveWorkspaceMembers } from "../workspaces/api";
+import { createSubtask, getSubtaskOptions } from "./api";
 import type { FieldScopeChoice, SubtaskOptionsResponse } from "./types";
 import { previewSubtaskWarnings } from "./warnings";
 
@@ -26,6 +27,7 @@ export function CreateSubtaskForm({
   const [workspaceId, setWorkspaceId] = useState<number | "">("");
   const [members, setMembers] = useState<WorkspaceMemberView[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
+  const [membersError, setMembersError] = useState<string | null>(null);
   const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<number[]>([]);
 
   const [title, setTitle] = useState("");
@@ -44,6 +46,7 @@ export function CreateSubtaskForm({
         setOptions(data);
         setOptionsError(null);
         if (data.workspaces.length > 0) {
+          setLoadingMembers(true);
           setWorkspaceId(data.workspaces[0].id);
         }
         const defaults: Record<number, FieldScopeChoice> = {};
@@ -68,23 +71,21 @@ export function CreateSubtaskForm({
     if (workspaceId === "") {
       return;
     }
-    let active = true;
-    listWorkspaceMembers(workspaceId)
-      .then((page) => {
-        if (!active) return;
-        setMembers(page.items.filter((m) => m.is_active));
+    const request = new AbortController();
+    listActiveWorkspaceMembers(workspaceId, request.signal)
+      .then((items) => {
+        if (request.signal.aborted) return;
+        setMembers(items);
         setSelectedAssigneeIds([]);
       })
-      .catch(() => {
-        if (!active) return;
-        setMembers([]);
+      .catch((failure: unknown) => {
+        if (request.signal.aborted) return;
+        setMembersError(failure instanceof Error ? failure.message : "Không thể tải danh sách thành viên.");
       })
       .finally(() => {
-        if (active) setLoadingMembers(false);
+        if (!request.signal.aborted) setLoadingMembers(false);
       });
-    return () => {
-      active = false;
-    };
+    return () => request.abort();
   }, [workspaceId]);
 
   const editableFieldIds = useMemo(
@@ -206,8 +207,10 @@ export function CreateSubtaskForm({
           value={workspaceId}
           onChange={(e) => {
             const nextId = e.target.value ? Number(e.target.value) : "";
+            if (nextId === workspaceId) return;
             setWorkspaceId(nextId);
             setMembers([]);
+            setMembersError(null);
             setSelectedAssigneeIds([]);
             setLoadingMembers(nextId !== "");
           }}
@@ -256,6 +259,8 @@ export function CreateSubtaskForm({
         <legend>Người nhận việc</legend>
         {loadingMembers ? (
           <p>Đang tải danh sách thành viên…</p>
+        ) : membersError ? (
+          <p role="alert">{membersError}</p>
         ) : members.length === 0 ? (
           <p>Không có thành viên khả dụng trong không gian làm việc này.</p>
         ) : (

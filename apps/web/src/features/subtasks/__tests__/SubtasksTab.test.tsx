@@ -49,7 +49,7 @@ describe("SubtasksTab", () => {
   it("renders a clean Vietnamese message when parentAssignmentId is null", () => {
     const html = renderToString(
       <MemoryRouter>
-        <SubtasksTab taskId={12} parentAssignmentId={null} />
+        <SubtasksTab taskId={12} parentAssignmentId={null} canCreate={false} />
       </MemoryRouter>,
     );
 
@@ -61,11 +61,19 @@ describe("SubtasksTab", () => {
   it("renders the Create Subtask action when parentAssignmentId is present", () => {
     const html = renderToString(
       <MemoryRouter>
-        <SubtasksTab taskId={12} parentAssignmentId={44} />
+        <SubtasksTab taskId={12} parentAssignmentId={44} canCreate />
       </MemoryRouter>,
     );
 
     expect(html).toContain("Tạo việc con");
     expect(html).not.toMatch(/UC-[ABC]\d|TV\d/);
+  });
+
+  it("keeps Subtask history visible without a Create action when delegation is unavailable", () => {
+    const html = renderToString(
+      <MemoryRouter><SubtasksTab taskId={12} parentAssignmentId={44} canCreate={false} /></MemoryRouter>,
+    );
+    expect(html).toContain("Lọc trạng thái việc con");
+    expect(html).not.toContain("Tạo việc con");
   });
 });

@@ -6,12 +6,13 @@ import { listSubtasks } from "./api";
 import { CreateSubtaskForm } from "./CreateSubtaskForm";
 
 export interface SubtasksTabProps {
+  canCreate: boolean;
   taskId: EntityId;
   parentAssignmentId: EntityId | null;
 }
 
 /** Owner: TV4 (list & create Subtasks tab inside TaskDetailPage). */
-export function SubtasksTab({ taskId, parentAssignmentId }: SubtasksTabProps) {
+export function SubtasksTab({ taskId, parentAssignmentId, canCreate }: SubtasksTabProps) {
   const [items, setItems] = useState<TaskSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">("all");
@@ -102,16 +103,15 @@ export function SubtasksTab({ taskId, parentAssignmentId }: SubtasksTabProps) {
             <option value="active">Đang hoạt động</option>
             <option value="cancelled">Đã hủy</option>
           </select>
-          <button
-            type="button"
-            onClick={() => setShowCreateForm((open) => !open)}
-          >
-            {showCreateForm ? "Đóng biểu mẫu" : "Tạo việc con"}
-          </button>
+          {canCreate && (
+            <button type="button" onClick={() => setShowCreateForm((open) => !open)}>
+              {showCreateForm ? "Đóng biểu mẫu" : "Tạo việc con"}
+            </button>
+          )}
         </div>
       </div>
 
-      {showCreateForm && (
+      {canCreate && showCreateForm && (
         <CreateSubtaskForm
           parentAssignmentId={parentAssignmentId}
           onCancel={() => setShowCreateForm(false)}

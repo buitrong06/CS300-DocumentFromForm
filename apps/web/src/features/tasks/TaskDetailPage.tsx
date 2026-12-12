@@ -6,12 +6,12 @@ import { ApplyTab } from "../apply-inbox/ApplyTab";
 import { SubmissionsTab } from "../submissions/SubmissionsTab";
 import { SubtasksTab } from "../subtasks/SubtasksTab";
 import { TaskDiscussion } from "../workspaces/TaskDiscussion";
+import { listActiveWorkspaceMembers } from "../workspaces/api";
 import {
   cancelAssignment,
   cancelTask,
   getTaskDetail,
   getTaskProgress,
-  listWorkspaceMembersForTask,
   reassignAssignment,
 } from "./api";
 import type { TaskProgressResponse } from "./types";
@@ -35,7 +35,8 @@ export function TaskDetailPage() {
 
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [progress, setProgress] = useState<TaskProgressResponse | null>(null);
-  const [members, setMembers] = useState<WorkspaceMemberView[]>([]);
+  const [members, setMembers] = useState<WorkspaceMemberView[] | null>(null);
+  const [memberError, setMemberError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -51,19 +52,7 @@ export function TaskDetailPage() {
     try {
       const taskDetail = await getTaskDetail(parsedTaskId);
       setDetail(taskDetail);
-      if (taskDetail.capabilities.can_view_progress) {
-        const [prog, memberPage] = await Promise.all([
-          getTaskProgress(parsedTaskId),
-          listWorkspaceMembersForTask(taskDetail.task.workspace_id).catch(() => ({
-            items: [],
-            next_cursor: null,
-          })),
-        ]);
-        setProgress(prog);
-        setMembers(memberPage.items.filter((m) => m.is_active));
-      } else {
-        setProgress(null);
-      }
+      setProgress(taskDetail.capabilities.can_view_progress ? await getTaskProgress(parsedTaskId) : null);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Không thể tải chi tiết công việc.");
     } finally {
@@ -75,6 +64,21 @@ export function TaskDetailPage() {
     const timer = window.setTimeout(() => void loadData(), 0);
     return () => window.clearTimeout(timer);
   }, [loadData]);
+
+  const workspaceId = detail?.task.workspace_id;
+  useEffect(() => {
+    if (reassignTargetId === null || workspaceId === undefined) return;
+    const request = new AbortController();
+    void listActiveWorkspaceMembers(workspaceId, request.signal).then(
+      (items) => { if (!request.signal.aborted) setMembers(items); },
+      (failure: unknown) => {
+        if (!request.signal.aborted) {
+          setMemberError(failure instanceof Error ? failure.message : "Không thể tải người nhận.");
+        }
+      },
+    );
+    return () => request.abort();
+  }, [reassignTargetId, workspaceId]);
 
   if (!Number.isInteger(parsedTaskId) || parsedTaskId <= 0) {
     return <p>Mã công việc không hợp lệ.</p>;
@@ -238,10 +242,12 @@ export function TaskDetailPage() {
                             </button>
                             <button
                               type="button"
-                              disabled={busyAction}
+                              disabled={busyAction || reassignTargetId === item.id}
                               onClick={() => {
                                 setReassignTargetId(item.id);
                                 setNewAssigneeId("");
+                                setMemberError(null);
+                                setMembers(null);
                               }}
                             >
                               Giao lại
@@ -257,13 +263,18 @@ export function TaskDetailPage() {
               {reassignTargetId !== null && (
                 <div style={{ marginTop: 12, padding: 12, border: "1px solid #0969da", borderRadius: 6 }}>
                   <h4>Giao lại phân công #{reassignTargetId}</h4>
+                  {memberError && <p role="alert">{memberError}</p>}
+                  {!members && !memberError && <p role="status">Đang tải thành viên…</p>}
                   <select
                     aria-label="Chọn người nhận mới"
                     value={newAssigneeId}
+                    disabled={!members || busyAction}
                     onChange={(e) => setNewAssigneeId(e.target.value)}
                   >
                     <option value="">Chọn thành viên</option>
-                    {members.map((m) => (
+                    {members?.filter((member) =>
+                      !progress.assignments.some((item) => item.assignee_id === member.user_id),
+                    ).map((m) => (
                       <option key={m.user_id} value={m.user_id}>
                         {m.display_name}
                       </option>
@@ -316,6 +327,7 @@ export function TaskDetailPage() {
         <SubtasksTab
           taskId={parsedTaskId}
           parentAssignmentId={detail.my_assignment?.id ?? null}
+          canCreate={detail.capabilities.can_create_subtask}
         />
       )}
       {activeTab === "apply" && <ApplyTab taskId={parsedTaskId} />}

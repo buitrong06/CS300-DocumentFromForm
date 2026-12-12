@@ -97,7 +97,8 @@ def main() -> None:
         scope_module.resolve_task_field_scope = _field_scope_double
         apply_service.resolve_task_field_scope = _field_scope_double
 
-    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+    port = int(os.environ.get("E2E_API_PORT", "8000"))
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 
 if __name__ == "__main__":

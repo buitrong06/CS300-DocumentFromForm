@@ -90,10 +90,6 @@ export function Sidebar() {
         </div>
       )}
 
-      <Link to="/app/workspace" className="fapp-workspace" aria-label="Chọn workspace">
-        <div className="fapp-workspace-name">CS300 · Team space</div>
-        <div className="fapp-workspace-note">4 thành viên online</div>
-      </Link>
     </aside>
   );
 }

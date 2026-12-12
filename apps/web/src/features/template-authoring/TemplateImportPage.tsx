@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { createDraft } from "../document-filling/api";
 import { DraftFieldInput } from "../document-filling/components/DraftFieldInput";
@@ -89,6 +89,8 @@ function defaultDraftTitle(loaded: TemplateDraft): string {
 export function TemplateImportPage() {
   const { templateId } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialPreset = !templateId ? searchParams.get("preset") : null;
   const fileInput = useRef<HTMLInputElement>(null);
   const fieldListScroll = useRef<HTMLDivElement>(null);
   const fieldSettingsScroll = useRef<HTMLDivElement>(null);
@@ -101,7 +103,7 @@ export function TemplateImportPage() {
   const [manualPreviewZoom, setManualPreviewZoom] = useState<number | null>(null);
   const [paperNaturalSize, setPaperNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [presetOptions, setPresetOptions] = useState<FormattingPresetOption[]>([]);
-  const [sourceMode, setSourceMode] = useState<"upload" | "preset">("upload");
+  const [sourceMode, setSourceMode] = useState<"upload" | "preset">(initialPreset ? "preset" : "upload");
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [testValues, setTestValues] = useState<Record<string, string>>({});
@@ -112,7 +114,7 @@ export function TemplateImportPage() {
   const [editorGeneration, setEditorGeneration] = useState(0);
   const [draftTitle, setDraftTitle] = useState("");
   const [presetForm, setPresetForm] = useState({
-    presetId: "",
+    presetId: initialPreset ?? "",
     documentTypeKey: "",
     name: "",
     issuingOrg: "",
@@ -149,7 +151,9 @@ export function TemplateImportPage() {
         setPresetOptions(supported);
         setPresetForm((current) => ({
           ...current,
-          presetId: current.presetId || String(supported[0]?.id ?? ""),
+          presetId: supported.some((option) => String(option.id) === current.presetId)
+            ? current.presetId
+            : String(supported[0]?.id ?? ""),
           documentTypeKey: PA04_SUPPORTED_DOCUMENT_TYPE,
         }));
         if (!supported.length) {

@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { click, createTestView } from "../../workspaces/__tests__/dom";
-import { createOneOffDraft, getTemplate, getTemplateSourcePreview } from "../api";
+import { createOneOffDraft, getTemplate, getTemplateSourcePreview, listAvailablePresets } from "../api";
 import type { TemplateDraft } from "../formGeneration";
 import { TemplateImportPage } from "../TemplateImportPage";
 
@@ -92,6 +92,22 @@ describe("TemplateImportPage", () => {
     expect(html).toContain("Tải DOCX");
     expect(html).toContain("Tạo từ Preset");
     expect(html).toContain("Chọn tệp DOCX");
+  });
+
+  it("opens the preset tab with the preset selected in the library", async () => {
+    vi.mocked(listAvailablePresets).mockResolvedValue([
+      { id: 1, slug: "first", name: "First", version: 1, document_type_keys: ["to_trinh"] },
+      { id: 8, slug: "chosen", name: "Chosen", version: 2, document_type_keys: ["to_trinh"] },
+    ]);
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/new?preset=8"]}>
+        <TemplateImportPage />
+      </MemoryRouter>,
+    );
+    await act(async () => { await Promise.resolve(); });
+
+    expect(view.container.querySelector("button[aria-pressed='true']")?.textContent).toContain("Tạo từ Preset");
+    expect(view.container.querySelector<HTMLSelectElement>("select")?.value).toBe("8");
   });
 
   it("disables publish and shows helper hint when unresolvedCount === 0 and acceptedCount === 0", async () => {

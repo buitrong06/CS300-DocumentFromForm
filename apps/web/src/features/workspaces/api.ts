@@ -48,6 +48,20 @@ export function listWorkspaceMembers(id: EntityId, cursor: string | null, signal
   );
 }
 
+export async function listActiveWorkspaceMembers(id: EntityId, signal?: AbortSignal) {
+  const members: WorkspaceMemberView[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: Page<WorkspaceMemberView> = await apiJson(
+      withQuery(`${workspacesPath}/${id}/members`, { active: "true", limit: 100, cursor }),
+      { signal },
+    );
+    members.push(...page.items);
+    cursor = page.next_cursor;
+  } while (cursor);
+  return members;
+}
+
 export function addWorkspaceMember(id: EntityId, email: string, canAssign: boolean) {
   return apiJson<WorkspaceMemberView>(
     `${workspacesPath}/${id}/members`, json("POST", { email, can_assign: canAssign }),

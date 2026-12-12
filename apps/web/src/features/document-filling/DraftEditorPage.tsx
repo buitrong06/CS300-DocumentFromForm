@@ -117,8 +117,8 @@ export function DraftEditorPage() {
 
   const saveCurrent = useCallback(async (): Promise<number | null> => {
     const current = editorRef.current;
-    if (!current) return null;
-    if (saveInFlight.current || !dirtyRef.current) return current.draft.version;
+    if (!current || saveInFlight.current) return null;
+    if (!dirtyRef.current) return current.draft.version;
     const rawSnapshot = { ...valuesRef.current };
     const ctx = current.assignment_context;
     const snapshot = ctx
@@ -260,7 +260,7 @@ export function DraftEditorPage() {
   }, [preview, previewExpanded]);
 
   async function refreshPreviewNow(): Promise<void> {
-    if (dirtyRef.current) await saveCurrent();
+    if (dirtyRef.current && (await saveCurrent()) === null) return;
     immediatePreviewRef.current = true;
     setPreviewAttempt((attempt) => attempt + 1);
   }
@@ -342,8 +342,16 @@ export function DraftEditorPage() {
               draftVersion={editor.draft.version}
               canSubmit={assignmentContext.can_submit}
               submitAllowed={editor.validation.gate.submit_allowed}
-              onBeforeSubmit={async () => (await saveCurrent()) ?? editor.draft.version}
-              onSubmitted={() => void loadDraft()}
+              onBeforeSubmit={async () => {
+                if (saveState === "conflict") {
+                  throw new Error("Hãy xử lý xung đột và lưu bản nháp trước khi nộp.");
+                }
+                const version = await saveCurrent();
+                if (version === null || dirtyRef.current) {
+                  throw new Error("Không thể lưu bản nháp trước khi nộp. Vui lòng thử lại.");
+                }
+                return version;
+              }}
             />
           )}
         </div>

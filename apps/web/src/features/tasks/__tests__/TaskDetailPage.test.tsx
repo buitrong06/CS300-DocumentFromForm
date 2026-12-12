@@ -9,14 +9,13 @@ import { SubmissionsTab } from "../../submissions/SubmissionsTab";
 import { TaskDiscussion } from "../../workspaces/TaskDiscussion";
 import { click, createTestView } from "../../workspaces/__tests__/dom";
 import { TaskDetailPage } from "../TaskDetailPage";
-import { getTaskDetail, getTaskProgress, listWorkspaceMembersForTask } from "../api";
+import { getTaskDetail, getTaskProgress } from "../api";
 
 vi.mock("../api", () => ({
   cancelAssignment: vi.fn(),
   cancelTask: vi.fn(),
   getTaskDetail: vi.fn(),
   getTaskProgress: vi.fn(),
-  listWorkspaceMembersForTask: vi.fn(),
   reassignAssignment: vi.fn(),
 }));
 vi.mock("../../submissions/SubmissionsTab", () => ({ SubmissionsTab: vi.fn(() => null) }));
@@ -71,7 +70,6 @@ beforeEach(() => {
     overdue_count: 0,
     subtasks: [],
   });
-  vi.mocked(listWorkspaceMembersForTask).mockResolvedValue({ items: [], next_cursor: null });
 });
 
 async function openTask(tab: "discussion" | "submissions") {

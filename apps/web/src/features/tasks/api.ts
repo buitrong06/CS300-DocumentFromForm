@@ -4,7 +4,6 @@ import type {
   Page,
   TaskDetail,
   TaskSummary,
-  WorkspaceMemberView,
 } from "../../shared/api/contracts";
 import { apiJson } from "../../shared/api/http";
 import type {
@@ -95,8 +94,4 @@ export function reassignAssignment(
 
 export function listTemplatesForTask(): Promise<TemplateSummaryOption[]> {
   return apiJson<TemplateSummaryOption[]>("/api/templates");
-}
-
-export function listWorkspaceMembersForTask(workspaceId: EntityId): Promise<Page<WorkspaceMemberView>> {
-  return apiJson<Page<WorkspaceMemberView>>(`/api/workspaces/${workspaceId}/members?active=true`);
 }

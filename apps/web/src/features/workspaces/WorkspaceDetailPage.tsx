@@ -77,7 +77,7 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
           </div>
           <div id="workspace-tab-panel" role="tabpanel" aria-labelledby={`workspace-${tab}-tab`}>
             {tab === "tasks"
-              ? <WorkspaceTasksList workspaceId={id} />
+              ? <WorkspaceTasksList workspaceId={id} canAssign={workspace.capabilities.can_assign} />
               : <WorkspaceMembers workspace={workspace} refreshWorkspace={refresh} />}
           </div>
         </>
