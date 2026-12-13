@@ -634,3 +634,48 @@ def test_uc_b07_scoped_fields_private_submissions_and_read_only_cancellation(
     assert workflow_client.get(comments, headers=actor, params=private).json()["items"] == [
         accepted.json()
     ]
+
+
+def test_uc_b07_mention_options_authorization_and_submission_search(
+    workflow_client: TestClient,
+    workflow_scenario: WorkflowScenario,
+) -> None:
+    """Sibling assignee and non-participating admin get 404; q filters submissions by code."""
+    scenario = workflow_scenario
+    root_options = f"/api/tasks/{scenario.root_task.id}/mention-options"
+    private_a = {"assignment_id": scenario.parent_assignment_a.id, "type": "field"}
+
+    # Sibling assignee cannot read another assignment's private mention options.
+    assert (
+        workflow_client.get(
+            root_options, headers=auth_headers(scenario.assignee_b), params=private_a
+        ).status_code
+        == 404
+    )
+    # Non-participating workspace admin cannot read task mention options.
+    assert (
+        workflow_client.get(
+            root_options, headers=auth_headers(scenario.admin), params={"type": "field"}
+        ).status_code
+        == 404
+    )
+
+    sub_options = f"/api/tasks/{scenario.subtask.id}/mention-options"
+    sub_private = {
+        "assignment_id": scenario.subtask_assignment.id,
+        "type": "submission",
+        "q": scenario.sub_approved.public_code,
+    }
+    matched = workflow_client.get(
+        sub_options, headers=auth_headers(scenario.subtask_assignee), params=sub_private
+    )
+    assert matched.status_code == 200
+    assert [item["id"] for item in matched.json()["items"]] == [scenario.sub_approved.id]
+
+    empty = workflow_client.get(
+        sub_options,
+        headers=auth_headers(scenario.subtask_assignee),
+        params={**sub_private, "q": "NO-SUCH-SUBMISSION"},
+    )
+    assert empty.status_code == 200
+    assert empty.json()["items"] == []

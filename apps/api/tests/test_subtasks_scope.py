@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -15,9 +14,7 @@ from app.core.models import (
     TaskFieldScope,
     WorkspaceMember,
 )
-from app.modules.tasks.access import AssignmentAccess
 from app.modules.tasks.scope import resolve_task_field_scope
-from app.shared.errors import raise_api_error
 from tests.fixtures.workspace_workflow import (
     WorkflowScenario,
     auth_headers,
@@ -27,68 +24,6 @@ from tests.fixtures.workspace_workflow import (
 )
 
 __all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
-
-
-@pytest.fixture
-def patch_tv1_tv2_dependencies(
-    monkeypatch: pytest.MonkeyPatch,
-    workflow_sessions: sessionmaker[Session],
-) -> None:
-    """Provide local test doubles for TV1/TV2 stubs until their PRs merge."""
-    from app.modules.tasks import subtasks_service
-
-    def fake_get_assignment_access(
-        db: Session,
-        user_id: int,
-        assignment_id: int,
-    ) -> AssignmentAccess | None:
-        assignment = db.scalar(select(TaskAssignment).where(TaskAssignment.id == assignment_id))
-        if assignment is None:
-            return None
-        task = db.scalar(select(Task).where(Task.id == assignment.task_id))
-        if task is None:
-            return None
-        membership = db.scalar(
-            select(WorkspaceMember).where(
-                WorkspaceMember.workspace_id == task.workspace_id,
-                WorkspaceMember.user_id == user_id,
-            )
-        )
-        if membership is None:
-            return None
-        is_assigner = task.assigner_id == user_id
-        is_assignee = assignment.assignee_id == user_id
-        is_workspace_admin = membership.role == "admin"
-        if not (is_assigner or is_assignee or is_workspace_admin):
-            return None
-        return AssignmentAccess(
-            task=task,
-            assignment=assignment,
-            membership=membership,
-            is_assigner=is_assigner,
-            is_assignee=is_assignee,
-            is_workspace_admin=is_workspace_admin,
-        )
-
-    def fake_require_can_assign(
-        db: Session,
-        user_id: int,
-        workspace_id: int,
-    ) -> WorkspaceMember:
-        membership = db.scalar(
-            select(WorkspaceMember).where(
-                WorkspaceMember.workspace_id == workspace_id,
-                WorkspaceMember.user_id == user_id,
-            )
-        )
-        if membership is None:
-            raise_api_error(404, "WORKSPACE_NOT_FOUND", "Workspace not found.")
-        if membership.role != "admin" and not membership.can_assign:
-            raise_api_error(403, "FORBIDDEN", "Cannot assign in workspace.")
-        return membership
-
-    monkeypatch.setattr(subtasks_service, "get_assignment_access", fake_get_assignment_access)
-    monkeypatch.setattr(subtasks_service, "require_can_assign", fake_require_can_assign)
 
 
 def test_resolve_task_field_scope_root_and_nested_subtasks(
@@ -155,7 +90,6 @@ def test_resolve_task_field_scope_root_and_nested_subtasks(
 def test_subtask_options_and_list_pagination(
     workflow_client: TestClient,
     workflow_scenario: WorkflowScenario,
-    patch_tv1_tv2_dependencies: None,
 ) -> None:
     res = workflow_client.get(
         f"/api/assignments/{workflow_scenario.parent_assignment_a.id}/subtask-options",
@@ -187,7 +121,6 @@ def test_create_cross_workspace_subtask_freezes_readonly_and_emits_warnings(
     workflow_client: TestClient,
     workflow_sessions: sessionmaker[Session],
     workflow_scenario: WorkflowScenario,
-    patch_tv1_tv2_dependencies: None,
 ) -> None:
     # Share field_editable with workflow_scenario.subtask to trigger FIELD_OVERLAP.
     # and due_at later than root_task.due_at (triggers DUE_AFTER_PARENT).
@@ -241,7 +174,6 @@ def test_create_subtask_rejects_scope_escalation_and_cancelled_parent(
     workflow_client: TestClient,
     workflow_sessions: sessionmaker[Session],
     workflow_scenario: WorkflowScenario,
-    patch_tv1_tv2_dependencies: None,
 ) -> None:
     # Make subtask_assignee can_assign in ws_internal to test 3rd-tier delegation guard.
     with workflow_sessions.begin() as db:
@@ -312,3 +244,94 @@ def test_create_subtask_rejects_scope_escalation_and_cancelled_parent(
     )
     assert cancelled_res.status_code == 409
     assert cancelled_res.json()["detail"]["code"] == "PARENT_ASSIGNMENT_CANCELLED"
+
+
+def test_create_subtask_validation_auth_and_sibling_assignment_isolation(
+    workflow_client: TestClient,
+    workflow_sessions: sessionmaker[Session],
+    workflow_scenario: WorkflowScenario,
+) -> None:
+    """Cover INVALID_ASSIGNEE, INVALID_FIELD_SCOPE, non-assignee 403, and other-parent isolation."""
+    parent_a_id = workflow_scenario.parent_assignment_a.id
+    url = f"/api/assignments/{parent_a_id}/subtasks"
+    options_url = f"/api/assignments/{parent_a_id}/subtask-options"
+    base_payload = {
+        "workspace_id": workflow_scenario.ws_internal.id,
+        "title": "Kiểm tra điều kiện",
+        "assignee_ids": [workflow_scenario.subtask_assignee.id],
+        "editable_template_field_ids": [workflow_scenario.field_editable.id],
+        "readonly_template_field_ids": [],
+    }
+
+    # Non-assignee (assigner / admin) cannot fetch options or create subtasks.
+    for actor in (workflow_scenario.assigner, workflow_scenario.admin):
+        assert workflow_client.get(options_url, headers=auth_headers(actor)).status_code == 403
+        assert (
+            workflow_client.post(url, headers=auth_headers(actor), json=base_payload).status_code
+            == 403
+        )
+
+    # INVALID_ASSIGNEE: empty list, duplicate IDs, outsider.
+    for bad_assignees in (
+        [],
+        [workflow_scenario.subtask_assignee.id, workflow_scenario.subtask_assignee.id],
+        [workflow_scenario.outsider.id],
+    ):
+        res = workflow_client.post(
+            url,
+            headers=auth_headers(workflow_scenario.assignee_a),
+            json={**base_payload, "assignee_ids": bad_assignees},
+        )
+        assert res.status_code == 422
+        assert res.json()["detail"]["code"] == "INVALID_ASSIGNEE"
+
+    # INVALID_FIELD_SCOPE: empty editable, overlap editable/readonly, unknown field ID.
+    for editable, readonly in (
+        ([], [workflow_scenario.field_readonly.id]),
+        ([workflow_scenario.field_editable.id], [workflow_scenario.field_editable.id]),
+        ([999999], []),
+    ):
+        res = workflow_client.post(
+            url,
+            headers=auth_headers(workflow_scenario.assignee_a),
+            json={
+                **base_payload,
+                "editable_template_field_ids": editable,
+                "readonly_template_field_ids": readonly,
+            },
+        )
+        assert res.status_code == 422
+        assert res.json()["detail"]["code"] == "INVALID_FIELD_SCOPE"
+
+    # Subtask under another Parent Assignment (assignment_b) must not trigger FIELD_OVERLAP.
+    with workflow_sessions.begin() as db:
+        other_subtask = Task(
+            workspace_id=workflow_scenario.ws_internal.id,
+            assigner_id=workflow_scenario.assignee_b.id,
+            template_id=workflow_scenario.template.id,
+            parent_assignment_id=workflow_scenario.assignment_b.id,
+            title="Việc con của Khánh",
+            status="active",
+        )
+        db.add(other_subtask)
+        db.flush()
+        db.add(
+            TaskFieldScope(
+                task_id=other_subtask.id,
+                template_id=workflow_scenario.template.id,
+                template_field_id=workflow_scenario.field_editable.id,
+                access_mode="editable",
+            )
+        )
+        # Cancel assignee_a's own existing subtask so only other_subtask overlaps.
+        sub_a = db.get(Task, workflow_scenario.subtask.id)
+        assert sub_a is not None
+        sub_a.status = "cancelled"
+
+    ok_res = workflow_client.post(
+        url,
+        headers=auth_headers(workflow_scenario.assignee_a),
+        json=base_payload,
+    )
+    assert ok_res.status_code == 201
+    assert ok_res.json()["warnings"] == []
