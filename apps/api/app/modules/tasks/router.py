@@ -43,6 +43,9 @@ from app.modules.tasks.service import (
 )
 from app.shared.pagination import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, Page
 
+# Demo feeds ship ~20 rows so the UI can exercise its "load more" path.
+MOCK_PAGE_LIMIT = 8
+
 # Owner: TV2 (UC-B01 create task, UC-B02 my assignments/detail, UC-B08 progress/cancel/reassign).
 router = APIRouter(prefix="/api", tags=["tasks"])
 
@@ -184,6 +187,11 @@ def get_mock_task_progress(task_id: int, _: MockMode) -> TaskProgressMock:
 
 
 @router.get("/workspaces/{workspace_id}/tasks/mock", response_model=Page[MockTaskSummary])
-def get_mock_workspace_tasks(workspace_id: int, _: MockMode) -> Page[MockTaskSummary]:
-    """Static Workspace Task list for local demos (404 outside development)."""
-    return workspace_tasks_payload(workspace_id)
+def get_mock_workspace_tasks(
+    workspace_id: int,
+    _: MockMode,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = MOCK_PAGE_LIMIT,
+    cursor: str | None = None,
+) -> Page[MockTaskSummary]:
+    """Paged Workspace Task list for local demos (404 outside development)."""
+    return workspace_tasks_payload(workspace_id, cursor, limit)

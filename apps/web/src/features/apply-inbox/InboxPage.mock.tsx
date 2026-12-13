@@ -92,7 +92,7 @@ export function InboxPageMock() {
                   setLocalItems((previous) => markRead(previous ?? data?.items ?? [], item.id))
                 }
               >
-                <strong>{item.read ? item.title : `● ${item.title}`}</strong>
+                <span className="fapp-row-title">{item.read ? item.title : `● ${item.title}`}</span>
                 <span className="fapp-section-help">{item.body}</span>
               </button>
               <div className="fapp-toolbar">

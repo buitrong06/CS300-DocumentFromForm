@@ -82,8 +82,8 @@ export function OverviewScreen() {
                 {assignerTasks.map((t) => (
                   <div key={t.name} className="fapp-row-item">
                     <div>
-                      <Link to={t.to} style={{ fontWeight: 600, color: '#111827', textDecoration: 'none' }}>{t.name}</Link>
-                      <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 4 }}>{t.deadline}</div>
+                      <Link to={t.to} className="fapp-row-title">{t.name}</Link>
+                      <div className="fapp-row-sub" style={{ marginTop: 4 }}>{t.deadline}</div>
                     </div>
                     <div style={{ fontSize: 13.5, color: '#475569' }}>{t.assignee}</div>
                     <span className={`fapp-chip ${t.chip}`}>{t.status}</span>
@@ -97,10 +97,10 @@ export function OverviewScreen() {
               <div className="fapp-row-list">
                 {updates.map((u) => (
                   <div key={u.note} className="fapp-row-item" style={{ justifyContent: 'flex-start', alignItems: 'flex-start' }}>
-                    <div className="fapp-avatar" style={{ width: 32, height: 32, borderRadius: '50%' }}>{u.initial}</div>
+                    <div className="fapp-avatar fapp-avatar-circle fapp-avatar-sm">{u.initial}</div>
                     <div>
-                      <div style={{ fontSize: 13.5, color: '#111827', fontWeight: 500 }}>{u.note}</div>
-                      <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>{u.time}</div>
+                      <div className="fapp-row-activity-title">{u.note}</div>
+                      <div className="fapp-row-activity-time" style={{ marginTop: 4 }}>{u.time}</div>
                     </div>
                   </div>
                 ))}
@@ -123,8 +123,8 @@ export function OverviewScreen() {
             {assigneeTasks.map((t) => (
               <div key={t.name} className="fapp-row-item">
                 <div>
-                  <div style={{ fontWeight: 600, color: '#111827' }}>{t.name}</div>
-                  <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 4 }}>{t.deadline}</div>
+                  <div className="fapp-row-title">{t.name}</div>
+                  <div className="fapp-row-sub" style={{ marginTop: 4 }}>{t.deadline}</div>
                 </div>
                 <Link to={t.to} className="fapp-btn fapp-btn-secondary">{t.action}</Link>
               </div>

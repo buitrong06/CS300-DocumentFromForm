@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.contracts._base import ContractModel, EntityId
@@ -10,8 +10,10 @@ from app.modules.auth.dependencies import CurrentUserId
 from app.modules.demo.guard import require_mock_mode
 from app.modules.demo.mock_data import (
     MockMembers,
+    MockWorkspaceDetail,
     MockWorkspaces,
     members_payload,
+    workspace_detail_payload,
     workspaces_payload,
 )
 from app.modules.workspaces import service
@@ -22,6 +24,8 @@ router = APIRouter(prefix="/api", tags=["workspaces"])
 
 Database = Annotated[Session, Depends(get_db)]
 PageLimit = Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)]
+# Demo feeds ship ~20 rows so the UI can exercise its "load more" path.
+MOCK_PAGE_LIMIT = 8
 MockMode = Annotated[None, Depends(require_mock_mode)]
 
 
@@ -39,16 +43,33 @@ class WorkspaceMemberUpdate(ContractModel):
 
 
 @router.get("/workspaces/mock", response_model=MockWorkspaces)
-def get_mock_workspaces(_: MockMode) -> MockWorkspaces:
-    """Static workspace cards for local demos (404 outside development)."""
-    return workspaces_payload()
+def get_mock_workspaces(
+    _: MockMode,
+    limit: PageLimit = MOCK_PAGE_LIMIT,
+    cursor: str | None = None,
+) -> MockWorkspaces:
+    """Paged workspace cards for local demos (404 outside development)."""
+    return workspaces_payload(cursor, limit)
+
+
+@router.get("/workspaces/{workspace_id}/mock", response_model=MockWorkspaceDetail)
+def get_mock_workspace(workspace_id: int, _: MockMode) -> MockWorkspaceDetail:
+    """Static Workspace detail for local demos (404 outside development or unknown id)."""
+    payload = workspace_detail_payload(workspace_id)
+    if payload is None:
+        raise HTTPException(status_code=404, detail="Workspace minh hoạ không tồn tại.")
+    return payload
 
 
 @router.get("/workspaces/{workspace_id}/members/mock", response_model=MockMembers)
-def get_mock_workspace_members(workspace_id: int, _: MockMode) -> MockMembers:
-    """Static member table for local demos (404 outside development)."""
-    del workspace_id  # The demo payload is shared across workspaces.
-    return members_payload()
+def get_mock_workspace_members(
+    workspace_id: int,
+    _: MockMode,
+    limit: PageLimit = MOCK_PAGE_LIMIT,
+    cursor: str | None = None,
+) -> MockMembers:
+    """Paged member table for local demos (404 outside development)."""
+    return members_payload(workspace_id, cursor, limit)
 
 
 @router.get("/workspaces")

@@ -1,0 +1,121 @@
+import type { FormEvent, ReactNode } from "react";
+
+import { WorkspaceRow, type WorkspaceRowView } from "../components/WorkspaceRow";
+
+export interface WorkspacesListViewProps {
+  /** Rows to render; the demo badge, if any, rides along in `trailing`. */
+  items: WorkspaceRowView[];
+  loading: boolean;
+  /** Human-readable load failure; render it inside the list card. */
+  error: string | null;
+  loadingMore: boolean;
+  hasMore: boolean;
+  onRetry: () => void;
+  onLoadMore: () => void;
+  /** Shown above the form while demo data is on (mock note). */
+  notice?: ReactNode;
+  create: {
+    value: string;
+    onChange: (value: string) => void;
+    onSubmit: () => void;
+    pending: boolean;
+    error: string | null;
+  };
+}
+
+/**
+ * `/app/workspaces` body shared by the real and demo data sources: the page
+ * header comes from FigmaApp, this renders the card, the inline create form and
+ * the workspace rows.
+ */
+export function WorkspacesListView({
+  items,
+  loading,
+  error,
+  loadingMore,
+  hasMore,
+  onRetry,
+  onLoadMore,
+  notice,
+  create,
+}: WorkspacesListViewProps) {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    create.onSubmit();
+  };
+
+  return (
+    <section aria-label="Quản lí không gian làm việc">
+      {notice}
+      <div className="fapp-card">
+        <div style={{ marginBottom: 20 }}>
+          <div className="fapp-section-title"> Tạo Không gian làm việc</div>
+        </div>
+
+        <form className="fapp-inline-form" aria-label="Tạo không gian làm việc" onSubmit={submit}>
+          <label className="fapp-field-group">
+            <span className="fapp-field-label">Tên không gian</span>
+            <input
+              className="fapp-input"
+              required
+              maxLength={255}
+              placeholder="Phòng hành chính"
+              value={create.value}
+              disabled={create.pending}
+              onChange={(event) => create.onChange(event.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            className="fapp-btn fapp-btn-primary"
+            disabled={create.pending || !create.value.trim()}
+          >
+            {create.pending ? "Đang tạo…" : "Tạo không gian làm việc"}
+          </button>
+        </form>
+        {create.error && <p role="alert">{create.error}</p>}
+      </div>
+
+      <div className="fapp-card">
+        <div style={{ marginBottom: 20 }}>
+          <div className="fapp-section-title"> Các không gian đang có </div>
+        </div>
+        {loading && <p role="status">Đang tải không gian làm việc…</p>}
+        {Boolean(error) && (
+          <div role="alert">
+            <p>{error}</p>
+            <button type="button" className="fapp-btn fapp-btn-secondary" onClick={onRetry}>
+              Tải lại
+            </button>
+          </div>
+        )}
+        {!loading && !error && items.length === 0 && (
+          <p>Bạn chưa tham gia không gian làm việc nào.</p>
+        )}
+
+        <div style={{ marginTop: 24 }}>
+          {items.length > 0 && (
+            <ul className="fapp-row-list">
+              {items.map((workspace) => (
+                <WorkspaceRow key={workspace.id} workspace={workspace} />
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {hasMore && (
+          <div className="fapp-toolbar" style={{ marginTop: 16 }}>
+            <button
+              type="button"
+              className="fapp-btn fapp-btn-secondary"
+              disabled={loadingMore}
+              onClick={onLoadMore}
+            >
+              {loadingMore ? "Đang tải thêm…" : "Tải thêm"}
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

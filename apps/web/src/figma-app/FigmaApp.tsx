@@ -11,10 +11,7 @@ import { FormFillingScreen } from './screens/FormFillingScreen';
 import { ContentCheckResultScreen } from './screens/ContentCheckResultScreen';
 import { ExportDocumentScreen } from './screens/ExportDocumentScreen';
 import { PresetsScreen } from './screens/PresetsScreen';
-import { TeamScreen } from './screens/TeamScreen';
 import { LoginScreen, ProfileScreen, WorkspaceScreen } from './screens/AccountScreens';
-import './styles.css';
-import './pa04.css';
 
 const TemplateImportPage = lazy(async () => {
   const module = await import('../features/template-authoring/TemplateImportPage');
@@ -93,7 +90,6 @@ const META_BY_PATH: Record<string, PageMeta> = {
   '/app/tasks/check': { breadcrumb: 'Không gian làm việc / Kết quả kiểm tra', title: 'Kết quả kiểm tra nội dung', sub: 'Xem lỗi xác định, cảnh báo ngữ nghĩa và bằng chứng cho từng kết quả.' },
   '/app/tasks/export': { breadcrumb: 'Không gian làm việc / Xuất tài liệu', title: 'Xuất tài liệu', sub: 'Chọn định dạng và tải tài liệu đã được kiểm tra.' },
   '/app/presets': { breadcrumb: 'Workspace / Preset', title: 'Thư viện preset', sub: 'Quy chuẩn định dạng để tạo mẫu và dựng file xuất.' },
-  '/app/team': { breadcrumb: 'Workspace / Nhóm', title: 'Nhóm và workspace', sub: 'Giao việc, trao đổi và theo dõi tài liệu trong workspace.' },
   '/app/inbox': { breadcrumb: 'Thông báo', title: 'Thông báo', sub: 'Cập nhật giao việc, bài nộp, duyệt, hủy việc và thảo luận.' },
   '/app/workspace': { breadcrumb: 'Tài khoản / Workspace', title: 'Chọn workspace', sub: 'Chọn nơi bạn muốn làm việc.' },
   '/app/profile': { breadcrumb: 'Tài khoản / Hồ sơ', title: 'Hồ sơ cá nhân', sub: 'Quản lý thông tin tài khoản và workspace.' },
@@ -107,6 +103,7 @@ function resolvePageMeta(pathname: string): PageMeta {
   if (matchPath('/app/workspaces/:workspaceId', pathname)) {
     return { breadcrumb: 'Không gian làm việc / Chi tiết', title: 'Chi tiết Workspace' };
   }
+  if (matchPath('/app/team', pathname)) return META_BY_PATH['/app/workspaces'];
   if (matchPath('/app/tasks/:taskId/submissions/:submissionId', pathname)) {
     return { breadcrumb: 'Công việc / Bài nộp', title: 'Chi tiết bài nộp' };
   }
@@ -188,7 +185,8 @@ export function FigmaApp() {
               <Route path="tasks/:taskId/submissions/:submissionId" element={<SubmissionDetailPage />} />
               <Route path="tasks/:taskId" element={<TaskDetailPage />} />
               <Route path="presets" element={<PresetsScreen />} />
-              <Route path="team" element={<TeamScreen onNotify={notify} />} />
+              {/* The group screen now lives inside each Workspace: keep old bookmarks working. */}
+              <Route path="team" element={<Navigate to="/app/workspaces" replace />} />
               <Route path="inbox" element={<InboxPage />} />
               <Route path="workspace" element={<WorkspaceScreen />} />
               <Route path="profile" element={<ProfileScreen />} />

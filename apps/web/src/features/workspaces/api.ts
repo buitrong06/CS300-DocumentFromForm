@@ -5,9 +5,10 @@ import type {
   Page,
   TaskCommentView,
   WorkspaceMemberView,
+  WorkspaceRole,
   WorkspaceView,
 } from "../../shared/api/contracts";
-import { apiJson, apiVoid } from "../../shared/api/http";
+import { ApiError, apiJson, apiVoid } from "../../shared/api/http";
 
 export interface MentionOption {
   type: MentionType;
@@ -17,7 +18,7 @@ export interface MentionOption {
 
 const workspacesPath = "/api/workspaces";
 
-function withQuery(path: string, query: Record<string, string | number | null>): string {
+export function withQuery(path: string, query: Record<string, string | number | null>): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value !== null) params.set(key, String(value));
@@ -47,6 +48,54 @@ export function listWorkspaceMembers(id: EntityId, cursor: string | null, signal
     withQuery(`${workspacesPath}/${id}/members`, { cursor }), { signal },
   );
 }
+
+/**
+ * Workspace detail while demo mode is on.
+ *
+ * `GET /api/workspaces/{id}/mock` is the dev-only twin; when an older backend
+ * has not shipped it yet, the card from `/api/workspaces/mock` is mapped into the
+ * same `WorkspaceView` shape so the demo list → detail navigation still works.
+ */
+export async function getWorkspaceDemo(
+  id: EntityId, signal?: AbortSignal,
+): Promise<WorkspaceView> {
+  try {
+    return await apiJson<WorkspaceView>(`${workspacesPath}/${id}/mock`, { signal });
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.status === 404) return findMockWorkspace(id);
+    throw failure;
+  }
+}
+
+async function findMockWorkspace(id: EntityId): Promise<WorkspaceView> {
+  const page = await apiJson<{ items?: MockWorkspaceCard[] }>(`${workspacesPath}/mock`);
+  const card = page.items?.find((item) => item.id === id);
+  if (!card) throw new ApiError("Workspace minh hoạ không tồn tại.", 404);
+  return mockWorkspaceView(card);
+}
+
+interface MockWorkspaceCard {
+  id: number;
+  name: string;
+  role?: string;
+  member_count?: number;
+}
+
+/** Demo card → `WorkspaceView`; every demo viewer administers the workspace. */
+export function mockWorkspaceView(card: MockWorkspaceCard): WorkspaceView {
+  const role: WorkspaceRole = card.role === "admin" ? "admin" : "member";
+  return {
+    id: card.id,
+    name: card.name,
+    slug: `mock-workspace-${card.id}`,
+    created_at: DEMO_REFERENCE_NOW,
+    membership: { role, can_assign: true },
+    capabilities: { can_manage_members: true, can_assign: true },
+  };
+}
+
+/** Fixed timestamp so demo payloads stay deterministic (mirrors the backend mock reference). */
+const DEMO_REFERENCE_NOW = "2026-12-05T09:15:00Z";
 
 export function addWorkspaceMember(id: EntityId, email: string, canAssign: boolean) {
   return apiJson<WorkspaceMemberView>(

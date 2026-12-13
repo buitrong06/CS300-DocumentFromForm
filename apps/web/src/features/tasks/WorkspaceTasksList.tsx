@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import type { AssignmentStatus, EntityId, TaskStatus } from "../../shared/api/contracts";
 import { useDemoMode } from "../../figma-app/demoMode";
 import { MockBadge } from "../../shared/demo/MockBadge";
+import { loadAllPages } from "../../shared/demo/mockData";
 import { listWorkspaceTasks } from "./api";
 import { TaskCard } from "./TaskCard";
 import type { TaskCardItem } from "./types";
@@ -35,12 +36,21 @@ export function WorkspaceTasksList({ workspaceId }: WorkspaceTasksListProps) {
       }
       setError(null);
       try {
-        const page = await listWorkspaceTasks(workspaceId, {
-          status: statusFilter || undefined,
-          assignment_status: assignmentStatus || undefined,
-          overdue: overdueOnly ? true : undefined,
-          cursor: cursor ?? undefined,
-        });
+        // Demo mode has no Assignment rows to filter on and ships ~20 Tasks:
+        // pull the whole `/mock` feed so the list scrolls like the real one.
+        const page = demoMode
+          ? {
+              items: (await loadAllPages<{ items?: TaskCardItem[] }>(
+                `/api/workspaces/${workspaceId}/tasks`,
+              )).items ?? [],
+              next_cursor: null,
+            }
+          : await listWorkspaceTasks(workspaceId, {
+              status: statusFilter || undefined,
+              assignment_status: assignmentStatus || undefined,
+              overdue: overdueOnly ? true : undefined,
+              cursor: cursor ?? undefined,
+            });
         setTasks((prev) => (isLoadMore ? [...prev, ...page.items] : page.items));
         setNextCursor(page.next_cursor);
       } catch (err: unknown) {
@@ -50,7 +60,7 @@ export function WorkspaceTasksList({ workspaceId }: WorkspaceTasksListProps) {
         setLoadingMore(false);
       }
     },
-    [workspaceId, statusFilter, assignmentStatus, overdueOnly],
+    [workspaceId, statusFilter, assignmentStatus, overdueOnly, demoMode],
   );
 
   useEffect(() => {

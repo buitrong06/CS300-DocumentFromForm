@@ -115,10 +115,10 @@ export function TaskDiscussionMock({
           <ul className="fapp-row-list">
             {[...(data?.channels[activeChannel] ?? []), ...posted[activeChannel]].map((message) => (
               <li className="fapp-row-item" key={message.id}>
-                <div>
-                  <strong>{message.author_name}</strong>
-                  {message.mine && <span className="fapp-chip fapp-chip-gray">Bạn</span>}
+                <div className="fapp-row-activity">
+                  <div className="fapp-row-title">{message.author_name}</div>
                   <p>{message.body}</p>
+                  {message.mine && <span className="fapp-chip fapp-chip-gray">Bạn</span>}
                 </div>
                 <span className="fapp-section-help">
                   {new Date(message.created_at).toLocaleString("vi-VN")}

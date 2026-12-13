@@ -68,7 +68,7 @@ describe("Group B placeholders", () => {
     expect(inbox).not.toContain("MOCK_DATA");
 
     const workspaces = withRouter(<WorkspacesPage />, "/app/workspaces", "/app/workspaces");
-    expect(workspaces).toContain("Không gian làm việc");
+    expect(workspaces).toContain("Các không gian đang có");
     expect(workspaces).not.toContain("MOCK_DATA");
 
     const discussion = withRouter(
@@ -87,8 +87,10 @@ describe("Group B placeholders", () => {
     ).toContain("MOCK_DATA");
     expect(withRouter(<ApplyTab taskId={5} />)).toContain("MOCK_DATA");
     expect(withRouter(<InboxPage />, "/app/inbox", "/app/inbox")).toContain("MOCK_DATA");
+    // The workspace list card is server-rendered with a note; the amber badge rides on
+    // each loaded row, so the note is what proves the demo branch rendered.
     expect(withRouter(<WorkspacesPage />, "/app/workspaces", "/app/workspaces")).toContain(
-      "MOCK_DATA",
+      "Workspace tạo ở đây chỉ tồn tại trên màn hình minh hoạ.",
     );
     expect(
       withRouter(
@@ -102,6 +104,26 @@ describe("Group B placeholders", () => {
         </MemoryRouter>,
       ),
     ).toContain("MOCK_DATA");
+  });
+
+  it("renders the same structural classes in demo and real Workspace screens", () => {
+    setDemoMode(true);
+    const demo = withRouter(<WorkspacesPage />, "/app/workspaces", "/app/workspaces");
+    setDemoMode(false);
+    const real = withRouter(<WorkspacesPage />, "/app/workspaces", "/app/workspaces");
+    const structural = (html: string) =>
+      [...new Set(html.match(/class="([^"]*)"/g) ?? [])]
+        .map((match) => match.slice(7, -1).split(" ").filter((name) => name.startsWith("fapp-")))
+        .flat()
+        .sort();
+
+    const demoClasses = structural(demo);
+    const realClasses = structural(real);
+    expect(demoClasses).toEqual(expect.arrayContaining(["fapp-card", "fapp-input", "fapp-btn-primary"]));
+    expect(realClasses).toEqual(expect.arrayContaining(["fapp-card", "fapp-input", "fapp-btn-primary"]));
+    // The demo note is the only demo-only class; nothing uses another design source.
+    expect(demoClasses.filter((name) => !realClasses.includes(name))).toEqual(["fapp-demo-note"]);
+    expect(real).not.toContain("workspace-flow");
   });
 
   it("falls back to the real empty state once non-development is detected", () => {

@@ -12,7 +12,6 @@ import { WorkspaceSignIn } from "./WorkspaceSignIn";
 import { createTaskComment, listMentionOptions, listTaskComments, type MentionOption } from "./api";
 import { commentSegments, insertMention, mentionsAfterEdit } from "./commentMentions";
 import { usePagedList } from "./usePagedList";
-import "./workspaces.css";
 
 export interface TaskDiscussionProps {
   taskId: EntityId;

@@ -62,7 +62,7 @@ export function InboxScreen() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {msgs.map((m, idx) => (
             <div key={idx} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-              <div className="fapp-avatar" style={{ width: 34, height: 34, borderRadius: '50%' }}>{m.initial}</div>
+              <div className="fapp-avatar fapp-avatar-circle fapp-avatar-sm">{m.initial}</div>
               <div style={{ flex: 1 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 600 }}>
                   <span>{m.sender}</span>

@@ -8,7 +8,6 @@ import { ApplyTabMock } from "./ApplyTab.mock";
 import { getApplyOptions } from "./api";
 import { ApplyFieldCard } from "./ApplyFieldCard";
 import type { ApplyOptions } from "./types";
-import "./apply-inbox.css";
 
 export interface ApplyTabProps {
   taskId: EntityId;

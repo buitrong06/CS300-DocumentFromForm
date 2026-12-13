@@ -20,6 +20,7 @@ from app.contracts.workspace_workflow import (
     TaskStatus,
     TaskSummary,
 )
+from app.modules.demo.mock_data import page_mock
 from app.modules.templates.lifecycle import TemplateSummary
 from app.shared.pagination import Page
 
@@ -298,28 +299,56 @@ def task_progress_payload(task_id: int) -> TaskProgressMock:
     )
 
 
-def workspace_tasks_payload(workspace_id: int) -> Page[MockTaskSummary]:
-    del workspace_id  # The demo list is shared across workspaces.
-    return Page[MockTaskSummary](
-        items=[
-            _my_task_summary(),
+_MOCK_TASK_TITLES: list[tuple[str, str]] = [
+    ("Lập tờ trình kinh phí MHX", "active"),
+    ("Kế hoạch truyền thông quý IV", "active"),
+    ("Báo cáo tổng kết năm", "cancelled"),
+    ("Dự thảo quy chế chi tiêu nội bộ", "active"),
+    ("Tờ trình mua sắm thiết bị", "active"),
+    ("Kế hoạch tổ chức hội thảo", "active"),
+    ("Báo cáo tài chính quý III", "active"),
+    ("Đề án chuyển đổi số", "active"),
+    ("Biên bản họp Ban Thường vụ", "active"),
+    ("Kế hoạch kiểm tra nội bộ", "cancelled"),
+    ("Tờ trình bổ nhiệm nhân sự", "active"),
+    ("Báo cáo thực hiện nhiệm vụ", "active"),
+    ("Dự thảo thông báo nghỉ lễ", "active"),
+    ("Kế hoạch đào tạo cán bộ", "active"),
+    ("Tờ trình thanh quyết toán", "active"),
+    ("Báo cáo đánh giá chỉ số hài lòng", "cancelled"),
+    ("Kế hoạch phối hợp liên ngành", "active"),
+    ("Tờ trình điều chỉnh dự toán", "active"),
+    ("Báo cáo rà soát văn bản", "active"),
+    ("Kế hoạch tuyên truyền pháp luật", "active"),
+]
+
+MOCK_WORKSPACE_TASK_COUNT = 20
+
+
+def mock_workspace_task_rows(workspace_id: int) -> list[MockTaskSummary]:
+    """The full demo Task list of one Workspace, newest first and varied per id."""
+    shift = max(workspace_id - 1, 0) % len(_MOCK_TASK_TITLES)
+    rotated = _MOCK_TASK_TITLES[shift:] + _MOCK_TASK_TITLES[:shift]
+    rows: list[MockTaskSummary] = []
+    for index, (title, status) in enumerate(rotated):
+        # Newest first: the first row was created an hour ago, then +13h each.
+        rows.append(
             _card_summary(
-                task_id=2,
-                title="Kế hoạch truyền thông quý IV",
-                status="active",
-                due_at=_at(24),
-                created_hours_ago=80,
-            ),
-            _card_summary(
-                task_id=3,
-                title="Báo cáo tổng kết năm",
-                status="cancelled",
-                due_at=None,
-                created_hours_ago=200,
-            ),
-        ],
-        next_cursor=None,
-    )
+                task_id=workspace_id * 100 + index + 1,
+                title=title,
+                status=status,
+                due_at=(REFERENCE_NOW + timedelta(days=3 + (index % 9))) if index % 4 else None,
+                created_hours_ago=1 + index * 13,
+            )
+        )
+    return rows
+
+
+def workspace_tasks_payload(
+    workspace_id: int, cursor: str | None = None, limit: int = 8
+) -> Page[MockTaskSummary]:
+    page, next_cursor = page_mock(mock_workspace_task_rows(workspace_id), cursor, limit)
+    return Page[MockTaskSummary](items=page, next_cursor=next_cursor)
 
 
 def templates_payload() -> list[TemplateSummary]:

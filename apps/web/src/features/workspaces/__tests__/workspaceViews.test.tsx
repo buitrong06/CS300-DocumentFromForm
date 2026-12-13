@@ -5,22 +5,29 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { WorkspaceMemberView, WorkspaceView } from "../../../shared/api/contracts";
 import { ApiError } from "../../../shared/api/http";
+import type { TaskCardItem } from "../../tasks/types";
 import { WorkspaceDetailPage } from "../WorkspaceDetailPage";
 import { WorkspacesPage } from "../WorkspacesPage";
 import {
   addWorkspaceMember, createWorkspace, getWorkspace, listWorkspaceMembers,
   listWorkspaces, removeWorkspaceMember,
 } from "../api";
+import { listWorkspaceTasks } from "../../tasks/api";
 import { click, createTestView, typeText } from "./dom";
 
 vi.mock("../api", () => ({
   addWorkspaceMember: vi.fn(),
   createWorkspace: vi.fn(),
   getWorkspace: vi.fn(),
+  getWorkspaceDemo: vi.fn(),
   listWorkspaceMembers: vi.fn(),
   listWorkspaces: vi.fn(),
   removeWorkspaceMember: vi.fn(),
   updateWorkspaceMember: vi.fn(),
+}));
+
+vi.mock("../../tasks/api", () => ({
+  listWorkspaceTasks: vi.fn(),
 }));
 
 const workspace: WorkspaceView = {
@@ -37,6 +44,18 @@ const admin: WorkspaceMemberView = {
 const member: WorkspaceMemberView = {
   user_id: 9, display_name: "Thành viên Bình", role: "member", can_assign: false, is_active: true,
 };
+const task = (id: number, title: string): TaskCardItem => ({
+  id,
+  workspace_id: 8,
+  workspace_name: "Ban tổ chức",
+  template_id: 3,
+  template_name: "Tờ trình kinh phí",
+  title,
+  kind: "task",
+  status: "active",
+  due_at: "2026-12-20T09:00:00Z",
+  created_at: `2026-12-0${id}T08:00:00Z`,
+});
 
 const view = createTestView();
 
@@ -45,13 +64,20 @@ beforeEach(() => {
   vi.mocked(listWorkspaces).mockResolvedValue({ items: [], next_cursor: null });
   vi.mocked(getWorkspace).mockResolvedValue(workspace);
   vi.mocked(listWorkspaceMembers).mockResolvedValue({ items: [admin, member], next_cursor: null });
+  vi.mocked(listWorkspaceTasks).mockResolvedValue({ items: [], next_cursor: null });
 });
 
-function openMembers() {
+function openDetail(path = "/app/workspaces/8?tab=members") {
   return view.render(
-    <MemoryRouter initialEntries={["/app/workspaces/8?tab=members"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes><Route path="/app/workspaces/:workspaceId" element={<WorkspaceDetailPage />} /></Routes>
     </MemoryRouter>,
+  );
+}
+
+function memberRow(name: string) {
+  return [...view.container.querySelectorAll("li.fapp-row-item")].find((row) =>
+    row.textContent?.includes(name)
   );
 }
 
@@ -62,12 +88,41 @@ describe("UC-B01 Workspaces", () => {
       field_errors: [{ field: "name", code: "INVALID_WORKSPACE_NAME", message: "Tên không hợp lệ." }],
     }));
     await view.render(<MemoryRouter><WorkspacesPage /></MemoryRouter>);
-    const input = view.element<HTMLInputElement>("input[required]");
+    const input = view.element<HTMLInputElement>('[aria-label="Tên không gian làm việc mới"]');
     await typeText(input, "Ban điều phối");
-    await click(view.button("Tạo không gian làm việc"));
+    await click(view.button("Tạo"));
     expect(createWorkspace).toHaveBeenCalledWith("Ban điều phối");
     expect(view.element('[role="alert"]').textContent).toBe("Tên Workspace không hợp lệ.");
     expect(input.value).toBe("Ban điều phối");
+  });
+
+  it("renders the workspace list with the shared fapp card, input and row classes", async () => {
+    vi.mocked(listWorkspaces).mockResolvedValue({
+      items: [workspace, { ...workspace, id: 9, name: "Đội Kinh phí", membership: { role: "member", can_assign: false } }],
+      next_cursor: null,
+    });
+    await view.render(<MemoryRouter><WorkspacesPage /></MemoryRouter>);
+
+    expect(view.element(".fapp-card .fapp-section-title").textContent).toBe("Tạo không gian làm việc mới");
+    expect(view.element<HTMLInputElement>("form input").classList.contains("fapp-input")).toBe(true);
+    expect(view.button("Tạo").classList.contains("fapp-btn-primary")).toBe(true);
+
+    const rows = [...view.container.querySelectorAll("ul.fapp-row-list > li.fapp-row-item")];
+    expect(rows).toHaveLength(2);
+    // Avatar initial of the last name word, clickable title, creation date, role chip.
+    expect(rows[0]?.querySelector(".fapp-avatar-circle")?.textContent).toBe("C");
+    expect(rows[0]?.querySelector("a.fapp-row-title")?.getAttribute("href")).toBe("/app/workspaces/8");
+    expect(rows[0]?.querySelector(".fapp-row-sub")?.textContent).toBe("Tạo ngày 06/12/2026");
+    expect(rows[0]?.querySelector(".fapp-chip-violet")?.textContent).toBe("Quản trị viên");
+    expect(rows[1]?.querySelector(".fapp-chip-gray")?.textContent).toBe("Thành viên");
+    // No member count is invented when the list API has none.
+    expect(rows[0]?.textContent).not.toContain("thành viên");
+  });
+
+  it("keeps the empty state in the list card", async () => {
+    await view.render(<MemoryRouter><WorkspacesPage /></MemoryRouter>);
+    expect(view.container.textContent).toContain("Bạn chưa tham gia không gian làm việc nào.");
+    expect(view.container.querySelector(".fapp-pager")).toBeNull();
   });
 
   it("hides membership actions for a viewer without the management capability", async () => {
@@ -76,18 +131,18 @@ describe("UC-B01 Workspaces", () => {
       membership: { role: "member", can_assign: true },
       capabilities: { can_manage_members: false, can_assign: true },
     });
-    await openMembers();
+    await openDetail();
     expect(view.container.textContent).toContain(member.display_name);
     expect(view.container.querySelector('input[type="email"]')).toBeNull();
     expect(view.container.querySelector('input[type="checkbox"]')).toBeNull();
     expect(view.container.querySelector(`[aria-label="Gỡ ${member.display_name}"]`)).toBeNull();
+    // The invite action is only offered to member managers.
+    expect(view.container.textContent).not.toContain("Mời thành viên");
   });
 
   it("shows admins' role-based permission even when their membership flag is false", async () => {
-    await openMembers();
-    const adminRow = [...view.container.querySelectorAll("li")].find((row) =>
-      row.textContent?.includes(admin.display_name)
-    );
+    await openDetail();
+    const adminRow = memberRow(admin.display_name);
     expect(adminRow?.textContent).toContain("Có quyền giao việc theo vai trò quản trị viên");
     expect(adminRow?.querySelector('input[type="checkbox"]')).toBeNull();
     expect(view.element<HTMLInputElement>(`[aria-label="Quyền giao việc của ${member.display_name}"]`).checked).toBe(false);
@@ -98,7 +153,7 @@ describe("UC-B01 Workspaces", () => {
     vi.mocked(removeWorkspaceMember).mockImplementation(async () => {
       vi.mocked(listWorkspaceMembers).mockResolvedValue({ items: [admin], next_cursor: null });
     });
-    await openMembers();
+    await openDetail();
     const remove = view.element<HTMLButtonElement>(`[aria-label="Gỡ ${member.display_name}"]`);
     await click(remove);
     expect(view.element('[aria-label="Xác nhận gỡ thành viên"]').textContent).toContain(member.display_name);
@@ -114,7 +169,7 @@ describe("UC-B01 Workspaces", () => {
   it.each([422, 409])("preserves the add-member form after API error %i", async (status) => {
     const error = new ApiError("Không thể thêm thành viên.", status);
     vi.mocked(addWorkspaceMember).mockRejectedValue(error);
-    await openMembers();
+    await openDetail();
     const email = view.element<HTMLInputElement>('input[type="email"]');
     await typeText(email, "binh@example.test");
     const canAssign = view.element<HTMLInputElement>('form input[type="checkbox"]');
@@ -124,5 +179,62 @@ describe("UC-B01 Workspaces", () => {
     expect(view.element('[role="alert"]').textContent).toBe(error.message);
     expect(email.value).toBe("binh@example.test");
     expect(canAssign.checked).toBe(true);
+  });
+
+  it("wears the same design as the demo: header chips, tabs and member rows", async () => {
+    await openDetail("/app/workspaces/8?tab=members");
+    const header = view.element(".fapp-card");
+    expect(header.textContent).toContain(workspace.name);
+    expect(header.textContent).toContain("2 thành viên");
+    expect(header.textContent).toContain("Quản trị viên");
+    expect(header.querySelector("a.fapp-btn-primary")?.getAttribute("href")).toBe("/app/workspaces/8?tab=members");
+
+    const tabs = [...view.container.querySelectorAll('[role="tab"]')];
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Tổng quan", "Công việc", "Thành viên"]);
+    expect(tabs.map((tab) => tab.getAttribute("aria-selected"))).toEqual(["false", "false", "true"]);
+
+    expect(memberRow(member.display_name)?.querySelector(".fapp-avatar-circle")?.textContent).toBe("B");
+    expect(view.container.querySelector(".fapp-table")).toBeNull();
+    expect(view.button("Thêm thành viên").classList.contains("fapp-btn-primary")).toBe(true);
+  });
+
+  it("opens the group overview by default with members and the latest tasks", async () => {
+    vi.mocked(listWorkspaceTasks).mockResolvedValue({
+      items: [task(1, "Lập tờ trình kinh phí"), task(2, "Kế hoạch truyền thông"), task(3, "Báo cáo tổng kết")],
+      next_cursor: null,
+    });
+    await openDetail("/app/workspaces/8");
+
+    const overview = view.element(".fapp-overview-grid");
+    expect(overview.querySelector('[aria-label="Thành viên Workspace"]')?.textContent)
+      .toContain(admin.display_name);
+    expect(overview.querySelector('[aria-label="Công việc gần đây"]')?.textContent)
+      .toContain("Lập tờ trình kinh phí");
+    expect(overview.querySelector('a[href="/app/tasks/1"]')).not.toBeNull();
+    expect(listWorkspaceTasks).toHaveBeenCalledWith(8, { limit: 5 });
+
+    const tabs = [...view.container.querySelectorAll('[role="tab"]')];
+    expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
+    expect(view.element('[role="tabpanel"]').getAttribute("aria-labelledby")).toBe("workspace-overview-tab");
+    // The read-only summary offers no management controls.
+    expect(view.container.querySelector(".fapp-overview-grid input")).toBeNull();
+  });
+
+  it("limits the overview to the five most recent tasks", async () => {
+    vi.mocked(listWorkspaceTasks).mockResolvedValue({
+      items: Array.from({ length: 7 }, (_, index) => task(index + 1, `Việc ${index + 1}`)),
+      next_cursor: null,
+    });
+    await openDetail("/app/workspaces/8");
+    const recent = view.element('[aria-label="Công việc gần đây"]');
+    expect(recent.querySelectorAll(".fapp-row-item")).toHaveLength(5);
+    expect(recent.textContent).toContain("Việc 7");
+    expect(recent.textContent).not.toContain("Việc 2");
+  });
+
+  it("keeps the tasks tab on WorkspaceTasksList inside a card", async () => {
+    await openDetail("/app/workspaces/8?tab=tasks");
+    expect(view.element('[role="tabpanel"]').querySelector(".fapp-card")).not.toBeNull();
+    expect(view.element('[role="tabpanel"]').textContent).toContain("Công việc của Workspace #8");
   });
 });

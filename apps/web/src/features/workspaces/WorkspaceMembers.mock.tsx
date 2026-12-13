@@ -1,8 +1,12 @@
 import { useState } from "react";
 
-import type { EntityId } from "../../shared/api/contracts";
+import type { EntityId, WorkspaceRole } from "../../shared/api/contracts";
 import { MockBadge, MockError, MockLoading, MockNote } from "../../shared/demo/MockBadge";
-import { useMockData, type MockEnvelope } from "../../shared/demo/mockData";
+import { useMockPages } from "../../shared/demo/mockData";
+import { MemberAvatar } from "./components/MemberAvatar";
+import {
+  assignPermissionLabel, hasAssignPermission, memberStatus, roleLabel, toRole,
+} from "./components/labels";
 
 export interface MockMemberRow {
   user_id: number;
@@ -12,8 +16,11 @@ export interface MockMemberRow {
   is_active: boolean;
 }
 
-export interface MockMembers extends MockEnvelope {
+export interface MockMembers {
+  mock_data: boolean;
+  mock_label: string;
   items: MockMemberRow[];
+  next_cursor?: string | null;
 }
 
 const INVITE_CANDIDATES: MockMemberRow[] = [
@@ -21,11 +28,14 @@ const INVITE_CANDIDATES: MockMemberRow[] = [
   { user_id: 502, display_name: "Trần Thu Hà", role: "member", can_assign: false, is_active: true },
 ];
 
-/** Demo body for the Workspace detail members tab (Owner: TV1 in the real slice). */
+/**
+ * "Thành viên" tab of the demo Workspace detail.
+ *
+ * Same fapp-* rows as `WorkspaceMembersPanel`; only the mock-only role select,
+ * assign switch and invite picker are demo specific.
+ */
 export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId }) {
-  const { data, loading, error } = useMockData<MockMembers>(
-    `/api/workspaces/${workspaceId}/members`,
-  );
+  const { data, loading, error } = useMockPages<MockMembers>(`/api/workspaces/${workspaceId}/members`);
   const [localRows, setLocalRows] = useState<MockMemberRow[] | null>(null);
   const [inviteId, setInviteId] = useState("");
   const [note, setNote] = useState<string | null>(null);
@@ -38,7 +48,7 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
     ));
   }
 
-  function changeRole(userId: number, role: string): void {
+  function changeRole(userId: number, role: WorkspaceRole): void {
     setLocalRows(rows.map((row) => (row.user_id === userId ? { ...row, role } : row)));
   }
 
@@ -59,83 +69,85 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
 
   return (
     <section aria-label="Thành viên workspace">
-      <div className="fapp-toolbar">
-        <h3 className="fapp-section-title">Thành viên Workspace #{workspaceId}</h3>
-        <MockBadge label={data?.mock_label} />
-      </div>
-      <MockNote>Thay đổi vai trò và quyền giao việc chỉ áp dụng trên màn hình minh hoạ.</MockNote>
+      <div className="fapp-card">
+        <div className="fapp-toolbar-between" style={{ marginBottom: 16 }}>
+          <div>
+            <div className="fapp-section-title">Thành viên</div>
+            <p className="fapp-section-help">
+              {rows.length} thành viên · vai trò và quyền giao việc chỉ đổi trên màn hình minh hoạ.
+            </p>
+          </div>
+          <MockBadge label={data?.mock_label} />
+        </div>
+        <MockNote>Workspace #{workspaceId} · dữ liệu minh hoạ.</MockNote>
 
-      {loading && <MockLoading />}
-      {error && <MockError message={error} />}
-      {note && <p role="alert">{note}</p>}
+        {loading && <MockLoading />}
+        {error && <MockError message={error} />}
+        {note && <p role="alert">{note}</p>}
+        {!loading && !error && rows.length === 0 && <p>Chưa có thành viên.</p>}
 
-      {!loading && !error && (
-        <table className="fapp-table">
-          <thead>
-            <tr>
-              <th scope="col">Thành viên</th>
-              <th scope="col">Vai trò</th>
-              <th scope="col">Quyền giao việc</th>
-              <th scope="col">Trạng thái</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.user_id}>
-                <td>{row.display_name}</td>
-                <td>
-                  <select
-                    className="fapp-input"
-                    aria-label={`Vai trò của ${row.display_name}`}
-                    value={row.role}
-                    onChange={(event) => changeRole(row.user_id, event.target.value)}
-                  >
-                    <option value="member">member</option>
-                    <option value="admin">admin</option>
-                  </select>
-                </td>
-                <td>
-                  <label className="fapp-switch">
-                    <input
-                      type="checkbox"
-                      checked={row.can_assign}
-                      onChange={() => toggleCanAssign(row.user_id)}
-                    />
-                    <span>{row.can_assign ? "Có" : "Không"}</span>
-                  </label>
-                </td>
-                <td>
-                  <span
-                    className={
-                      row.is_active ? "fapp-chip fapp-chip-green" : "fapp-chip fapp-chip-gray"
-                    }
-                  >
-                    {row.is_active ? "Đang hoạt động" : "Đã khóa"}
-                  </span>
-                </td>
-              </tr>
+        {rows.length > 0 && (
+          <ul className="fapp-row-list">
+            {rows.map((row) => {
+              const role = toRole(row.role);
+              const status = memberStatus(row.is_active);
+              return (
+                <li key={row.user_id} className="fapp-row-item">
+                  <div className="fapp-row-main">
+                    <MemberAvatar name={row.display_name} />
+                    <div>
+                      <div className="fapp-row-title">{row.display_name}</div>
+                      <div className="fapp-row-sub">
+                        {assignPermissionLabel(role, hasAssignPermission(role, row.can_assign))}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="fapp-toolbar">
+                    <select
+                      className="fapp-input"
+                      style={{ width: "auto" }}
+                      aria-label={`Vai trò của ${row.display_name}`}
+                      value={role}
+                      onChange={(event) => changeRole(row.user_id, toRole(event.target.value))}
+                    >
+                      <option value="member">{roleLabel("member")}</option>
+                      <option value="admin">{roleLabel("admin")}</option>
+                    </select>
+                    <label className="fapp-switch">
+                      <input
+                        type="checkbox"
+                        checked={row.can_assign}
+                        onChange={() => toggleCanAssign(row.user_id)}
+                      />{" "}
+                      <span>Quyền giao việc</span>
+                    </label>
+                    <span className={status.chip}>{status.label}</span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        <div className="fapp-toolbar" style={{ marginTop: 16 }}>
+          <select
+            className="fapp-input"
+            style={{ width: "auto" }}
+            aria-label="Chọn người để mời"
+            value={inviteId}
+            onChange={(event) => setInviteId(event.target.value)}
+          >
+            <option value="">Chọn người để mời</option>
+            {INVITE_CANDIDATES.map((candidate) => (
+              <option key={candidate.user_id} value={candidate.user_id}>
+                {candidate.display_name}
+              </option>
             ))}
-          </tbody>
-        </table>
-      )}
-
-      <div className="fapp-toolbar">
-        <select
-          className="fapp-input"
-          aria-label="Chọn người để mời"
-          value={inviteId}
-          onChange={(event) => setInviteId(event.target.value)}
-        >
-          <option value="">Chọn người để mời</option>
-          {INVITE_CANDIDATES.map((candidate) => (
-            <option key={candidate.user_id} value={candidate.user_id}>
-              {candidate.display_name}
-            </option>
-          ))}
-        </select>
-        <button type="button" className="fapp-btn fapp-btn-primary" onClick={invite}>
-          Mời thành viên
-        </button>
+          </select>
+          <button type="button" className="fapp-btn fapp-btn-primary" onClick={invite}>
+            Mời thành viên
+          </button>
+        </div>
       </div>
     </section>
   );

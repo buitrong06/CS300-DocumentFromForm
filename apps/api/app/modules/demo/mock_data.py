@@ -12,6 +12,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.contracts.workspace_workflow import WorkspaceCapabilities, WorkspaceMembershipView
+
 MOCK_LABEL = "MOCK_DATA"
 
 ReferenceNow = datetime(2026, 12, 5, 9, 15, tzinfo=UTC)
@@ -21,6 +23,24 @@ def _at(hours_before: int) -> datetime:
     from datetime import timedelta
 
     return ReferenceNow - timedelta(hours=hours_before)
+
+
+def parse_mock_cursor(cursor: str | None) -> int:
+    """Offset carried by a demo ``next_cursor``; anything else starts at 0."""
+    if cursor is None or cursor == "":
+        return 0
+    prefix, _, value = cursor.partition(":")
+    if prefix != "mock" or not value.isdigit():
+        raise ValueError("invalid mock cursor")
+    return int(value)
+
+
+def page_mock[T](items: list[T], cursor: str | None, per_page: int) -> tuple[list[T], str | None]:
+    """One keyset-free page of a demo list plus the cursor of the next one."""
+    start = parse_mock_cursor(cursor)
+    page = items[start : start + per_page]
+    next_cursor = f"mock:{start + per_page}" if start + per_page < len(items) else None
+    return page, next_cursor
 
 
 class MockEnvelope(BaseModel):
@@ -161,6 +181,19 @@ class WorkspaceCardMock(BaseModel):
 
 class MockWorkspaces(MockEnvelope):
     items: list[WorkspaceCardMock]
+    next_cursor: str | None = None
+
+
+class MockWorkspaceDetail(MockEnvelope):
+    """`WorkspaceView` shape for one demo workspace, so list -> detail needs no DB."""
+
+    id: int
+    slug: str
+    name: str
+    created_at: datetime
+    membership: WorkspaceMembershipView
+    capabilities: WorkspaceCapabilities
+    member_count: int
 
 
 class MemberRowMock(BaseModel):
@@ -173,6 +206,7 @@ class MemberRowMock(BaseModel):
 
 class MockMembers(MockEnvelope):
     items: list[MemberRowMock]
+    next_cursor: str | None = None
 
 
 def submissions_payload(task_id: int) -> MockSubmissionList:
@@ -317,46 +351,110 @@ def comments_payload() -> MockComments:
     )
 
 
-def workspaces_payload() -> MockWorkspaces:
-    return MockWorkspaces(
-        items=[
-            WorkspaceCardMock(id=1, name="Ban Tổ chức", role="admin", member_count=5),
-            WorkspaceCardMock(id=2, name="Đội Kinh phí", role="member", member_count=3),
-            WorkspaceCardMock(id=3, name="Ban Truyền thông", role="member", member_count=4),
-        ]
+MOCK_WORKSPACE_COUNT = 20
+MOCK_MEMBERS_PER_WORKSPACE = 20
+
+# (name, role, member_count) — realistic Vietnamese organizational units.
+_MOCK_WORKSPACE_SEED: list[tuple[str, str, int]] = [
+    ("Ban Tổ chức", "admin", 5),
+    ("Đội Kinh phí", "member", 3),
+    ("Ban Truyền thông", "member", 4),
+    ("Phòng Hành chính", "admin", 8),
+    ("Ban Thi đua Khen thưởng", "member", 6),
+    ("Đoàn Thanh niên Khoa Kinh tế", "admin", 12),
+    ("Phòng Đào tạo", "member", 7),
+    ("Ban Kiểm tra", "member", 2),
+    ("Hội Sinh viên", "admin", 9),
+    ("Phòng Công tác Sinh viên", "member", 5),
+    ("Ban Thư ký", "member", 3),
+    ("Đội Quản lý Tài sản", "admin", 4),
+    ("Phòng Kế hoạch Tài chính", "member", 10),
+    ("Ban Đối ngoại", "member", 6),
+    ("Phòng Công nghệ Thông tin", "admin", 11),
+    ("Ban Tuyên giáo", "member", 4),
+    ("Đội Tổ chức Sự kiện", "member", 7),
+    ("Phòng Nghiên cứu Khoa học", "member", 5),
+    ("Ban Vận động Quỹ", "member", 3),
+    ("Phòng Quản trị Cơ sở", "admin", 6),
+]
+
+
+def mock_workspace_cards() -> list[WorkspaceCardMock]:
+    """The full demo workspace list, generated from the seed (no randomness)."""
+    return [
+        WorkspaceCardMock(id=index + 1, name=name, role=role, member_count=count)
+        for index, (name, role, count) in enumerate(_MOCK_WORKSPACE_SEED)
+    ]
+
+
+def workspaces_payload(cursor: str | None = None, limit: int = 8) -> MockWorkspaces:
+    """One page of demo workspace cards; ``next_cursor`` pulls the following page."""
+    page, next_cursor = page_mock(mock_workspace_cards(), cursor, limit)
+    return MockWorkspaces(items=page, next_cursor=next_cursor)
+
+
+def workspace_detail_payload(workspace_id: int) -> MockWorkspaceDetail | None:
+    """Demo workspace detail; ``None`` when the id is not one of the demo cards."""
+    card = next((item for item in mock_workspace_cards() if item.id == workspace_id), None)
+    if card is None:
+        return None
+    return MockWorkspaceDetail(
+        id=card.id,
+        slug=f"mock-workspace-{card.id}",
+        name=card.name,
+        created_at=ReferenceNow,
+        membership=WorkspaceMembershipView(
+            role="admin" if card.role == "admin" else "member",
+            can_assign=card.role == "admin",
+        ),
+        capabilities=WorkspaceCapabilities(can_manage_members=True, can_assign=True),
+        member_count=card.member_count,
     )
 
 
-def members_payload() -> MockMembers:
-    return MockMembers(
-        items=[
-            MemberRowMock(
-                user_id=1,
-                display_name="Trưởng ban Bình",
-                role="admin",
-                can_assign=True,
-                is_active=True,
-            ),
-            MemberRowMock(
-                user_id=2,
-                display_name="Phó ban Chi",
-                role="member",
-                can_assign=False,
-                is_active=True,
-            ),
-            MemberRowMock(
-                user_id=3,
-                display_name="Phó ban Khánh",
-                role="member",
-                can_assign=True,
-                is_active=True,
-            ),
-            MemberRowMock(
-                user_id=4,
-                display_name="Thành viên Dũng",
-                role="member",
-                can_assign=False,
-                is_active=True,
-            ),
-        ]
-    )
+_MOCK_MEMBER_SEED: list[tuple[str, str, bool, bool]] = [
+    ("Trưởng ban Bình", "admin", True, True),
+    ("Phó ban Chi", "member", False, True),
+    ("Phó ban Khánh", "member", True, True),
+    ("Thành viên Dũng", "member", False, True),
+    ("Thành viên Hoa", "member", False, True),
+    ("Thành viên Lan", "member", True, True),
+    ("Thành viên Minh", "member", False, True),
+    ("Thành viên Ngọc", "member", False, True),
+    ("Thành viên Phúc", "member", False, True),
+    ("Thành viên Quyên", "member", False, True),
+    ("Thành viên Sơn", "member", True, True),
+    ("Thành viên Trang", "member", False, True),
+    ("Thành viên Tuấn", "member", False, True),
+    ("Thành viên Vân", "member", False, True),
+    ("Thành viên Vy", "member", False, True),
+    ("Thành viên Anh", "member", False, True),
+    ("Thành viên Bảo", "member", False, True),
+    ("Thành viên Cường", "member", False, False),
+    ("Thành viên Hà", "member", False, True),
+    ("Thành viên Khoa", "member", False, False),
+]
+
+
+def mock_member_rows(workspace_id: int) -> list[MemberRowMock]:
+    """The full demo member list of one workspace, shifted per id so lists differ."""
+    shift = max(workspace_id - 1, 0) % len(_MOCK_MEMBER_SEED)
+    rotated = _MOCK_MEMBER_SEED[shift:] + _MOCK_MEMBER_SEED[:shift]
+    return [
+        MemberRowMock(
+            user_id=workspace_id * 100 + index,
+            display_name=name,
+            role=role,
+            can_assign=can_assign,
+            is_active=is_active,
+        )
+        for index, (name, role, can_assign, is_active) in enumerate(rotated, start=1)
+    ]
+
+
+def members_payload(
+    workspace_id: int = 1, cursor: str | None = None, limit: int = 8
+) -> MockMembers:
+    """One page of demo members; ``next_cursor`` pulls the following page."""
+    page, next_cursor = page_mock(mock_member_rows(workspace_id), cursor, limit)
+    return MockMembers(items=page, next_cursor=next_cursor)

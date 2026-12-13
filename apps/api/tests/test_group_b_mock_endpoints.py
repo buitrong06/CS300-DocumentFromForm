@@ -96,6 +96,16 @@ def test_workspaces_and_members_mocks(demo_client: TestClient) -> None:
     assert len(items) >= 2
     assert {"id", "name", "role", "member_count"} <= set(items[0])
 
+    detail = demo_client.get("/api/workspaces/1/mock")
+    assert detail.status_code == 200, detail.text
+    workspace = detail.json()
+    assert workspace["mock_label"] == "MOCK_DATA"
+    assert workspace["id"] == items[0]["id"] and workspace["name"] == items[0]["name"]
+    assert workspace["membership"]["role"] == items[0]["role"]
+    assert set(workspace["capabilities"]) == {"can_manage_members", "can_assign"}
+    assert workspace["created_at"] == "2026-12-05T09:15:00Z"
+    assert demo_client.get("/api/workspaces/999/mock").status_code == 404
+
     members = demo_client.get("/api/workspaces/1/members/mock")
     assert members.status_code == 200, members.text
     rows = members.json()["items"]
@@ -118,9 +128,50 @@ def test_every_mock_route_disappears_outside_development(
         "/api/tasks/5/apply-options/mock",
         "/api/tasks/5/comments/mock",
         "/api/workspaces/mock",
+        "/api/workspaces/1/mock",
         "/api/workspaces/1/members/mock",
     ):
         assert demo_client.get(path).status_code == 404, path
+
+
+def test_demo_feeds_ship_twenty_rows_in_pages(demo_client: TestClient) -> None:
+    """~20 rows per feed so the UI exercises scrolling and its load-more path."""
+    app.dependency_overrides[get_settings] = lambda: _settings()
+
+    def crawl(path: str) -> list[dict[str, object]]:
+        rows: list[dict[str, object]] = []
+        cursor: str | None = None
+        for _ in range(10):
+            res = demo_client.get(path, params={"cursor": cursor} if cursor else None)
+            assert res.status_code == 200, res.text
+            body = res.json()
+            assert len(body["items"]) <= 8
+            rows.extend(body["items"])
+            cursor = body["next_cursor"]
+            if cursor is None:
+                return rows
+        raise AssertionError("pagination never terminated")
+
+    workspaces = crawl("/api/workspaces/mock")
+    assert len(workspaces) == 20
+    assert len({row["id"] for row in workspaces}) == 20
+
+    members = crawl("/api/workspaces/1/members/mock")
+    assert len(members) == 20
+    assert {row["role"] for row in members} >= {"admin", "member"}
+    assert any(row["is_active"] is False for row in members)
+    # Different workspaces show different people.
+    other = demo_client.get("/api/workspaces/2/members/mock").json()["items"]
+    assert other[0]["display_name"] != members[0]["display_name"]
+
+    tasks = crawl("/api/workspaces/1/tasks/mock")
+    assert len(tasks) == 20
+    assert {row["status"] for row in tasks} == {"active", "cancelled"}
+    created = [str(row["created_at"]) for row in tasks]
+    assert created == sorted(created, reverse=True)
+
+    assert demo_client.get("/api/workspaces/20/mock").status_code == 200
+    assert demo_client.get("/api/workspaces/21/mock").status_code == 404
 
 
 def test_task_read_mocks_keep_the_contract_shape(demo_client: TestClient) -> None:

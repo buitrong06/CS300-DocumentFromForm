@@ -6,7 +6,6 @@ import { useDemoMode } from "../../figma-app/demoMode";
 import { InboxPageMock } from "./InboxPage.mock";
 import { listNotifications } from "./api";
 import { eventLabel } from "./eventLabels";
-import "./apply-inbox.css";
 
 const PAGE_SIZE = 25;
 

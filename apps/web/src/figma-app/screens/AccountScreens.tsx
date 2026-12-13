@@ -25,7 +25,7 @@ export function ProfileScreen() {
   return (
     <div className="fapp-card" style={{ maxWidth: 680, display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-        <div className="fapp-avatar" style={{ width: 68, height: 68, fontSize: 20, borderRadius: 16 }}>LP</div>
+        <div className="fapp-avatar fapp-avatar-lg">LP</div>
         <div>
           <div className="fapp-section-title" style={{ fontSize: 20 }}>Le Gia Phuc</div>
           <p className="fapp-section-help">Người tạo biểu mẫu · CS300 Team space</p>
@@ -56,7 +56,7 @@ export function LoginScreen() {
           <div style={{ fontSize: 22, fontWeight: 800, color: '#111827' }}>EXTRACT FIELD</div>
           <div style={{ fontSize: 14, color: '#64748b', marginTop: 6 }}>Workspace xử lý biểu mẫu và giao việc</div>
         </div>
-        <div className="fapp-avatar" style={{ width: 72, height: 72, fontSize: 22, borderRadius: 16 }}>EF</div>
+        <div className="fapp-avatar fapp-avatar-xl">EF</div>
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 48 }}>
