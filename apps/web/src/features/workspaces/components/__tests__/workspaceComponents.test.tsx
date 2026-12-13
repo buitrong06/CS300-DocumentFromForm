@@ -278,6 +278,28 @@ describe("WorkspacesListView", () => {
     expect(view.element(".fapp-pager-label").textContent).toBe("2/3");
   });
 
+  it("puts the pager above the rows, using the shared pager markup", async () => {
+    await view.render(
+      <MemoryRouter>
+        <WorkspacesListView
+          items={Array.from({ length: 12 }, (_, index) => ({
+            id: index + 1, name: `Không gian ${index + 1}`, role: "member" as const, sub: "3 thành viên",
+          }))}
+          loading={false} error={null} loadingMore={false} hasMore={false}
+          onRetry={() => undefined} onLoadMore={() => undefined}
+          create={create(() => undefined)}
+        />
+      </MemoryRouter>,
+    );
+
+    // One pager only: the inline duplicate markup is gone.
+    const pagers = view.container.querySelectorAll(".fapp-pager");
+    expect(pagers).toHaveLength(1);
+    const pager = view.element(".fapp-pager");
+    const rows = view.element("ul.fapp-row-list");
+    expect(pager.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("shows the error and retry action in the card", async () => {
     let retried = 0;
     await view.render(

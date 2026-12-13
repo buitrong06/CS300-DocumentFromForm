@@ -43,7 +43,10 @@ export function createTask(workspaceId: EntityId, payload: CreateTaskPayload): P
   return postJson<CreateTaskResponse>(`/api/workspaces/${workspaceId}/tasks`, payload);
 }
 
-export function listMyAssignments(query: MyAssignmentsQuery = {}): Promise<Page<MyAssignmentItem>> {
+export function listMyAssignments(
+  query: MyAssignmentsQuery = {},
+  signal?: AbortSignal,
+): Promise<Page<MyAssignmentItem>> {
   return apiJson<Page<MyAssignmentItem>>(
     demoPath(
       `/api/me/assignments${toQueryString({
@@ -54,6 +57,7 @@ export function listMyAssignments(query: MyAssignmentsQuery = {}): Promise<Page<
         limit: query.limit,
       })}`,
     ),
+    signal ? { signal } : undefined,
   );
 }
 
@@ -64,7 +68,8 @@ export function getTaskDetail(taskId: EntityId): Promise<TaskDetail> {
 export function listWorkspaceTasks(
   workspaceId: EntityId,
   query: WorkspaceTasksQuery = {},
-) : Promise<Page<TaskCardItem>> {
+  signal?: AbortSignal,
+): Promise<Page<TaskCardItem>> {
   return apiJson<Page<TaskCardItem>>(
     demoPath(
       `/api/workspaces/${workspaceId}/tasks${toQueryString({
@@ -75,6 +80,7 @@ export function listWorkspaceTasks(
         limit: query.limit,
       })}`,
     ),
+    signal ? { signal } : undefined,
   );
 }
 

@@ -28,7 +28,11 @@ export interface TaskCardProps {
   assignment?: AssignmentView | null;
 }
 
-/** One Task card shared by My Tasks and the Workspace task list (Owner: TV2). */
+/**
+ * One Task card shared by My Tasks and the Workspace task list (Owner: TV2).
+ * The card is the `<li>` row itself, so a two-column list can drop it straight
+ * into its column.
+ */
 export function TaskCard({ task, assignment = null }: TaskCardProps) {
   return (
     <li className="fapp-task-card">

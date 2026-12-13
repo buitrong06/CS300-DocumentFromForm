@@ -85,7 +85,7 @@ export function WorkspaceOverview({
       </div>
 
       <div className="fapp-card" aria-label="Công việc gần đây">
-        <CardHeader title="Công việc gần đây" help={`${OVERVIEW_TASK_LIMIT} công việc mới nhất của ${workspace.name}.`} />
+        <CardHeader title="Công việc gần đây" help={""} />
         {tasks.loading && <p role="status">Đang tải công việc…</p>}
         {Boolean(tasks.error) && <p role="alert">{tasks.error}</p>}
         {!tasks.loading && !tasks.error && tasks.tasks.length === 0 && (

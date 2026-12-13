@@ -1,6 +1,9 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 
+import type { WorkspaceRole } from "../../../shared/api/contracts";
+import { roleLabel } from "../components/labels";
 import { WorkspaceRow, type WorkspaceRowView } from "../components/WorkspaceRow";
+import { ListPager } from "../../tasks/twoColumnList";
 
 export interface WorkspacesListViewProps {
   /** Rows to render; the demo badge, if any, rides along in `trailing`. */
@@ -25,6 +28,13 @@ export interface WorkspacesListViewProps {
 
 /** Rows per page: the list keeps a fixed height and never scrolls in place. */
 export const PAGE_SIZE = 5;
+
+/** Role filter choices on the workspace selection screen. */
+const ROLE_FILTERS: ReadonlyArray<{ value: "" | WorkspaceRole; label: string }> = [
+  { value: "", label: "Tất cả vai trò" },
+  { value: "admin", label: roleLabel("admin") },
+  { value: "member", label: roleLabel("member") },
+];
 
 /** Case-insensitive, whitespace-trimmed match on the Workspace name. */
 function matchesFilter(name: string, filter: string): boolean {
@@ -54,22 +64,27 @@ export function WorkspacesListView({
   };
 
   const [filter, setFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState<"" | WorkspaceRole>("");
   const visible = useMemo(
-    () => items.filter((workspace) => matchesFilter(workspace.name, filter)),
-    [items, filter],
+    () => items.filter(
+      (workspace) => matchesFilter(workspace.name, filter)
+        && (roleFilter === "" || workspace.role === roleFilter),
+    ),
+    [items, filter, roleFilter],
   );
 
   // The list is a rigid page window: it never scrolls, showing PAGE_SIZE rows at
   // most, and the pager steps through the rest.
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const [pageIndex, setPageIndex] = useState(0);
-  const searching = filter.trim() !== "";
+  const searching = filter.trim() !== "" || roleFilter !== "";
 
-  // A new filter starts on the first page. Reset during render (React's
-  // "adjust state when a prop changes" pattern) instead of in an effect.
-  const [pageResetKey, setPageResetKey] = useState(filter);
-  if (pageResetKey !== filter) {
-    setPageResetKey(filter);
+  // A new search text or role starts on the first page. Reset during render
+  // (React's "adjust state when a prop changes" pattern) instead of in an effect.
+  const resetKey = `${filter}\u0000${roleFilter}`;
+  const [pageResetKey, setPageResetKey] = useState(resetKey);
+  if (pageResetKey !== resetKey) {
+    setPageResetKey(resetKey);
     setPageIndex(0);
   }
 
@@ -116,40 +131,32 @@ export function WorkspacesListView({
       <div className="fapp-card">
         <div className="fapp-list-header">
           <div className="fapp-section-title">Các không gian đang có</div>
-          {!loading && !error && visible.length > 0 && (
-            <div className="fapp-pager" role="group" aria-label="Chuyển trang danh sách">
-              <button
-                type="button"
-                className="fapp-btn fapp-btn-ghost fapp-btn-sm"
-                disabled={current === 0}
-                onClick={() => updateIndex(-1)}
-              >
-                Trang trước
-              </button>
-              <span className="fapp-pager-label" aria-live="polite">
-                {current + 1}/{pageCount}
-              </span>
-              <button
-                type="button"
-                className="fapp-btn fapp-btn-ghost fapp-btn-sm"
-                disabled={current >= pageCount - 1}
-                onClick={() => updateIndex(1)}
-              >
-                Trang sau
-              </button>
-            </div>
-          )}
         </div>
-        <input
-          className="fapp-input"
-          type="search"
-          maxLength={255}
-          aria-label="Tìm không gian làm việc"
-          placeholder="Tìm không gian"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-          style={{ marginTop: 12 }}
-        />
+        <div className="fapp-toolbar" style={{ marginTop: 12, flexWrap: "wrap" }}>
+          <input
+            className="fapp-input"
+            type="search"
+            maxLength={255}
+            aria-label="Tìm không gian làm việc"
+            placeholder="Tìm không gian"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            style={{ flex: "10 1 220px" }}
+          />
+          <select
+            className="fapp-input"
+            aria-label="Lọc theo vai trò của bạn"
+            value={roleFilter}
+            onChange={(event) => setRoleFilter(event.target.value as "" | WorkspaceRole)}
+            style={{ flex: "2 1 170px" }}
+          >
+            {ROLE_FILTERS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.value === "" ? option.label : `Vai trò: ${option.label}`}
+              </option>
+            ))}
+          </select>
+        </div>
 
         {loading && <p role="status">Đang tải không gian làm việc…</p>}
         {Boolean(error) && (
@@ -162,6 +169,17 @@ export function WorkspacesListView({
         )}
         {!loading && !error && items.length === 0 && (
           <p>Bạn chưa tham gia không gian làm việc nào.</p>
+        )}
+
+        {pageRows.length > 0 && (
+          <div className="fapp-list-header" style={{ marginTop: 12 }}>
+            <ListPager
+              pageIndex={current}
+              pageCount={pageCount}
+              onPrevious={() => updateIndex(-1)}
+              onNext={() => updateIndex(1)}
+            />
+          </div>
         )}
 
         {pageRows.length > 0 && (
@@ -178,7 +196,11 @@ export function WorkspacesListView({
           </>
         )}
         {!loading && !error && items.length > 0 && visible.length === 0 && searching && (
-          <p>Không có không gian nào khớp “{filter.trim()}”.</p>
+          <p>
+            {filter.trim()
+              ? `Không có không gian nào khớp “${filter.trim()}”.`
+              : "Bạn không có không gian nào với vai trò này."}
+          </p>
         )}
 
         {/* Rows are paged above; this only pulls more pages into the search window. */}

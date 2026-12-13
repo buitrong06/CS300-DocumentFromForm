@@ -35,7 +35,9 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
 
   useEffect(() => {
     const request = new AbortController();
-    const loading = demoMode ? getWorkspaceDemo(id, request.signal) : getWorkspace(id, request.signal);
+    const loading = demoMode
+      ? getWorkspaceDemo(id, request.signal)
+      : getWorkspace(id, request.signal);
     void loading.then(
       (view) => {
         if (request.signal.aborted) return;
@@ -64,10 +66,14 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
   if (!workspace) {
     return (
       <section aria-label="Không gian làm việc">
-        <Link to="/app/workspaces" className="fapp-back">← Không gian làm việc</Link>
+        <Link to="/app/workspaces" className="fapp-back">
+          ← Không gian làm việc
+        </Link>
         {failure ? (
           <div role="alert">
-            <p>{failure instanceof Error ? failure.message : "Không thể tải không gian làm việc."}</p>
+            <p>
+              {failure instanceof Error ? failure.message : "Không thể tải không gian làm việc."}
+            </p>
             <button type="button" className="fapp-btn fapp-btn-secondary" onClick={refresh}>
               Tải lại
             </button>
@@ -80,7 +86,8 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
   }
 
   const membersPanel: OverviewMemberPanel = demoMode ? demoMembers : realMembers;
-  const memberCount = membersPanel.loading || membersPanel.error ? null : membersPanel.members.length;
+  const memberCount =
+    membersPanel.loading || membersPanel.error ? null : membersPanel.members.length;
   const recentPanel = demoMode ? demoRecent : recent;
 
   return (
@@ -88,17 +95,24 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
       workspace={workspace}
       activeTab={tab}
       memberCount={memberCount}
-      notice={demoMode ? (
-        <>
-          <MockBadge />
-          <MockNote>Workspace, thành viên và công việc ở đây là dữ liệu minh hoạ.</MockNote>
-        </>
-      ) : null}
-      inviteAction={workspace.capabilities.can_manage_members ? (
-        <Link to={workspaceTabHref(workspace.id, "members")} className="fapp-btn fapp-btn-primary">
-          + Mời thành viên
-        </Link>
-      ) : null}
+      notice={
+        demoMode ? (
+          <>
+            <MockBadge />
+            <MockNote>Workspace, thành viên và công việc ở đây là dữ liệu minh hoạ.</MockNote>
+          </>
+        ) : null
+      }
+      inviteAction={
+        workspace.capabilities.can_manage_members ? (
+          <Link
+            to={workspaceTabHref(workspace.id, "members")}
+            className="fapp-btn fapp-btn-primary"
+          >
+            + Mời thành viên
+          </Link>
+        ) : null
+      }
     >
       {tab === "overview" && (
         <WorkspaceOverview
@@ -111,18 +125,15 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
       )}
       {tab === "tasks" && (
         <div className="fapp-card">
-          <div style={{ marginBottom: 10 }}>
-            <div className="fapp-section-title">Công việc</div>
-            <p className="fapp-section-help">Toàn bộ công việc được giao trong không gian này.</p>
-          </div>
-          <WorkspaceTasksList workspaceId={workspace.id} />
+          <WorkspaceTasksList workspace={workspace} />
         </div>
       )}
-      {tab === "members" && (
-        demoMode
-          ? <WorkspaceMembersMock workspaceId={workspace.id} />
-          : <WorkspaceMembersPanel workspace={workspace} onChanged={refresh} />
-      )}
+      {tab === "members" &&
+        (demoMode ? (
+          <WorkspaceMembersMock workspaceId={workspace.id} />
+        ) : (
+          <WorkspaceMembersPanel workspace={workspace} onChanged={refresh} />
+        ))}
     </WorkspaceDetailView>
   );
 }

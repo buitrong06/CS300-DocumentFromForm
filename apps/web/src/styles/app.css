@@ -136,7 +136,6 @@
   display: flex;
   flex-direction: column;
   padding: 28px 48px 48px;
-  max-width: 1160px;
 }
 
 .fapp-page-header {
@@ -193,7 +192,7 @@
 .fapp-page-body {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 12px;
 }
 
 /* ============================================================
@@ -227,8 +226,8 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 42px;
-  padding: 0 18px;
+  height: 36px;
+  padding: 0 12px;
   border-radius: 9px;
   font-size: 13.5px;
   font-weight: 600;
@@ -354,8 +353,27 @@
 .fapp-toolbar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  /* flex-wrap: wrap; */
   gap: 8px;
+}
+
+.fapp-toolbar>select {
+  flex: 2;
+  min-width: 0;
+}
+
+.fapp-toolbar>label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fapp-toolbar>input {
+  flex: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Toolbar whose title/help block sits on the left and the action(s) on the right. */
@@ -623,7 +641,7 @@
 
 .fapp-overview-grid {
   display: grid;
-  grid-template-columns: 1fr 300px;
+  grid-template-columns: 1fr 1fr;
   gap: 24px;
   align-items: start;
 }
@@ -1122,69 +1140,96 @@ a.fapp-row-title:hover {
   }
 }
 
-
 /* ============================================================
-   WORKSPACE SCREENS — tighter vertical rhythm
-   The list and detail pages stack cards, so the shared page padding
-   (28/48px, 32px header margin, 28px card gap, 24px card padding) reads
-   as dead space there. Scoped to these screens only; other /app pages keep
-   the base rhythm.
+   TWO-COLUMN PAGE WINDOW
+   Fixed pages of two equal-width columns (COLUMN_SIZE = 2,
+   PAGE_SIZE = 5 rows per column). These lists page instead of
+   scrolling, so nothing here may set max-height or overflow.
    ============================================================ */
 
-.ws-page .fapp-page-header {
-  margin-bottom: 18px;
+.fapp-two-column-list {
+  display: grid;
+  /* minmax(0, 1fr) — not 1fr — so a long title in one column can never
+     widen that column past the other; both stay exactly equal. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  align-items: start;
+  margin-top: 14px;
 }
 
-.ws-page .fapp-heading {
-  font-size: 24px;
-}
-
-.ws-page .fapp-subheading {
-  margin-top: 4px;
-  font-size: 13.5px;
-}
-
-.ws-page .fapp-page-body {
-  gap: 16px;
-}
-
-.ws-page .fapp-card {
-  padding: 18px 20px;
-}
-
-.ws-page .fapp-card .fapp-section-title {
-  margin-bottom: 0;
-}
-
-.ws-page .fapp-row-item {
-  padding: 11px 0;
+.fapp-column {
+  display: flex;
+  flex-direction: column;
   gap: 12px;
+  min-width: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-.ws-page .fapp-avatar {
-  width: 34px;
-  height: 34px;
-  font-size: 12px;
+.fapp-column-item {
+  display: flex;
+  min-width: 0;
 }
 
-.ws-page .fapp-field-group {
-  gap: 6px;
+.fapp-column-item>* {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.ws-page .fapp-inline-form {
+/* Half-width cards stack their title above the actions instead of fighting
+   for the same line. */
+.fapp-two-column-list .fapp-task-card {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   gap: 10px;
 }
 
-.ws-page .fapp-overview-grid {
-  gap: 16px;
+.fapp-two-column-list .fapp-task-actions {
+  flex-wrap: wrap;
 }
 
-.ws-page .fapp-row-activity {
-  gap: 2px;
+.fapp-two-column-list .fapp-row-item {
+  width: 100%;
 }
 
 @media (max-width: 1024px) {
-  .ws-page .fapp-page-header {
-    margin-bottom: 14px;
+  .fapp-two-column-list {
+    grid-template-columns: 1fr;
   }
+}
+
+/* ============================================================
+   USER SEARCH DROPDOWN (invite card)
+   Unlike the page lists this block does scroll: it is a bounded
+   result list under a search field, not the page body.
+   ============================================================ */
+
+.fapp-user-results {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid #d6deed;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.fapp-user-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 9px;
+}
+
+.fapp-user-result + .fapp-user-result {
+  border-top: 1px solid #eef2f7;
+}
+
+.fapp-user-result:hover {
+  background: #f7f8fc;
 }

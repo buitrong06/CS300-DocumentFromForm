@@ -3,6 +3,8 @@ import { useState } from "react";
 import type { EntityId, WorkspaceRole } from "../../shared/api/contracts";
 import { MockBadge, MockError, MockLoading, MockNote } from "../../shared/demo/MockBadge";
 import { useMockPages } from "../../shared/demo/mockData";
+import { columnsOf, PAGE_ITEMS } from "../tasks/prefetchList";
+import { ListPager, TwoColumnList } from "../tasks/twoColumnList";
 import { MemberAvatar } from "./components/MemberAvatar";
 import {
   assignPermissionLabel, hasAssignPermission, memberStatus, roleLabel, toRole,
@@ -23,6 +25,18 @@ export interface MockMembers {
   next_cursor?: string | null;
 }
 
+/** Synthetic email for a demo candidate (the mock feed carries no address). */
+function mockEmail(row: { user_id: number; display_name: string }): string {
+  const slug = row.display_name
+    .toLocaleLowerCase("vi")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/[^a-z0-9]+/g, ".")
+    .replace(/^\.+|\.+$/g, "");
+  return `${slug || `user${row.user_id}`}@example.org`;
+}
+
 const INVITE_CANDIDATES: MockMemberRow[] = [
   { user_id: 501, display_name: "Nguyễn Minh Anh", role: "member", can_assign: false, is_active: true },
   { user_id: 502, display_name: "Trần Thu Hà", role: "member", can_assign: false, is_active: true },
@@ -37,10 +51,19 @@ const INVITE_CANDIDATES: MockMemberRow[] = [
 export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId }) {
   const { data, loading, error } = useMockPages<MockMembers>(`/api/workspaces/${workspaceId}/members`);
   const [localRows, setLocalRows] = useState<MockMemberRow[] | null>(null);
-  const [inviteId, setInviteId] = useState("");
-  const [note, setNote] = useState<string | null>(null);
+  const [inviteQuery, setInviteQuery] = useState("");
 
   const rows = localRows ?? data?.items ?? [];
+
+  // Same two-column page window as the real panel so demo and real match.
+  const [pageIndex, setPageIndex] = useState(0);
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_ITEMS));
+  // Stay in range when the demo rows shrink (an invite changes the list).
+  const current = Math.min(pageIndex, pageCount - 1);
+  const columnsForPage = columnsOf(rows, {
+    start: current * PAGE_ITEMS,
+    end: (current + 1) * PAGE_ITEMS,
+  });
 
   function toggleCanAssign(userId: number): void {
     setLocalRows(rows.map((row) =>
@@ -52,27 +75,69 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
     setLocalRows(rows.map((row) => (row.user_id === userId ? { ...row, role } : row)));
   }
 
-  function invite(): void {
-    const candidate = INVITE_CANDIDATES.find((item) => String(item.user_id) === inviteId);
-    if (!candidate) {
-      setNote("Chọn một người để mời vào workspace.");
-      return;
-    }
-    if (rows.some((row) => row.user_id === candidate.user_id)) {
-      setNote("Người này đã là thành viên.");
-      return;
-    }
-    setLocalRows([...rows, candidate]);
-    setInviteId("");
-    setNote(null);
-  }
+  // The invite card searches candidates by email only.
+  // TODO(name-search): search by display name once a user-directory endpoint exists.
+  const inviteMatches = inviteQuery.trim() === ""
+    ? []
+    : INVITE_CANDIDATES.filter(
+      (candidate) => mockEmail(candidate).toLocaleLowerCase("vi")
+        .includes(inviteQuery.trim().toLocaleLowerCase("vi")),
+    );
 
   return (
     <section aria-label="Thành viên workspace">
+      <div className="fapp-card" style={{ marginBottom: 16 }}>
+        <div style={{ marginBottom: 10 }}>
+          <div className="fapp-section-title">Thêm thành viên</div>
+          <p className="fapp-section-help">Nhập email để tìm người dùng đã có tài khoản.</p>
+        </div>
+        <div className="fapp-inline-form">
+          <label className="fapp-field-group">
+            <span className="fapp-field-label">Email thành viên</span>
+            <input
+              className="fapp-input"
+              type="email"
+              placeholder="thanhvien@example.org"
+              aria-label="Email người dùng cần mời"
+              value={inviteQuery}
+              onChange={(event) => setInviteQuery(event.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="fapp-btn fapp-btn-primary"
+            // Invitations are not implemented yet, so the action stays unavailable.
+            disabled
+            title="Chức năng mời chưa được hỗ trợ"
+          >
+            Mời
+          </button>
+        </div>
+        {inviteMatches.length > 0 && (
+          <ul className="fapp-user-results" aria-label="Kết quả tìm người dùng">
+            {inviteMatches.map((candidate) => (
+              <li key={candidate.user_id} className="fapp-user-result">
+                <div className="fapp-row-main">
+                  <MemberAvatar name={candidate.display_name} small />
+                  <div>
+                    <div className="fapp-row-title">{candidate.display_name}</div>
+                    <div className="fapp-row-sub">{mockEmail(candidate)}</div>
+                  </div>
+                </div>
+                <span className="fapp-chip fapp-chip-gray">Chưa tham gia</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {inviteQuery.trim() !== "" && inviteMatches.length === 0 && (
+          <p>Không tìm thấy người dùng với email này.</p>
+        )}
+      </div>
+
       <div className="fapp-card">
         <div className="fapp-toolbar-between" style={{ marginBottom: 16 }}>
           <div>
-            <div className="fapp-section-title">Thành viên</div>
+            <div className="fapp-section-title">Thành viên trong nhóm</div>
             <p className="fapp-section-help">
               {rows.length} thành viên · vai trò và quyền giao việc chỉ đổi trên màn hình minh hoạ.
             </p>
@@ -83,12 +148,23 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
 
         {loading && <MockLoading />}
         {error && <MockError message={error} />}
-        {note && <p role="alert">{note}</p>}
         {!loading && !error && rows.length === 0 && <p>Chưa có thành viên.</p>}
 
+        {rows.length > 1 && (
+          <div className="fapp-list-header" style={{ marginTop: 12 }}>
+            <ListPager
+              pageIndex={current}
+              pageCount={pageCount}
+              onPrevious={() => setPageIndex(Math.max(0, current - 1))}
+              onNext={() => setPageIndex(Math.min(pageCount - 1, current + 1))}
+            />
+          </div>
+        )}
+
         {rows.length > 0 && (
-          <ul className="fapp-row-list">
-            {rows.map((row) => {
+          <TwoColumnList
+            columns={columnsForPage}
+            renderItem={(row) => {
               const role = toRole(row.role);
               const status = memberStatus(row.is_active);
               return (
@@ -125,29 +201,9 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
                   </div>
                 </li>
               );
-            })}
-          </ul>
+            }}
+          />
         )}
-
-        <div className="fapp-toolbar" style={{ marginTop: 16 }}>
-          <select
-            className="fapp-input"
-            style={{ width: "auto" }}
-            aria-label="Chọn người để mời"
-            value={inviteId}
-            onChange={(event) => setInviteId(event.target.value)}
-          >
-            <option value="">Chọn người để mời</option>
-            {INVITE_CANDIDATES.map((candidate) => (
-              <option key={candidate.user_id} value={candidate.user_id}>
-                {candidate.display_name}
-              </option>
-            ))}
-          </select>
-          <button type="button" className="fapp-btn fapp-btn-primary" onClick={invite}>
-            Mời thành viên
-          </button>
-        </div>
       </div>
     </section>
   );
