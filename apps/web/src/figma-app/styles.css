@@ -472,3 +472,293 @@
   .fapp-two-col,
   .fapp-two-col-wide { grid-template-columns: 1fr; }
 }
+
+/* TV2 layout for live Workspace, Task and Submission views. */
+
+.fapp-btn:disabled,
+.fapp-btn[disabled] {
+  background: #f1f5f9;
+  color: #94a3b8;
+  border-color: #e2e8f0;
+  cursor: not-allowed;
+}
+
+.fapp-btn-danger {
+  background: #ffffff;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.fapp-btn-danger:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+.fapp-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fapp-toolbar-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.fapp-task-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  background: #ffffff;
+  border: 1px solid #d6deed;
+  border-radius: 12px;
+}
+
+.fapp-task-title {
+  display: inline-block;
+  color: #111827;
+  text-decoration: none;
+}
+
+.fapp-task-title h3 {
+  margin: 0 0 4px;
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+.fapp-task-title:hover h3 {
+  color: #4f38c7;
+}
+
+.fapp-task-meta {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.fapp-task-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.fapp-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4f38c7;
+  text-decoration: none;
+}
+
+.fapp-back:hover {
+  text-decoration: underline;
+}
+
+.fapp-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #475569;
+  cursor: pointer;
+}
+
+.fapp-row-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.fapp-row-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #111827;
+  text-decoration: none;
+}
+
+.fapp-inline-form {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.fapp-inline-form>.fapp-field-group {
+  flex: 1 1 260px;
+  margin-bottom: 0;
+}
+
+.fapp-stack {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.fapp-stack h2,
+.fapp-stack h3,
+.fapp-stack h4,
+.fapp-stack p {
+  margin: 0;
+}
+
+.fapp-stack > .fapp-btn,
+.fapp-stack > .fapp-back {
+  justify-self: start;
+}
+
+.fapp-task-list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.fapp-task-card > :first-child,
+.fapp-row-main > :not(.fapp-avatar) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fapp-stack .fapp-row-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.fapp-stack .fapp-row-item {
+  flex-wrap: wrap;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.fapp-stack .fapp-row-item:first-child {
+  padding-top: 12px;
+}
+
+.fapp-stack .fapp-row-item:last-child {
+  padding-bottom: 12px;
+}
+
+.fapp-stack .fapp-avatar {
+  flex-shrink: 0;
+}
+
+.fapp-assignment-row {
+  padding: 12px 16px;
+}
+
+.fapp-reassign {
+  margin-top: 12px;
+}
+
+.fapp-recipient-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  border: 1px solid #d6deed;
+  border-radius: 9px;
+}
+
+.fapp-toolbar .fapp-input,
+.fapp-scope-row .fapp-input {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fapp-inline-form .fapp-field-group {
+  min-width: min(14rem, 100%);
+  margin: 0;
+}
+
+.fapp-overview-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 14px;
+}
+
+.fapp-overview-links .fapp-btn {
+  justify-self: start;
+}
+
+.fapp-submission-snapshot {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.fapp-submission-snapshot dt {
+  font-weight: 600;
+}
+
+.fapp-submission-snapshot dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 760px) {
+  .fapp-shell {
+    flex-direction: column;
+  }
+
+  .fapp-sidebar {
+    position: static;
+    width: 100%;
+    height: auto;
+    padding: 12px;
+    border-right: 0;
+    border-bottom: 1px solid #d6deed;
+  }
+
+  .fapp-brand {
+    padding: 2px 8px 8px;
+  }
+
+  .fapp-nav-section {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .fapp-nav-item {
+    width: auto;
+    padding: 0 9px;
+  }
+
+  .fapp-main {
+    padding: 18px 12px;
+  }
+
+  .fapp-task-card {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .fapp-btn {
+    white-space: normal;
+    height: auto;
+    min-height: 42px;
+    max-width: 100%;
+  }
+
+  .fapp-btn-sm {
+    min-height: 34px;
+  }
+}

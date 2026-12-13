@@ -14,7 +14,7 @@ import {
   getTaskProgress,
   reassignAssignment,
 } from "./api";
-import type { TaskProgressResponse } from "./types";
+import { ASSIGNMENT_STATUS_LABELS, type TaskProgressResponse } from "./types";
 
 type TaskTab = "overview" | "submissions" | "subtasks" | "apply" | "discussion";
 
@@ -101,6 +101,14 @@ export function TaskDetailPage() {
   };
   const visibleTabs = TABS.filter(({ id }) => canViewTab[id]);
   const activeTab = visibleTabs.find(({ id }) => id === rawTab)?.id ?? "overview";
+  const fromWorkspace = searchParams.get("from") === "workspace" || detail.my_assignment === null;
+
+  function switchTab(tab: TaskTab) {
+    const params = new URLSearchParams(searchParams);
+    if (tab === "overview") params.delete("tab");
+    else params.set("tab", tab);
+    setSearchParams(params);
+  }
 
   const handleCancelTask = async () => {
     if (!window.confirm("Bạn có chắc muốn hủy toàn bộ công việc này và các việc con đang hoạt động?")) {
@@ -149,15 +157,23 @@ export function TaskDetailPage() {
   };
 
   return (
-    <section aria-label="Chi tiết công việc">
-      <div role="tablist" aria-label="Mục công việc" style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+    <section className="fapp-stack" aria-label="Chi tiết công việc">
+      {fromWorkspace ? (
+        <Link className="fapp-back" to={`/app/workspaces/${detail.task.workspace_id}?tab=tasks`}>
+          ← {detail.task.workspace_name}
+        </Link>
+      ) : (
+        <Link className="fapp-back" to="/app/tasks">← Việc của tôi</Link>
+      )}
+      <div role="tablist" aria-label="Mục công việc" className="fapp-toolbar">
         {visibleTabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
             role="tab"
             aria-selected={activeTab === tab.id}
-            onClick={() => setSearchParams(tab.id === "overview" ? {} : { tab: tab.id })}
+            className={`fapp-btn fapp-btn-sm ${activeTab === tab.id ? "fapp-btn-primary" : "fapp-btn-secondary"}`}
+            onClick={() => switchTab(tab.id)}
           >
             {tab.label}
           </button>
@@ -167,11 +183,11 @@ export function TaskDetailPage() {
       {actionError && <p role="alert">{actionError}</p>}
 
       {activeTab === "overview" && (
-        <div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div className="fapp-card fapp-stack">
+          <div className="fapp-toolbar-between">
             <h2>{detail.task.title}</h2>
             {detail.capabilities.can_cancel && (
-              <button type="button" disabled={busyAction} onClick={() => void handleCancelTask()}>
+              <button type="button" className="fapp-btn fapp-btn-danger" disabled={busyAction} onClick={() => void handleCancelTask()}>
                 Hủy công việc
               </button>
             )}
@@ -180,7 +196,7 @@ export function TaskDetailPage() {
           <p>
             Workspace: <strong>{detail.task.workspace_name}</strong> · Mẫu:{" "}
             <strong>{detail.task.template_name}</strong> · Trạng thái:{" "}
-            <strong>{detail.task.status}</strong>
+            <strong>{detail.task.status === "active" ? "Đang hoạt động" : "Đã hủy"}</strong>
           </p>
           <p>
             Người giao: {detail.assigner_display_name}
@@ -191,14 +207,14 @@ export function TaskDetailPage() {
           {detail.instructions && <p>Hướng dẫn: {detail.instructions}</p>}
 
           {detail.my_assignment && (
-            <div style={{ border: "1px solid #d0d7de", borderRadius: 6, padding: 12, marginBottom: 16 }}>
+            <div className="fapp-card fapp-stack">
               <h3>Phân công của tôi</h3>
               <p>
-                Trạng thái: <strong>{detail.my_assignment.status}</strong>
+                Trạng thái: <strong>{ASSIGNMENT_STATUS_LABELS[detail.my_assignment.status]}</strong>
                 {detail.my_assignment.overdue ? " (Quá hạn)" : ""}
               </p>
               {detail.my_assignment.draft_id !== null && (
-                <Link to={`/app/drafts/${detail.my_assignment.draft_id}`}>Mở bản nháp</Link>
+                <Link className="fapp-btn fapp-btn-primary" to={`/app/drafts/${detail.my_assignment.draft_id}`}>Mở bản nháp</Link>
               )}
             </div>
           )}
@@ -215,7 +231,7 @@ export function TaskDetailPage() {
                 {progress.counts_by_status.cancelled} · Quá hạn: {progress.overdue_count}
               </p>
 
-              <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }}>
+              <ul className="fapp-task-list">
                 {progress.assignments.map((item) => {
                   const canMutateRow =
                     detail.capabilities.can_cancel &&
@@ -224,17 +240,18 @@ export function TaskDetailPage() {
                   return (
                     <li
                       key={item.id}
-                      style={{ border: "1px solid #d0d7de", borderRadius: 6, padding: 10 }}
+                      className="fapp-card fapp-assignment-row"
                     >
-                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                      <div className="fapp-toolbar-between">
                         <span>
-                          <strong>{item.assignee_display_name}</strong> — {item.status}
+                          <strong>{item.assignee_display_name}</strong> · {ASSIGNMENT_STATUS_LABELS[item.status]}
                           {item.overdue ? " (Quá hạn)" : ""}
                         </span>
                         {canMutateRow && (
-                          <span style={{ display: "flex", gap: 8 }}>
+                          <span className="fapp-toolbar">
                             <button
                               type="button"
+                              className="fapp-btn fapp-btn-danger fapp-btn-sm"
                               disabled={busyAction}
                               onClick={() => void handleCancelAssignment(item.id)}
                             >
@@ -242,6 +259,7 @@ export function TaskDetailPage() {
                             </button>
                             <button
                               type="button"
+                              className="fapp-btn fapp-btn-secondary fapp-btn-sm"
                               disabled={busyAction || reassignTargetId === item.id}
                               onClick={() => {
                                 setReassignTargetId(item.id);
@@ -261,11 +279,12 @@ export function TaskDetailPage() {
               </ul>
 
               {reassignTargetId !== null && (
-                <div style={{ marginTop: 12, padding: 12, border: "1px solid #0969da", borderRadius: 6 }}>
+                <div className="fapp-card fapp-stack fapp-reassign">
                   <h4>Giao lại phân công #{reassignTargetId}</h4>
                   {memberError && <p role="alert">{memberError}</p>}
                   {!members && !memberError && <p role="status">Đang tải thành viên…</p>}
                   <select
+                    className="fapp-input"
                     aria-label="Chọn người nhận mới"
                     value={newAssigneeId}
                     disabled={!members || busyAction}
@@ -284,14 +303,14 @@ export function TaskDetailPage() {
                     type="button"
                     disabled={busyAction || !newAssigneeId}
                     onClick={() => void handleReassignSubmit()}
-                    style={{ marginLeft: 8 }}
+                    className="fapp-btn fapp-btn-primary"
                   >
                     Xác nhận giao lại
                   </button>
                   <button
                     type="button"
                     onClick={() => setReassignTargetId(null)}
-                    style={{ marginLeft: 8 }}
+                    className="fapp-btn fapp-btn-secondary"
                   >
                     Đóng
                   </button>

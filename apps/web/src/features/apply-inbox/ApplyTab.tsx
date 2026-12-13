@@ -79,7 +79,7 @@ export function ApplyTab({ taskId }: ApplyTabProps) {
       {!options && !error && <p className="pa04-help">Đang tải…</p>}
 
       {options?.mode === "root_assigner" && (
-        <div className="pa04-card ai-apply-target">
+        <div className="fapp-card ai-apply-target">
           <label>
             Bản nháp cá nhân đích{" "}
             <select
@@ -98,7 +98,7 @@ export function ApplyTab({ taskId }: ApplyTabProps) {
           </label>
           <button
             type="button"
-            className="pa04-secondary"
+            className="fapp-btn fapp-btn-secondary"
             disabled={creating}
             onClick={() => void createPersonalDraft()}
           >

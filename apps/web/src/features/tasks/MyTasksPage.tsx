@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 
 import type { AssignmentStatus } from "../../shared/api/contracts";
 import { listMyAssignments } from "./api";
+import { TaskCard } from "./TaskCard";
 import type { MyAssignmentItem } from "./types";
 
 type SortField = "name" | "due_at" | "assigned_at";
@@ -103,11 +103,11 @@ export function MyTasksPage() {
   }, [items, searchText, sortField, sortOrder]);
 
   return (
-    <section aria-label="Việc của tôi">
-      <h2>Việc của tôi</h2>
+    <section className="fapp-stack" aria-label="Việc của tôi">
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+      <div className="fapp-toolbar">
         <select
+          className="fapp-input"
           aria-label="Lọc theo trạng thái"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as "" | AssignmentStatus)}
@@ -119,7 +119,7 @@ export function MyTasksPage() {
           ))}
         </select>
 
-        <label>
+        <label className="fapp-switch">
           <input
             type="checkbox"
             checked={overdueOnly}
@@ -130,26 +130,27 @@ export function MyTasksPage() {
 
         <input
           type="search"
+          className="fapp-input"
           aria-label="Tìm kiếm theo tên công việc"
           placeholder="Tìm theo tên công việc, workspace, mẫu…"
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
         />
         {searchText && (
-          <button type="button" onClick={() => setSearchText("")}>
+          <button type="button" className="fapp-btn fapp-btn-secondary fapp-btn-sm" onClick={() => setSearchText("")}>
             Xóa lọc
           </button>
         )}
       </div>
 
-      <div style={{ display: "flex", gap: 8, marginBottom: 12 }} role="group" aria-label="Sắp xếp">
-        <button type="button" onClick={() => handleSortClick("name")}>
+      <div className="fapp-toolbar" role="group" aria-label="Sắp xếp">
+        <button type="button" className="fapp-btn fapp-btn-secondary fapp-btn-sm" onClick={() => handleSortClick("name")}>
           Sắp xếp theo tên {sortField === "name" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
         </button>
-        <button type="button" onClick={() => handleSortClick("due_at")}>
+        <button type="button" className="fapp-btn fapp-btn-secondary fapp-btn-sm" onClick={() => handleSortClick("due_at")}>
           Sắp xếp theo hạn {sortField === "due_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
         </button>
-        <button type="button" onClick={() => handleSortClick("assigned_at")}>
+        <button type="button" className="fapp-btn fapp-btn-secondary fapp-btn-sm" onClick={() => handleSortClick("assigned_at")}>
           Sắp xếp theo ngày giao {sortField === "assigned_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
         </button>
       </div>
@@ -159,39 +160,13 @@ export function MyTasksPage() {
       {loading ? (
         <p>Đang tải danh sách công việc…</p>
       ) : displayedItems.length === 0 ? (
-        <p>Không có công việc nào phù hợp.</p>
+        <p>{searchText.trim() && nextCursor
+          ? "Chưa tìm thấy trong các công việc đã tải. Tải thêm để tiếp tục tìm."
+          : "Không có công việc nào phù hợp."}</p>
       ) : (
-        <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 10 }}>
+        <ul className="fapp-task-list">
           {displayedItems.map(({ task, assignment }) => (
-            <li
-              key={assignment.id}
-              style={{ border: "1px solid #d0d7de", borderRadius: 6, padding: 12 }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <div>
-                  <Link to={`/app/tasks/${task.id}`}>
-                    <strong>{task.title}</strong>
-                  </Link>
-                  <div>
-                    <small>
-                      {task.workspace_name} · {task.template_name} · Trạng thái: {assignment.status}
-                      {assignment.overdue ? " · Quá hạn" : ""}
-                    </small>
-                  </div>
-                  {task.due_at && (
-                    <div>
-                      <small>Hạn: {new Date(task.due_at).toLocaleString("vi-VN")}</small>
-                    </div>
-                  )}
-                </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <Link to={`/app/tasks/${task.id}`}>Chi tiết</Link>
-                  {assignment.draft_id !== null && (
-                    <Link to={`/app/drafts/${assignment.draft_id}`}>Điền biểu mẫu</Link>
-                  )}
-                </div>
-              </div>
-            </li>
+            <TaskCard key={assignment.id} task={task} assignment={assignment} />
           ))}
         </ul>
       )}
@@ -201,7 +176,7 @@ export function MyTasksPage() {
           type="button"
           disabled={loadingMore}
           onClick={() => void fetchAssignments(nextCursor)}
-          style={{ marginTop: 12 }}
+          className="fapp-btn fapp-btn-secondary"
         >
           {loadingMore ? "Đang tải thêm…" : "Tải thêm"}
         </button>

@@ -56,7 +56,7 @@ export function InboxPage() {
     <section className="ai-inbox" aria-label="Thông báo">
       <header className="ai-inbox-header">
         <h2>Thông báo gần đây</h2>
-        <button type="button" className="pa04-secondary" onClick={() => void loadFirstPage()}>
+        <button type="button" className="fapp-btn fapp-btn-secondary" onClick={() => void loadFirstPage()}>
           Làm mới
         </button>
       </header>
@@ -90,7 +90,7 @@ export function InboxPage() {
       {nextCursor && (
         <button
           type="button"
-          className="pa04-secondary"
+          className="fapp-btn fapp-btn-secondary"
           disabled={loadingMore}
           onClick={() => void loadMore()}
         >

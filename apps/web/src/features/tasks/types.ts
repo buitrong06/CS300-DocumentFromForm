@@ -6,6 +6,15 @@ import type {
   TaskSummary,
 } from "../../shared/api/contracts";
 
+export const ASSIGNMENT_STATUS_LABELS: Record<AssignmentStatus, string> = {
+  assigned: "Mới giao",
+  in_progress: "Đang thực hiện",
+  submitted: "Đã nộp",
+  approved: "Đã duyệt",
+  revision_needed: "Cần chỉnh sửa",
+  cancelled: "Đã hủy",
+};
+
 export interface CreateTaskPayload {
   template_id: EntityId;
   title: string;

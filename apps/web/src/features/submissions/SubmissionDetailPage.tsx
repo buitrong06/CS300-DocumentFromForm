@@ -72,7 +72,7 @@ export function SubmissionDetailPage() {
 
   if (!validParams) {
     return (
-      <section aria-label="Chi tiết bài nộp">
+      <section className="fapp-stack" aria-label="Chi tiết bài nộp">
         <div role="alert">Đường dẫn bài nộp không hợp lệ.</div>
       </section>
     );
@@ -138,9 +138,9 @@ export function SubmissionDetailPage() {
   }
 
   return (
-    <section aria-label="Chi tiết bài nộp">
-      <nav style={{ marginBottom: 12 }}>
-        <Link to={`/app/tasks/${parsedTaskId}?tab=submissions`}>← Quay lại danh sách bài nộp</Link>
+    <section className="fapp-stack" aria-label="Chi tiết bài nộp">
+      <nav>
+        <Link className="fapp-back" to={`/app/tasks/${parsedTaskId}?tab=submissions`}>← Quay lại danh sách bài nộp</Link>
       </nav>
 
       {loading ? <p>Đang tải chi tiết bài nộp...</p> : null}

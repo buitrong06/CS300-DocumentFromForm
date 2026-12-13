@@ -150,13 +150,14 @@ export function SubmissionsTab({
   }
 
   return (
-    <section aria-label="Lịch sử bài nộp">
+    <section className="fapp-card fapp-stack" aria-label="Lịch sử bài nộp">
       <h2>Bài nộp của công việc #{taskId}</h2>
 
       {assignments.length > 1 ? (
-        <div>
+        <div className="fapp-toolbar">
           <label htmlFor="submission-assignment-select">Người nhận: </label>
           <select
+            className="fapp-input"
             id="submission-assignment-select"
             value={selectedAssignmentId ?? ""}
             onChange={(event) => setUserSelectedId(Number(event.target.value))}
@@ -178,14 +179,14 @@ export function SubmissionsTab({
       ) : null}
 
       {currentItems.length > 0 ? (
-        <ul>
+        <ul className="fapp-row-list">
           {currentItems.map((item) => (
-            <li key={item.id} data-latest={String(item.is_latest)}>
+            <li className="fapp-row-item" key={item.id} data-latest={String(item.is_latest)}>
               <Link to={`/app/tasks/${taskId}/submissions/${item.id}`}>
                 <strong>{item.public_code}</strong>
               </Link>{" "}
               <span>(v{item.source_draft_version})</span>{" "}
-              {item.is_latest ? <span>[Mới nhất]</span> : null}{" "}
+              {item.is_latest ? <span className="fapp-chip fapp-chip-violet">Mới nhất</span> : null}{" "}
               <span>
                 — {item.review ? `Đã duyệt: ${item.review.decision}` : "Chờ duyệt"}
               </span>
@@ -195,7 +196,7 @@ export function SubmissionsTab({
       ) : null}
 
       {nextCursor ? (
-        <button type="button" onClick={() => void handleLoadMore()} disabled={loadingMore}>
+        <button type="button" className="fapp-btn fapp-btn-secondary" onClick={() => void handleLoadMore()} disabled={loadingMore}>
           Tải thêm
         </button>
       ) : null}

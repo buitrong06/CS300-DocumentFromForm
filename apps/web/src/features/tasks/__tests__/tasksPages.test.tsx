@@ -16,8 +16,8 @@ describe("TV2 tasks pages", () => {
       </MemoryRouter>,
     );
 
-    expect(html).toContain("Công việc của Workspace #");
-    expect(html).toMatch(/Công việc của Workspace #(<!-- -->)?7/);
+    expect(html).toContain('aria-label="Danh sách công việc trong Workspace"');
+    expect(html).toContain('aria-label="Trạng thái phân công"');
     expect(html).toContain("/app/workspaces/7/tasks/new");
     expect(html).toContain("Giao việc mới");
   });

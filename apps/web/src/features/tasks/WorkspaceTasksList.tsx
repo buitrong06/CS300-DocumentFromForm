@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import type { AssignmentStatus, EntityId, TaskStatus, TaskSummary } from "../../shared/api/contracts";
 import { listWorkspaceTasks } from "./api";
+import { TaskCard } from "./TaskCard";
 
 export interface WorkspaceTasksListProps {
   workspaceId: EntityId;
@@ -55,14 +56,19 @@ export function WorkspaceTasksList({ workspaceId, canAssign }: WorkspaceTasksLis
   }, [fetchTasks]);
 
   return (
-    <section aria-label="Danh sách công việc trong Workspace">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-        <h2>Công việc của Workspace #{workspaceId}</h2>
-        {canAssign && <Link to={`/app/workspaces/${workspaceId}/tasks/new`}>Giao việc mới</Link>}
+    <section className="fapp-stack" aria-label="Danh sách công việc trong Workspace">
+      <div className="fapp-toolbar-between">
+        <h3 className="fapp-section-title">Công việc</h3>
+        {canAssign && (
+          <Link to={`/app/workspaces/${workspaceId}/tasks/new`} className="fapp-btn fapp-btn-primary">
+            Giao việc mới
+          </Link>
+        )}
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+      <div className="fapp-toolbar">
         <select
+          className="fapp-input"
           aria-label="Trạng thái công việc"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as "" | TaskStatus)}
@@ -73,6 +79,7 @@ export function WorkspaceTasksList({ workspaceId, canAssign }: WorkspaceTasksLis
         </select>
 
         <select
+          className="fapp-input"
           aria-label="Trạng thái phân công"
           value={assignmentStatus}
           onChange={(e) => setAssignmentStatus(e.target.value as "" | AssignmentStatus)}
@@ -86,7 +93,7 @@ export function WorkspaceTasksList({ workspaceId, canAssign }: WorkspaceTasksLis
           <option value="cancelled">Đã hủy</option>
         </select>
 
-        <label>
+        <label className="fapp-switch">
           <input
             type="checkbox"
             checked={overdueOnly}
@@ -103,20 +110,8 @@ export function WorkspaceTasksList({ workspaceId, canAssign }: WorkspaceTasksLis
       ) : tasks.length === 0 ? (
         <p>Chưa có công việc nào trong Workspace này.</p>
       ) : (
-        <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }}>
-          {tasks.map((task) => (
-            <li key={task.id} style={{ border: "1px solid #d0d7de", borderRadius: 6, padding: 10 }}>
-              <Link to={`/app/tasks/${task.id}`}>
-                <strong>{task.title}</strong>
-              </Link>
-              <div>
-                <small>
-                  Mẫu: {task.template_name} · Trạng thái: {task.status}
-                  {task.due_at ? ` · Hạn: ${new Date(task.due_at).toLocaleString("vi-VN")}` : ""}
-                </small>
-              </div>
-            </li>
-          ))}
+        <ul className="fapp-task-list">
+          {tasks.map((task) => <TaskCard key={task.id} task={task} fromWorkspace />)}
         </ul>
       )}
 
@@ -125,7 +120,7 @@ export function WorkspaceTasksList({ workspaceId, canAssign }: WorkspaceTasksLis
           type="button"
           disabled={loadingMore}
           onClick={() => void fetchTasks(nextCursor)}
-          style={{ marginTop: 12 }}
+          className="fapp-btn fapp-btn-secondary"
         >
           {loadingMore ? "Đang tải thêm…" : "Tải thêm"}
         </button>

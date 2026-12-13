@@ -119,17 +119,18 @@ export function CreateTaskPage() {
 
   return (
     <section aria-label="Giao việc mới">
-      <div style={{ marginBottom: 12 }}>
-        <Link to={`/app/workspaces/${parsedWorkspaceId}`}>← Quay lại Workspace</Link>
+      <div className="fapp-field-group">
+        <Link className="fapp-back" to={`/app/workspaces/${parsedWorkspaceId}?tab=tasks`}>← Quay lại Workspace</Link>
       </div>
       <h2>Giao việc mới trong Workspace #{parsedWorkspaceId}</h2>
 
       {submitError && <p role="alert">{submitError}</p>}
 
-      <form onSubmit={(e) => void handleSubmit(e)}>
-        <div style={{ marginBottom: 12 }}>
+      <form className="fapp-card fapp-stack" onSubmit={(e) => void handleSubmit(e)}>
+        <div className="fapp-field-group">
           <label htmlFor="task-template-select">Mẫu tài liệu (đã xuất bản)</label>
           <select
+            className="fapp-input"
             id="task-template-select"
             value={templateId}
             onChange={(e) => setTemplateId(e.target.value)}
@@ -145,9 +146,10 @@ export function CreateTaskPage() {
           {fieldErrors.template_id && <p role="alert">{fieldErrors.template_id}</p>}
         </div>
 
-        <div style={{ marginBottom: 12 }}>
+        <div className="fapp-field-group">
           <label htmlFor="task-title-input">Tiêu đề công việc</label>
           <input
+            className="fapp-input"
             id="task-title-input"
             type="text"
             value={title}
@@ -158,9 +160,10 @@ export function CreateTaskPage() {
           {fieldErrors.title && <p role="alert">{fieldErrors.title}</p>}
         </div>
 
-        <div style={{ marginBottom: 12 }}>
+        <div className="fapp-field-group">
           <label htmlFor="task-instructions-input">Hướng dẫn (tùy chọn)</label>
           <textarea
+            className="fapp-input"
             id="task-instructions-input"
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
@@ -168,9 +171,10 @@ export function CreateTaskPage() {
           />
         </div>
 
-        <div style={{ marginBottom: 12 }}>
+        <div className="fapp-field-group">
           <label htmlFor="task-due-input">Hạn hoàn thành (tùy chọn)</label>
           <input
+            className="fapp-input"
             id="task-due-input"
             type="datetime-local"
             value={dueAt}
@@ -179,13 +183,13 @@ export function CreateTaskPage() {
           {fieldErrors.due_at && <p role="alert">{fieldErrors.due_at}</p>}
         </div>
 
-        <fieldset style={{ marginBottom: 12 }}>
+        <fieldset className="fapp-recipient-list">
           <legend>Người nhận (chọn ít nhất 1 thành viên)</legend>
           {members.length === 0 ? (
             <p>Không có thành viên đang hoạt động.</p>
           ) : (
             members.map((member) => (
-              <label key={member.user_id} style={{ display: "block", marginBottom: 4 }}>
+              <label key={member.user_id} className="fapp-switch">
                 <input
                   type="checkbox"
                   checked={selectedAssigneeIds.includes(member.user_id)}
@@ -200,6 +204,7 @@ export function CreateTaskPage() {
 
         <button
           type="submit"
+          className="fapp-btn fapp-btn-primary"
           disabled={submitting || !templateId || !title.trim() || selectedAssigneeIds.length === 0}
         >
           {submitting ? "Đang giao việc…" : "Giao việc"}

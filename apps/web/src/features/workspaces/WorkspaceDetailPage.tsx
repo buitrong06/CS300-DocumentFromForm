@@ -1,9 +1,10 @@
-import { Button } from "@fluentui/react-components";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
-import type { EntityId, WorkspaceMemberView, WorkspaceView } from "../../shared/api/contracts";
+import type { EntityId, TaskSummary, WorkspaceMemberView, WorkspaceView } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
+import { listWorkspaceTasks } from "../tasks/api";
+import { TaskCard } from "../tasks/TaskCard";
 import { WorkspaceTasksList } from "../tasks/WorkspaceTasksList";
 import { WorkspaceSignIn } from "./WorkspaceSignIn";
 import {
@@ -19,12 +20,18 @@ export function WorkspaceDetailPage() {
   return <WorkspaceDetail key={id} id={id} />;
 }
 
+const WORKSPACE_TABS = [
+  { id: "overview", label: "Tổng quan" },
+  { id: "tasks", label: "Công việc" },
+  { id: "members", label: "Thành viên" },
+] as const;
+
 function WorkspaceDetail({ id }: { id: EntityId }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
   const [revision, setRevision] = useState(0);
-  const tab = searchParams.get("tab") === "members" ? "members" : "tasks";
+  const tab = WORKSPACE_TABS.find(({ id }) => id === searchParams.get("tab"))?.id ?? "tasks";
   const refresh = () => setRevision((current) => current + 1);
 
   useEffect(() => {
@@ -47,40 +54,86 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
   if (failure instanceof ApiError && failure.status === 401) return <WorkspaceSignIn />;
 
   return (
-    <section className="workspace-flow" aria-label="Chi tiết không gian làm việc">
-      <Link to="/app/workspaces">Không gian làm việc</Link>
+    <section className="fapp-stack" aria-label="Chi tiết không gian làm việc">
+      <Link className="fapp-back" to="/app/workspaces">← Không gian làm việc</Link>
       {Boolean(failure) && (
         <div role="alert">
           <p>{failure instanceof Error ? failure.message : "Không thể tải không gian làm việc."}</p>
-          <Button onClick={refresh}>Tải lại</Button>
+          <button type="button" className="fapp-btn fapp-btn-secondary" onClick={refresh}>Tải lại</button>
         </div>
       )}
       {!workspace && !failure && <p role="status">Đang tải không gian làm việc…</p>}
       {workspace && (
         <>
-          <h2>{workspace.name}</h2>
-          <div className="workspace-actions" role="tablist" aria-label="Mục Workspace">
-            <Button
-              id="workspace-tasks-tab" aria-controls="workspace-tab-panel" role="tab"
-              aria-selected={tab === "tasks"} appearance={tab === "tasks" ? "primary" : "secondary"}
-              onClick={() => setSearchParams({ tab: "tasks" })}
-            >
-              Công việc
-            </Button>
-            <Button
-              id="workspace-members-tab" aria-controls="workspace-tab-panel" role="tab"
-              aria-selected={tab === "members"} appearance={tab === "members" ? "primary" : "secondary"}
-              onClick={() => setSearchParams({ tab: "members" })}
-            >
-              Thành viên
-            </Button>
+          <header className="fapp-card fapp-toolbar-between">
+            <div className="fapp-row-main">
+              <span className="fapp-avatar" aria-hidden="true">{workspace.name.trim().charAt(0).toLocaleUpperCase("vi")}</span>
+              <h2 className="fapp-section-title">{workspace.name}</h2>
+              <span className={`fapp-chip ${workspace.membership.role === "admin" ? "fapp-chip-violet" : "fapp-chip-gray"}`}>
+                {workspace.membership.role === "admin" ? "Quản trị viên" : "Thành viên"}
+              </span>
+            </div>
+            {workspace.capabilities.can_manage_members && tab !== "members" && (
+              <Link to="?tab=members" className="fapp-btn fapp-btn-primary">Thêm thành viên</Link>
+            )}
+          </header>
+          <div className="fapp-toolbar" role="tablist" aria-label="Mục Workspace">
+            {WORKSPACE_TABS.map(({ id, label }) => (
+              <button
+                key={id} type="button" role="tab"
+                id={`workspace-${id}-tab`} aria-controls="workspace-tab-panel"
+                aria-selected={tab === id}
+                className={`fapp-btn fapp-btn-sm ${tab === id ? "fapp-btn-primary" : "fapp-btn-secondary"}`}
+                onClick={() => setSearchParams({ tab: id })}
+              >
+                {label}
+              </button>
+            ))}
           </div>
           <div id="workspace-tab-panel" role="tabpanel" aria-labelledby={`workspace-${tab}-tab`}>
-            {tab === "tasks"
-              ? <WorkspaceTasksList workspaceId={id} canAssign={workspace.capabilities.can_assign} />
-              : <WorkspaceMembers workspace={workspace} refreshWorkspace={refresh} />}
+            {tab === "overview" && <WorkspaceOverview workspace={workspace} />}
+            {tab === "tasks" && (
+              <div className="fapp-card">
+                <WorkspaceTasksList workspaceId={id} canAssign={workspace.capabilities.can_assign} />
+              </div>
+            )}
+            {tab === "members" && <WorkspaceMembers workspace={workspace} refreshWorkspace={refresh} />}
           </div>
         </>
+      )}
+    </section>
+  );
+}
+
+function WorkspaceOverview({ workspace }: { workspace: WorkspaceView }) {
+  const [tasks, setTasks] = useState<TaskSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { id } = workspace;
+
+  useEffect(() => {
+    let active = true;
+    void listWorkspaceTasks(id, { status: "active", limit: 5 }).then(
+      (page) => { if (active) setTasks(page.items); },
+      (failure: unknown) => {
+        if (active) setError(failure instanceof Error ? failure.message : "Không thể tải công việc.");
+      },
+    );
+    return () => { active = false; };
+  }, [id]);
+
+  return (
+    <section className="fapp-card fapp-stack" aria-label="Tổng quan Workspace">
+      <div className="fapp-toolbar-between">
+        <h3 className="fapp-section-title">Công việc đang hoạt động</h3>
+        <Link to="?tab=tasks" className="fapp-btn fapp-btn-secondary">Xem tất cả công việc</Link>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {!tasks && !error && <p role="status">Đang tải công việc…</p>}
+      {tasks?.length === 0 && <p>Không có công việc đang hoạt động.</p>}
+      {tasks && tasks.length > 0 && (
+        <ul className="fapp-task-list">
+          {tasks.map((task) => <TaskCard key={task.id} task={task} fromWorkspace />)}
+        </ul>
       )}
     </section>
   );
@@ -139,25 +192,25 @@ function WorkspaceMembers({
   }
 
   return (
-    <section className="workspace-flow" aria-label="Thành viên">
+    <section className="fapp-card fapp-stack" aria-label="Thành viên">
       {canManage && (
-        <form className="workspace-actions" onSubmit={add}>
-          <label className="workspace-field">
-            Email thành viên
+        <form className="fapp-inline-form" onSubmit={add}>
+          <label className="fapp-field-group">
+            <span className="fapp-field-label">Email thành viên</span>
             <input
-              type="email" required value={email} disabled={pending}
+              className="fapp-input" type="email" required value={email} disabled={pending}
               onChange={(event) => setEmail(event.target.value)}
             />
           </label>
-          <label>
+          <label className="fapp-switch">
             <input
               type="checkbox" checked={canAssign} disabled={pending}
               onChange={(event) => setCanAssign(event.target.checked)}
             /> Có quyền giao việc
           </label>
-          <Button type="submit" appearance="primary" disabled={pending || !email.trim()}>
+          <button type="submit" className="fapp-btn fapp-btn-primary" disabled={pending || !email.trim()}>
             Thêm thành viên
-          </Button>
+          </button>
         </form>
       )}
       {feedback && <p role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}
@@ -165,63 +218,70 @@ function WorkspaceMembers({
       {Boolean(list.error) && (
         <div role="alert">
           <p>{list.error instanceof Error ? list.error.message : "Không thể tải thành viên."}</p>
-          <Button onClick={() => { list.reload(); refreshWorkspace(); }}>Tải lại</Button>
+          <button type="button" className="fapp-btn fapp-btn-secondary" onClick={() => { list.reload(); refreshWorkspace(); }}>Tải lại</button>
         </div>
       )}
       {list.page?.items.length === 0 && <p>Chưa có thành viên.</p>}
       {Boolean(list.page?.items.length) && (
-        <ul className="workspace-list">
+        <ul className="fapp-row-list">
           {list.page?.items.map((member) => (
-            <li key={member.user_id} className="workspace-actions">
-              <strong>{member.display_name}</strong>
-              <span>{member.role === "admin" ? "Quản trị viên" : "Thành viên"}</span>
-              {!member.is_active && <span>Đã vô hiệu hóa tài khoản</span>}
-              {member.role === "admin" ? (
-                <span>Có quyền giao việc theo vai trò quản trị viên</span>
-              ) : canManage ? (
-                <label>
-                  <input
-                    type="checkbox" checked={member.can_assign} disabled={pending}
-                    aria-label={`Quyền giao việc của ${member.display_name}`}
-                    onChange={(event) => {
-                      const checked = event.target.checked;
-                      void mutate(
-                        () => updateWorkspaceMember(id, member.user_id, checked),
-                        "Đã cập nhật quyền giao việc.",
-                      );
-                    }}
-                  /> Quyền giao việc
-                </label>
-              ) : member.can_assign && <span>Có quyền giao việc</span>}
-              {canManage && (
-                <Button
-                  disabled={pending} aria-label={`Gỡ ${member.display_name}`}
-                  onClick={() => setRemoval(member)}
-                >
-                  Gỡ
-                </Button>
-              )}
+            <li key={member.user_id} className="fapp-row-item">
+              <div className="fapp-row-main">
+                <span className="fapp-avatar" aria-hidden="true">{member.display_name.trim().charAt(0).toLocaleUpperCase("vi")}</span>
+                <strong>{member.display_name}</strong>
+              </div>
+              <div className="fapp-toolbar">
+                <span className={`fapp-chip ${member.role === "admin" ? "fapp-chip-violet" : "fapp-chip-gray"}`}>
+                  {member.role === "admin" ? "Quản trị viên" : "Thành viên"}
+                </span>
+                {!member.is_active && <span>Đã vô hiệu hóa tài khoản</span>}
+                {member.role === "admin" ? (
+                  <span>Có quyền giao việc theo vai trò quản trị viên</span>
+                ) : canManage ? (
+                  <label className="fapp-switch">
+                    <input
+                      type="checkbox" checked={member.can_assign} disabled={pending}
+                      aria-label={`Quyền giao việc của ${member.display_name}`}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        void mutate(
+                          () => updateWorkspaceMember(id, member.user_id, checked),
+                          "Đã cập nhật quyền giao việc.",
+                        );
+                      }}
+                    /> Quyền giao việc
+                  </label>
+                ) : member.can_assign && <span>Có quyền giao việc</span>}
+                {canManage && (
+                  <button type="button" className="fapp-btn fapp-btn-danger fapp-btn-sm"
+                    disabled={pending} aria-label={`Gỡ ${member.display_name}`}
+                    onClick={() => setRemoval(member)}
+                  >
+                    Gỡ
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
       )}
       {list.page?.next_cursor && (
-        <Button disabled={list.loadingMore || pending} onClick={() => void list.loadMore()}>Tải thêm</Button>
+        <button type="button" className="fapp-btn fapp-btn-secondary" disabled={list.loadingMore || pending} onClick={() => void list.loadMore()}>Tải thêm</button>
       )}
       {canManage && removal && (
-        <div className="workspace-panel workspace-flow" role="group" aria-label="Xác nhận gỡ thành viên">
+        <div className="fapp-card fapp-stack" role="group" aria-label="Xác nhận gỡ thành viên">
           <p>Gỡ {removal.display_name} khỏi không gian làm việc?</p>
-          <div className="workspace-actions">
-            <Button disabled={pending} onClick={() => setRemoval(null)}>Hủy</Button>
-            <Button
-              appearance="primary" disabled={pending}
+          <div className="fapp-toolbar">
+            <button type="button" className="fapp-btn fapp-btn-secondary" disabled={pending} onClick={() => setRemoval(null)}>Hủy</button>
+            <button type="button"
+              className="fapp-btn fapp-btn-danger" disabled={pending}
               onClick={() => void mutate(
                 () => removeWorkspaceMember(id, removal.user_id), "Đã gỡ thành viên.",
                 () => setRemoval(null),
               )}
             >
               Xác nhận gỡ
-            </Button>
+            </button>
           </div>
         </div>
       )}
