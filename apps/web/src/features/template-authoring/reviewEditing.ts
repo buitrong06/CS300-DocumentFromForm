@@ -152,6 +152,8 @@ function applicableRules(candidate: FieldCandidate): FieldRules {
     if (value !== null && value !== undefined) rules[key] = value;
   }
   if (candidate.type === "money") rules.currency = candidate.rules.currency;
+  // Preset format rules (Decree 30 conventions) are not editable here but must survive a save.
+  if (candidate.rules.format) rules.format = candidate.rules.format;
   return rules;
 }
 

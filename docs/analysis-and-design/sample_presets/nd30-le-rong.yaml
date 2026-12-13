@@ -1,0 +1,15 @@
+# Preset mẫu 2 - ND30, lề rộng và giãn dòng 1,5.
+# Dùng các giá trị lớn nhất mà ND30 cho phép: `margin_allowed` (trên/dưới 25, trái 35, phải 20),
+# `line_spacing_allowed` (tối đa 1,5) và `first_line_indent_allowed` (10 mm).
+meta:
+  id: nd30-le-rong
+  name: "ND30 - lề rộng, giãn dòng 1,5"
+  extends: nd30-2020
+  authored_by: sample
+  provenance: { kind: regulation, note: "Giá trị biên của các khoảng *_allowed trong preset_example.yaml." }
+
+core:
+  page:
+    margin: { top: 25, bottom: 25, left: 35, right: 20 }
+  styles:
+    body: { line_spacing: 1.5, first_line_indent: 10, space_after_pt: 6 }

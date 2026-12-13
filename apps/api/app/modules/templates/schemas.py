@@ -74,6 +74,7 @@ class FieldRules(BaseModel):
     maximum: float | None = None
     decimal_places: int | None = Field(default=None, ge=0, le=6)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
+    format: str | None = Field(default=None, max_length=100)
 
     @model_validator(mode="after")
     def valid_bounds(self) -> FieldRules:

@@ -42,6 +42,7 @@ export interface FieldRules {
   maximum?: number | null;
   decimal_places?: number | null;
   currency?: string | null;
+  format?: string | null;
 }
 
 export interface FieldCandidate {
@@ -141,6 +142,95 @@ export interface FormattingPresetOption {
   document_type_keys: string[];
 }
 
+export interface PresetFieldView {
+  key: string;
+  label: string;
+  type: FieldType;
+  required: boolean;
+  min_length: number | null;
+  format_description: string | null;
+  instruction: string | null;
+}
+
+export interface PresetOrgConstant {
+  key: string;
+  label: string;
+  required: boolean;
+  placeholder: string;
+  help: string;
+}
+
+export interface PresetOutlineItem {
+  role: string;
+  label: string;
+  text: string;
+}
+
+export interface PresetDocumentType {
+  key: string;
+  name: string;
+  ten_loai: string | null;
+  abbr: string | null;
+  kind: string;
+  outline: PresetOutlineItem[];
+  fields: PresetFieldView[];
+  org_constants: PresetOrgConstant[];
+  noi_nhan_defaults: string[];
+  supports_no_parent_agency: boolean;
+}
+
+export interface PresetStyleView {
+  role: string;
+  label: string;
+  tier: "core" | "advanced";
+  properties: Record<string, unknown>;
+}
+
+export interface PresetRuleView {
+  role: string;
+  label: string;
+  description: string;
+}
+
+export interface PresetSemanticCriterion {
+  id: string;
+  applies_to: string[];
+  check_at: string;
+  criterion: string;
+}
+
+export interface PresetManualCheck {
+  id: string;
+  note: string;
+}
+
+export interface PresetDetail {
+  id: number;
+  slug: string;
+  name: string;
+  version: number;
+  is_builtin: boolean;
+  page: {
+    size?: string;
+    orientation?: string;
+    margin?: Record<string, number>;
+    margin_allowed?: Record<string, number[]>;
+  };
+  font: { family?: string; encoding?: string; color?: string };
+  styles: PresetStyleView[];
+  decorations: PresetRuleView[];
+  format_rules: PresetRuleView[];
+  document_types: PresetDocumentType[];
+  semantic_criteria: PresetSemanticCriterion[];
+  manual_checks: PresetManualCheck[];
+}
+
+export interface PresetPreview {
+  document_type_key: string;
+  html: string;
+  fields: PresetFieldView[];
+}
+
 export interface CreatePresetTemplateRequest {
   preset_id: number;
   document_type_key: string;
@@ -154,4 +244,77 @@ export interface SampleTemplate {
   title: string;
   description: string;
   kind: string;
+}
+
+export interface PresetStyleValues {
+  size?: number;
+  case?: string;
+  bold?: boolean;
+  italic?: boolean;
+  align?: string;
+  first_line_indent?: number;
+  space_before_pt?: number;
+  space_after_pt?: number;
+  line_spacing?: number;
+  fixed_text?: string;
+  optional?: boolean;
+}
+
+export interface PresetCoreValues {
+  page: {
+    size?: string;
+    orientation?: string;
+    margin: Record<string, number | undefined>;
+  };
+  font: { family?: string; color?: string };
+  styles: Record<string, PresetStyleValues>;
+}
+
+export interface PresetEvidenceEntry {
+  kind: string;
+  quote?: string;
+  locator?: string;
+  confidence?: number;
+  review?: string;
+  [key: string]: unknown;
+}
+
+export interface PresetImportFlag {
+  path: string;
+  level: "missing" | "uncertain" | "info";
+  message: string;
+}
+
+export interface PresetImport {
+  filename: string;
+  sha256: string;
+  suggested_name: string;
+  core: PresetCoreValues;
+  advanced: Record<string, unknown>;
+  evidence: Record<string, PresetEvidenceEntry>;
+  flags: PresetImportFlag[];
+  unsupported: string[];
+  detected_roles: string[];
+  missing_roles: string[];
+}
+
+export interface CreatePresetRequest {
+  name: string;
+  base_preset_id: number | null;
+  core: PresetCoreValues;
+  advanced: Record<string, unknown>;
+  evidence: Record<string, PresetEvidenceEntry>;
+}
+
+export interface DraftPresetPreviewRequest {
+  base_preset_id: number | null;
+  core: PresetCoreValues;
+  advanced: Record<string, unknown>;
+  document_type_key: string;
+  org_constants: Record<string, string>;
+}
+
+export interface PresetIssue {
+  path: string;
+  message: string;
 }

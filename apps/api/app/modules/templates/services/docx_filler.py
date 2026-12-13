@@ -29,6 +29,7 @@ from app.modules.templates.schemas import (
 )
 from app.modules.templates.services.docx_analyzer import NS, W
 
+LINE_MODE_BOOKMARKS = {"docfill_each": "each", "docfill_label": "label", "docfill_drop": "drop"}
 SAFE_XML_PARSER = etree.XMLParser(resolve_entities=False, no_network=True)
 ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 PURE_DOTTED_PARAGRAPH_RE = re.compile(r"[\s.…·]{8,}")
@@ -51,6 +52,18 @@ def format_date_value(value: str) -> str:
         return date.fromisoformat(value).strftime("%d/%m/%Y")
     except ValueError:
         return value
+
+
+def format_vn_long_date(value: str) -> str:
+    """Write an ISO date as "ngày 05 tháng 3 năm 2026" (Decree 30 PL I, II.4.b)."""
+    if not ISO_DATE_RE.fullmatch(value):
+        return value
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        return value
+    month = f"{parsed.month:02d}" if parsed.month <= 2 else str(parsed.month)
+    return f"ngày {parsed.day:02d} tháng {month} năm {parsed.year}"
 
 
 def format_money_value(value: str, currency: str | None) -> str:
@@ -133,7 +146,11 @@ class DocxFiller:
                 value = "☒" if selected else "☐"
             elif field.type is FieldType.DATE:
                 assert isinstance(value, str)
-                value = format_date_value(value)
+                value = (
+                    format_vn_long_date(value)
+                    if field.rules.format == "vn_long_date"
+                    else format_date_value(value)
+                )
             elif field.type is FieldType.MONEY:
                 assert isinstance(value, str)
                 for occurrence in field.occurrences:
@@ -175,6 +192,12 @@ class DocxFiller:
                     f"Field source {block_id} is no longer available in the template"
                 )
             replaced_paragraphs.add(paragraph)
+            line_mode = self._line_mode(paragraph)
+            if line_mode is not None and len(spans) == 1:
+                self._fill_by_lines(
+                    paragraph, line_mode, spans[0], raw_long_text_by_block.get(block_id)
+                )
+                continue
             original_text = self._plain_paragraph_text(paragraph)
             bullet_match = (
                 BULLETED_DOTTED_PARAGRAPH_RE.match(original_text)
@@ -205,6 +228,75 @@ class DocxFiller:
                 root, xml_declaration=True, encoding="UTF-8", standalone=True
             )
         return self._archive(parts)
+
+    def _line_mode(self, paragraph: etree._Element) -> str | None:
+        for mark in paragraph.findall("w:bookmarkStart", NS):
+            mode = LINE_MODE_BOOKMARKS.get(mark.get(f"{{{W}}}name", ""))
+            if mode is not None:
+                return mode
+        return None
+
+    def _value_lines(
+        self, value: str | list[RichTextRun], raw_long_text: str | None
+    ) -> list[list[RichTextRun]]:
+        if raw_long_text is not None:
+            document = validate_rich_text(raw_long_text)
+            return [
+                self._trim_line(list(line))
+                for line in document.lines
+                if "".join(run.text for run in line).strip()
+            ]
+        text = value if isinstance(value, str) else "".join(run.text for run in value)
+        return [[RichTextRun(text.strip())]] if text.strip() else []
+
+    def _trim_line(self, line: list[RichTextRun]) -> list[RichTextRun]:
+        first, last = line[0], line[-1]
+        line[0] = RichTextRun(first.text.lstrip(), first.bold, first.italic)
+        last = line[-1]
+        line[-1] = RichTextRun(last.text.rstrip(), last.bold, last.italic)
+        return line
+
+    def _fill_by_lines(
+        self,
+        paragraph: etree._Element,
+        mode: str,
+        span: tuple[int, int, str | list[RichTextRun]],
+        raw_long_text: str | None,
+    ) -> None:
+        """Expand one generated marker paragraph into one paragraph per value line.
+
+        each:  the whole paragraph (prefix included) repeats for every line.
+        label: one line stays on the label's line; several lines become a list below it.
+        drop:  the paragraph disappears when the value is empty.
+        """
+        start, end, value = span
+        lines = self._value_lines(value, raw_long_text)
+        parent = paragraph.getparent()
+        for mark in (
+            *paragraph.findall("w:bookmarkStart", NS),
+            *paragraph.findall("w:bookmarkEnd", NS),
+        ):
+            paragraph.remove(mark)
+        if not lines:
+            if parent is not None:
+                parent.remove(paragraph)
+            return
+        template = deepcopy(paragraph)
+        targets: list[tuple[etree._Element, int, list[RichTextRun]]] = []
+        if mode == "label" and len(lines) > 1:
+            self._apply_replacements(paragraph, [(start, end, "")])
+            for line in lines:
+                targets.append((deepcopy(template), 0, line))
+        else:
+            targets.append((paragraph, start, lines[0]))
+            for line in lines[1:]:
+                targets.append((deepcopy(template), start, line))
+        insert_at = parent.index(paragraph) + 1 if parent is not None else 0
+        for target, replace_from, line in targets:
+            if target is not paragraph and parent is not None:
+                parent.insert(insert_at, target)
+                insert_at += 1
+            self._apply_replacements(target, [(replace_from, end, line)])
 
     def output_filename(self, filename: str) -> str:
         return f"{Path(filename).stem or 'document'}-filled.docx"

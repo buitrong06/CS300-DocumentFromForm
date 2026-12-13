@@ -5,17 +5,28 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { click, createTestView } from "../../workspaces/__tests__/dom";
-import { createOneOffDraft, getTemplate, getTemplateSourcePreview } from "../api";
+import { presetDetailFixture } from "../../presets/__tests__/fixtures";
+import { click, createTestView, typeText } from "../../workspaces/__tests__/dom";
+import {
+  createOneOffDraft,
+  createPresetTemplate,
+  getPresetDetail,
+  getTemplate,
+  getTemplateSourcePreview,
+  listAvailablePresets,
+  previewPresetDocumentType,
+} from "../api";
 import type { TemplateDraft } from "../formGeneration";
 import { TemplateImportPage } from "../TemplateImportPage";
 
 vi.mock("../api", () => ({
   createOneOffDraft: vi.fn(),
   createPresetTemplate: vi.fn(),
+  getPresetDetail: vi.fn(),
   getTemplate: vi.fn(),
   getTemplateSourcePreview: vi.fn(),
   listAvailablePresets: vi.fn(),
+  previewPresetDocumentType: vi.fn(),
   publishTemplate: vi.fn(),
   saveTemplateReview: vi.fn(),
   testCheckTemplate: vi.fn(),
@@ -185,4 +196,63 @@ describe("TemplateImportPage", () => {
     expect(createOneOffDraft).toHaveBeenCalledWith(7, "don-xin-nghi-phep");
     expect(view.container.textContent).toContain("Opened Draft 42");
   });
+
+  it("builds a Template from any preset document type with its own organisation constants", async () => {
+    vi.mocked(listAvailablePresets).mockResolvedValue([
+      {
+        id: 3,
+        slug: "nd30-2020",
+        name: presetDetailFixture.name,
+        version: 1,
+        document_type_keys: ["quyet_dinh", "cong_van"],
+      },
+    ]);
+    vi.mocked(getPresetDetail).mockResolvedValue(presetDetailFixture);
+    vi.mocked(previewPresetDocumentType).mockResolvedValue({
+      document_type_key: "quyet_dinh",
+      html: "<div>preview</div>",
+      fields: [],
+    });
+    vi.mocked(createPresetTemplate).mockResolvedValue(makeDraftTemplate("accepted"));
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/new?preset=3&type=quyet_dinh"]}>
+        <TemplateImportPage />
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const typeSelect = view.element<HTMLSelectElement>('select[aria-label="Loại văn bản"]');
+    expect(typeSelect.value).toBe("quyet_dinh");
+    expect([...typeSelect.options].map((option) => option.value)).toEqual([
+      "quyet_dinh",
+      "cong_van",
+    ]);
+    expect(view.container.textContent).toContain("Các trường sẽ có trong mẫu (1)");
+
+    const inputs = [...view.container.querySelectorAll<HTMLInputElement>("input")];
+    const byPlaceholder = (placeholder: string) =>
+      inputs.find((input) => input.placeholder === placeholder) as HTMLInputElement;
+    await typeText(
+      view.element<HTMLInputElement>("input[required]"),
+      "Quyết định bổ nhiệm",
+    );
+    await typeText(byPlaceholder("TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN"), "TRƯỜNG X");
+    await click(view.element<HTMLInputElement>('input[type="checkbox"]'));
+    expect(byPlaceholder("ĐẠI HỌC QUỐC GIA TP. HCM").disabled).toBe(true);
+
+    await act(async () => {
+      view.element<HTMLFormElement>("form").requestSubmit();
+    });
+
+    expect(createPresetTemplate).toHaveBeenCalledWith({
+      preset_id: 3,
+      document_type_key: "quyet_dinh",
+      name: "Quyết định bổ nhiệm",
+      org_constants: { issuing_org: "TRƯỜNG X", no_parent_agency: "true" },
+    });
+  });
+
 });

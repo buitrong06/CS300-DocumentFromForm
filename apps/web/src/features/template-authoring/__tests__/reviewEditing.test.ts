@@ -102,4 +102,15 @@ describe("UC-A03 review editing", () => {
     expect(prepared?.label).toBe("A");
     expect(prepared?.instructions).toEqual([]);
   });
+
+  it("keeps a preset format rule when the review is saved", () => {
+    const field = manualField("a", "Căn cứ", bindingAt(dateLine, 5, 8));
+    field.type = "long_text";
+    field.rules = { required: true, format: "can_cu" };
+
+    const [prepared] = prepareForSave([field]);
+
+    expect(prepared?.rules).toEqual({ required: true, format: "can_cu" });
+  });
+
 });
