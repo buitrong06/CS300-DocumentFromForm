@@ -82,8 +82,10 @@ button, input, textarea { font: inherit; }
 .pa04-draft-field b { color: #b10e1e; }
 .pa04-field-error { color: #b10e1e !important; }
 .pa04-pdf-frame { display: block; width: 100%; min-height: 690px; border: 1px solid #c2d0dc; border-radius: 6px; background: #f6f8fa; }
-.pa04-export-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .75fr); gap: 20px; margin-top: 16px; align-items: center; }
-.pa04-export-actions { justify-content: flex-end; }
+.pa04-export-panel { display: flex; flex-direction: column; align-items: stretch; gap: 12px; margin-top: 16px; }
+.pa04-export-actions { display: flex; align-items: center; flex-wrap: nowrap; justify-content: flex-end; gap: 9px; overflow-x: auto; }
+.pa04-export-actions button { white-space: nowrap; border-color: #0f6cbd; background: #0f6cbd; color: #fff; }
+.pa04-export-actions button:hover:not(:disabled) { border-color: #0c5aa0; background: #0c5aa0; }
 .pa04-findings { margin: 0; padding: 12px 12px 12px 30px; border: 1px solid #f0c7c2; border-radius: 7px; background: #fff4f2; color: #98312a; font-size: 14px; }
 .pa04-rich-editor { overflow: hidden; border: 1px solid #aebfce; border-radius: 7px; background: #fff; font-weight: 400; }
 .pa04-rich-editor.disabled { opacity: .6; }
