@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.models import TemplateField, User, Workspace, WorkspaceMember
+from app.core.models import TemplateField, User, WorkspaceMember
 from tests.fixtures.workspace_workflow import (
     WorkflowScenario,
     auth_headers,
@@ -384,7 +384,8 @@ def test_group_b_blocking_and_guard_flows(
     assert "required.kinh_phi_du_kien" in detail_missing["validation"]["gate"]["blocking_codes"]
     assert "required.de_xuat_lanh_dao" in detail_missing["validation"]["gate"]["blocking_codes"]
 
-    # 2. UC-B04 A1: Violating automatic_rules blocks Submit (422), even when all required fields exist.
+    # 2. UC-B04 A1: Violating automatic_rules blocks Submit (422), 
+    # even when all required fields exist.
     rule_save = workflow_client.put(
         f"/api/drafts/{s.draft_b.id}",
         headers=auth_headers(s.assignee_b),
@@ -570,7 +571,11 @@ def test_group_b_csv_edge_cases(
     workflow_scenario: WorkflowScenario,
     workflow_sessions: sessionmaker[Session],
 ) -> None:
-    """Cover remaining CSV Group B cases: UC-B01 TC03/05, UC-B02 TC02-04, UC-B03 TC01/05, UC-B08 TC02/03/05."""
+    """
+    Cover remaining CSV Group B cases: 
+    UC-B01 TC03/05, UC-B02 TC02-04,
+    UC-B03 TC01/05, UC-B08 TC02/03/05.
+    """
     s = workflow_scenario
     now = datetime.now(UTC)
 
@@ -641,7 +646,8 @@ def test_group_b_csv_edge_cases(
         == 404
     )
 
-    # UC-B02 TC04 & UC-B08 TC02: Overdue task shows overdue=true, Draft stays editable, filters match.
+    # UC-B02 TC04 & UC-B08 TC02: Overdue task shows overdue=true, 
+    # Draft stays editable, filters match.
     overdue_task = workflow_client.post(
         f"/api/workspaces/{s.ws_superior.id}/tasks",
         headers=auth_headers(s.assigner),
@@ -681,7 +687,9 @@ def test_group_b_csv_edge_cases(
         workflow_client.put(
             f"/api/drafts/{overdue_draft_id}",
             headers=auth_headers(s.assignee_b),
-            json={"expected_version": 1, "field_values": {s.field_readonly.field_key: "Vẫn sửa được"}},
+            json={"expected_version": 1, 
+                  "field_values": {s.field_readonly.field_key: "Vẫn sửa được"}
+                },
         ).status_code
         == 200
     )
@@ -705,7 +713,8 @@ def test_group_b_csv_edge_cases(
         == []
     )
 
-    # UC-B03 TC01 & TC05: Multi-recipient Subtask delegating 100% of fields (S = F) + denied ws (403).
+    # UC-B03 TC01 & TC05: Multi-recipient Subtask 
+    # delegating 100% of fields (S = F) + denied ws (403).
     with workflow_sessions.begin() as db:
         extra_user = User(
             firebase_uid="ws-extra-staff",
