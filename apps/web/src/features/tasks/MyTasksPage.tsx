@@ -8,6 +8,7 @@ import { TaskCard } from "./TaskCard";
 import type { MyAssignmentItem } from "./types";
 import { usePrefetchList, columnsOf, PAGE_ITEMS } from "./prefetchList";
 import { ListPager, ListLoading, TwoColumnList } from "./twoColumnList";
+import "./taskScreens.css";
 
 type SortField = "name" | "due_at" | "assigned_at";
 type SortOrder = "asc" | "desc";
@@ -93,93 +94,104 @@ export function MyTasksPage() {
   const pageCount = list.pageCount;
 
   return (
-    <section aria-label="Việc của tôi">
-      <div className="fapp-toolbar">
-        <h2>Việc của tôi</h2>
-        {demoMode && <MockBadge />}
-      </div>
-
-      <div className="fapp-toolbar">
-        <select
-          className="fapp-input"
-          aria-label="Lọc theo trạng thái"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as "" | AssignmentStatus)}
-        >
-          {STATUS_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-
-
-        <input
-          type="search"
-          className="fapp-input"
-          aria-label="Tìm kiếm theo tên công việc"
-          placeholder="Tìm theo tên công việc, workspace, mẫu…"
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-        />
-        {searchText && (
-          <button
-            type="button"
-            className="fapp-btn fapp-btn-ghost fapp-btn-sm"
-            onClick={() => setSearchText("")}
-          >
-            Xóa lọc
-          </button>
-        )}
-        <label>
-          <input
-            type="checkbox"
-            checked={overdueOnly}
-            onChange={(e) => {
-              setOverdueOnly(e.target.checked)
-              console.log(overdueOnly);
-            }
-            }
-          />{" "}
-          Chỉ quá hạn
-        </label>
-      </div>
-
-      <div className="fapp-toolbar" role="group" aria-label="Sắp xếp" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div>
-          <button
-            type="button"
-            className="fapp-btn fapp-btn-ghost fapp-btn-sm"
-            onClick={() => handleSortClick("name")}
-          >
-            Sắp xếp theo tên {sortField === "name" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
-          </button>
-          <button
-            type="button"
-            className="fapp-btn fapp-btn-ghost fapp-btn-sm"
-            onClick={() => handleSortClick("due_at")}
-          >
-            Sắp xếp theo hạn {sortField === "due_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
-          </button>
-          <button
-            type="button"
-            className="fapp-btn fapp-btn-ghost fapp-btn-sm"
-            onClick={() => handleSortClick("assigned_at")}
-          >
-            Sắp xếp theo ngày giao{" "}
-            {sortField === "assigned_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
-          </button>
+    <section className="tsk-page" aria-label="Việc của tôi">
+      {demoMode && (
+        <div className="fapp-toolbar">
+          <MockBadge />
         </div>
-        {hasRows && (
-          <div className="fapp-list-header" style={{ marginTop: 12 }}>
+      )}
+
+      <div className="tsk-controls">
+        <div className="tsk-filter-row">
+          <select
+            className="fapp-input"
+            aria-label="Lọc theo trạng thái"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as "" | AssignmentStatus)}
+          >
+            {STATUS_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="search"
+            className="fapp-input"
+            aria-label="Tìm kiếm theo tên công việc"
+            placeholder="Tìm theo tên công việc, workspace, mẫu…"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+          />
+          {searchText && (
+            <button
+              type="button"
+              className="fapp-btn fapp-btn-ghost fapp-btn-sm"
+              onClick={() => setSearchText("")}
+            >
+              Xóa lọc
+            </button>
+          )}
+          <label className="tsk-overdue-toggle">
+            <input
+              type="checkbox"
+              checked={overdueOnly}
+              onChange={(e) => setOverdueOnly(e.target.checked)}
+            />
+            <span>Chỉ quá hạn</span>
+          </label>
+        </div>
+
+        <div className="tsk-sort-row" role="group" aria-label="Sắp xếp">
+          <div className="tsk-sort-buttons">
+            <button
+              type="button"
+              aria-pressed={sortField === "name"}
+              className={
+                sortField === "name"
+                  ? "fapp-btn fapp-btn-secondary fapp-btn-sm"
+                  : "fapp-btn fapp-btn-ghost fapp-btn-sm"
+              }
+              onClick={() => handleSortClick("name")}
+            >
+              Sắp xếp theo tên {sortField === "name" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
+            </button>
+            <button
+              type="button"
+              aria-pressed={sortField === "due_at"}
+              className={
+                sortField === "due_at"
+                  ? "fapp-btn fapp-btn-secondary fapp-btn-sm"
+                  : "fapp-btn fapp-btn-ghost fapp-btn-sm"
+              }
+              onClick={() => handleSortClick("due_at")}
+            >
+              Sắp xếp theo hạn {sortField === "due_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
+            </button>
+            <button
+              type="button"
+              aria-pressed={sortField === "assigned_at"}
+              className={
+                sortField === "assigned_at"
+                  ? "fapp-btn fapp-btn-secondary fapp-btn-sm"
+                  : "fapp-btn fapp-btn-ghost fapp-btn-sm"
+              }
+              onClick={() => handleSortClick("assigned_at")}
+            >
+              Sắp xếp theo ngày giao{" "}
+              {sortField === "assigned_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
+            </button>
+          </div>
+          {hasRows && (
             <ListPager
               pageIndex={pageIndex}
               pageCount={pageCount}
               onPrevious={() => list.goTo(Math.max(0, pageIndex - 1))}
               onNext={() => list.goTo(pageIndex + 1)}
             />
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {list.error && (
@@ -190,7 +202,7 @@ export function MyTasksPage() {
 
       {list.loading && <ListLoading label="Đang tải danh sách công việc…" />}
       {list.settled && !list.error && displayedItems.length === 0 && (
-        <p>Không có công việc nào phù hợp.</p>
+        <p className="tsk-empty-card">Không có công việc nào phù hợp.</p>
       )}
 
       {hasRows && (
@@ -201,8 +213,6 @@ export function MyTasksPage() {
           )}
         />
       )}
-
-
     </section>
   );
 }

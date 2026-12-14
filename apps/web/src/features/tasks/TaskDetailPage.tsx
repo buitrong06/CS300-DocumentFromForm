@@ -4,7 +4,12 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useDemoMode } from "../../figma-app/demoMode";
 import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 
-import type { EntityId, TaskDetail, WorkspaceMemberView } from "../../shared/api/contracts";
+import type {
+  AssignmentStatus,
+  EntityId,
+  TaskDetail,
+  WorkspaceMemberView,
+} from "../../shared/api/contracts";
 import { ApplyTab } from "../apply-inbox/ApplyTab";
 import { SubmissionsTab } from "../submissions/SubmissionsTab";
 import { SubtasksTab } from "../subtasks/SubtasksTab";
@@ -18,6 +23,24 @@ import {
   reassignAssignment,
 } from "./api";
 import type { TaskProgressResponse } from "./types";
+import "./taskScreens.css";
+
+const ASSIGNMENT_STATUS_LABEL: Record<AssignmentStatus, string> = {
+  assigned: "Mới giao",
+  in_progress: "Đang làm",
+  submitted: "Đã nộp",
+  approved: "Đã duyệt",
+  revision_needed: "Cần sửa",
+  cancelled: "Đã hủy",
+};
+
+function statusToneClass(status: AssignmentStatus, overdue = false): string {
+  if (overdue || status === "revision_needed" || status === "cancelled") {
+    return "fapp-status fapp-status-red";
+  }
+  if (status === "approved") return "fapp-status fapp-status-green";
+  return "fapp-status fapp-status-gray";
+}
 
 type TaskTab = "overview" | "submissions" | "subtasks" | "apply" | "discussion";
 
@@ -173,9 +196,9 @@ export function TaskDetailPage() {
   };
 
   return (
-    <section aria-label="Chi tiết công việc">
+    <section className="tsk-detail-shell" aria-label="Chi tiết công việc">
       {backToMyTasks}
-      <div role="tablist" aria-label="Mục công việc" className="fapp-toolbar">
+      <div role="tablist" aria-label="Mục công việc" className="fapp-toolbar tsk-tabs">
         {allowedTabs.map((tab) => (
           <button
             key={tab.id}
@@ -202,61 +225,121 @@ export function TaskDetailPage() {
       )}
 
       {activeTab === "overview" && (
-        <div>
-          <div className="fapp-toolbar">
-            <div className="fapp-toolbar">
-              <h2>{detail.task.title}</h2>
-              {demoMode && <MockBadge />}
+        <div className="tsk-page">
+          <div className="tsk-header-card">
+            <div className="tsk-header-top">
+              <div className="tsk-title-group">
+                <h2>{detail.task.title}</h2>
+                <span
+                  className={
+                    detail.task.status === "active"
+                      ? "fapp-status fapp-status-green"
+                      : "fapp-status fapp-status-red"
+                  }
+                >
+                  {detail.task.status === "active" ? "Đang hoạt động" : "Đã hủy"}
+                </span>
+                {demoMode && <MockBadge />}
+              </div>
+              {detail.capabilities.can_cancel && (
+                <button
+                  type="button"
+                  className="fapp-btn fapp-btn-danger"
+                  disabled={busyAction || demoMode}
+                  onClick={() => void handleCancelTask()}
+                >
+                  Hủy công việc
+                </button>
+              )}
             </div>
-            {detail.capabilities.can_cancel && (
-              <button
-                type="button"
-                className="fapp-btn fapp-btn-danger"
-                disabled={busyAction || demoMode}
-                onClick={() => void handleCancelTask()}
-              >
-                Hủy công việc
-              </button>
+
+            <dl className="tsk-meta-grid">
+              <div className="tsk-meta-item">
+                <dt>Không gian</dt>
+                <dd>{detail.task.workspace_name}</dd>
+              </div>
+              <div className="tsk-meta-item">
+                <dt>Biểu mẫu</dt>
+                <dd>{detail.task.template_name}</dd>
+              </div>
+              <div className="tsk-meta-item">
+                <dt>Người giao</dt>
+                <dd>{detail.assigner_display_name}</dd>
+              </div>
+              <div className="tsk-meta-item">
+                <dt>Hạn hoàn thành</dt>
+                <dd>
+                  {detail.task.due_at
+                    ? new Date(detail.task.due_at).toLocaleString("vi-VN")
+                    : "Không giới hạn"}
+                </dd>
+              </div>
+            </dl>
+
+            {detail.instructions && (
+              <p className="tsk-instructions">
+                <strong>Hướng dẫn:</strong> {detail.instructions}
+              </p>
             )}
           </div>
 
-          <p>
-            Workspace: <strong>{detail.task.workspace_name}</strong> · Mẫu:{" "}
-            <strong>{detail.task.template_name}</strong> · Trạng thái:{" "}
-            <strong>{detail.task.status}</strong>
-          </p>
-          <p>
-            Người giao: {detail.assigner_display_name}
-            {detail.task.due_at
-              ? ` · Hạn: ${new Date(detail.task.due_at).toLocaleString("vi-VN")}`
-              : ""}
-          </p>
-          {detail.instructions && <p>Hướng dẫn: {detail.instructions}</p>}
-
           {detail.my_assignment && (
-            <div className="fapp-card">
-              <h3>Phân công của tôi</h3>
-              <p>
-                Trạng thái: <strong>{detail.my_assignment.status}</strong>
-                {detail.my_assignment.overdue ? " (Quá hạn)" : ""}
-              </p>
+            <div className={`tsk-my-card${detail.my_assignment.overdue ? " is-overdue" : ""}`}>
+              <div>
+                <h3>Phân công của tôi</h3>
+                <div className="tsk-recipient-info">
+                  <span
+                    className={statusToneClass(
+                      detail.my_assignment.status,
+                      detail.my_assignment.overdue,
+                    )}
+                  >
+                    {ASSIGNMENT_STATUS_LABEL[detail.my_assignment.status]}
+                  </span>
+                  {detail.my_assignment.overdue && (
+                    <span className="fapp-status fapp-status-red">Quá hạn</span>
+                  )}
+                </div>
+              </div>
               {detail.my_assignment.draft_id !== null && (
-                <Link to={`/app/drafts/${detail.my_assignment.draft_id}`}>Mở bản nháp</Link>
+                <Link
+                  className="fapp-btn fapp-btn-primary"
+                  to={`/app/drafts/${detail.my_assignment.draft_id}`}
+                >
+                  Mở bản nháp
+                </Link>
               )}
             </div>
           )}
 
           {progress && (
-            <div>
+            <div className="tsk-progress-card">
               <h3>Tiến độ thực hiện</h3>
-              <p>
-                Mới giao: {progress.counts_by_status.assigned} · Đang làm:{" "}
-                {progress.counts_by_status.in_progress} · Đã nộp:{" "}
-                {progress.counts_by_status.submitted} · Đã duyệt:{" "}
-                {progress.counts_by_status.approved} · Cần sửa:{" "}
-                {progress.counts_by_status.revision_needed} · Đã hủy:{" "}
-                {progress.counts_by_status.cancelled} · Quá hạn: {progress.overdue_count}
-              </p>
+              <div className="tsk-stat-line">
+                <span className="tsk-stat-chip">
+                  <strong>{progress.counts_by_status.assigned}</strong> Mới giao
+                </span>
+                <span className="tsk-stat-chip">
+                  <strong>{progress.counts_by_status.in_progress}</strong> Đang làm
+                </span>
+                <span className="tsk-stat-chip">
+                  <strong>{progress.counts_by_status.submitted}</strong> Đã nộp
+                </span>
+                <span className="tsk-stat-chip">
+                  <strong>{progress.counts_by_status.approved}</strong> Đã duyệt
+                </span>
+                <span className="tsk-stat-chip">
+                  <strong>{progress.counts_by_status.revision_needed}</strong> Cần sửa
+                </span>
+                <span className="tsk-stat-chip">
+                  <strong>{progress.counts_by_status.cancelled}</strong> Đã hủy
+                </span>
+                <span
+                  className={`tsk-stat-chip${progress.overdue_count > 0 ? " is-overdue" : ""}`}
+                >
+                  <strong>{progress.overdue_count}</strong> Quá hạn
+                </span>
+              </div>
 
               <ul className="fapp-row-list">
                 {progress.assignments.map((item) => {
@@ -266,11 +349,16 @@ export function TaskDetailPage() {
                     item.status !== "cancelled";
                   return (
                     <li key={item.id} className="fapp-row-item">
-                      <div className="fapp-toolbar">
-                        <span>
-                          <strong>{item.assignee_display_name}</strong> — {item.status}
-                          {item.overdue ? " (Quá hạn)" : ""}
-                        </span>
+                      <div className="tsk-recipient-row">
+                        <div className="tsk-recipient-info">
+                          <strong>{item.assignee_display_name}</strong>
+                          <span className={statusToneClass(item.status, item.overdue)}>
+                            {ASSIGNMENT_STATUS_LABEL[item.status]}
+                          </span>
+                          {item.overdue && (
+                            <span className="fapp-status fapp-status-red">Quá hạn</span>
+                          )}
+                        </div>
                         {canMutateRow && (
                           <span className="fapp-toolbar">
                             <button
@@ -301,7 +389,7 @@ export function TaskDetailPage() {
               </ul>
 
               {reassignTargetId !== null && (
-                <div className="fapp-card">
+                <div className="tsk-reassign-box">
                   <h4>Giao lại phân công #{reassignTargetId}</h4>
                   <select
                     className="fapp-input"
@@ -335,7 +423,7 @@ export function TaskDetailPage() {
               )}
 
               {progress.subtasks.length > 0 && (
-                <div style={{ marginTop: 12 }}>
+                <div>
                   <h4>Việc con liên quan</h4>
                   <ul>
                     {progress.subtasks.map((sub) => (
