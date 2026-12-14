@@ -143,6 +143,7 @@
   margin: 0;
   padding-bottom: 12px;
   border-bottom: 1px solid #d6deed;
+  flex-wrap: wrap;
 }
 
 .tsk-detail-shell .fapp-status {

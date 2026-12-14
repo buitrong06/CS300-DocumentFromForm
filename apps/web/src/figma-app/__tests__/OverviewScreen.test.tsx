@@ -117,8 +117,11 @@ describe('OverviewScreen', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Xin chào, Phó ban Chi')).toBeTruthy();
+      expect(screen.getByText(/1 việc cần xử lý, trong đó 1 việc đã quá hạn/)).toBeTruthy();
     });
-    expect(screen.getByText(/1 việc cần xử lý, trong đó 1 việc đã quá hạn/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Giao việc mới' }).getAttribute('href')).toBe(
+      '/app/tasks/assign',
+    );
     expect(screen.getByRole('link', { name: 'Hoàn thiện tờ trình' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Điền biểu mẫu' }).getAttribute('href')).toBe(
       '/app/drafts/42',

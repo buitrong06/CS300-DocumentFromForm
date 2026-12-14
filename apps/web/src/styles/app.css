@@ -1317,6 +1317,16 @@ a.fapp-row-title:hover {
     padding: 18px 14px 32px;
   }
 
+  .fapp-card {
+    padding: 16px;
+  }
+
+  .fapp-toolbar,
+  .fapp-row-main,
+  .fapp-row-item {
+    flex-wrap: wrap;
+  }
+
   .fapp-page-header {
     gap: 12px;
     margin-bottom: 20px;

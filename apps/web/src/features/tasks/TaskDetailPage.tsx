@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 
 import { useDemoMode } from "../../figma-app/demoMode";
 import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
@@ -56,9 +56,11 @@ const TABS: Array<{ id: TaskTab; label: string }> = [
 export function TaskDetailPage() {
   const { taskId } = useParams();
   const demoMode = useDemoMode();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get("tab");
   const parsedTaskId = Number(taskId);
+  const backState = (location.state as { backTo?: string; backLabel?: string } | null) ?? null;
 
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [progress, setProgress] = useState<TaskProgressResponse | null>(null);
@@ -117,8 +119,8 @@ export function TaskDetailPage() {
   }, [loadData]);
 
   const backToMyTasks = (
-    <Link className="fapp-back" to="/app/tasks">
-      ← Việc của tôi
+    <Link className="fapp-back" to={backState?.backTo ?? "/app/tasks"}>
+      ← {backState?.backLabel ?? "Việc của tôi"}
     </Link>
   );
 
@@ -210,7 +212,9 @@ export function TaskDetailPage() {
                 ? "fapp-btn fapp-btn-primary fapp-btn-sm"
                 : "fapp-btn fapp-btn-ghost fapp-btn-sm"
             }
-            onClick={() => setSearchParams(tab.id === "overview" ? {} : { tab: tab.id })}
+            onClick={() =>
+              setSearchParams(tab.id === "overview" ? {} : { tab: tab.id }, { state: location.state })
+            }
           >
             {tab.label}
           </button>

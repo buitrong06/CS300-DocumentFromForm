@@ -192,7 +192,7 @@ function SubmissionsTabReal({
             <select
               id="submission-assignment-select"
               className="fapp-input"
-              style={{ width: "auto", minWidth: 200 }}
+              style={{ width: "auto", maxWidth: "100%" }}
               value={selectedAssignmentId ?? ""}
               onChange={(event) => setUserSelectedId(Number(event.target.value))}
             >

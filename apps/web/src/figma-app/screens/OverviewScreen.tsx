@@ -109,6 +109,9 @@ export function OverviewScreen() {
           <Link to="/app/forms/new" className="fapp-btn fapp-btn-primary">
             Tạo biểu mẫu mới
           </Link>
+          <Link to="/app/tasks/assign" className="fapp-btn fapp-btn-secondary">
+            Giao việc mới
+          </Link>
           <Link to="/app/forms" className="fapp-btn fapp-btn-secondary">
             Thư viện mẫu
           </Link>

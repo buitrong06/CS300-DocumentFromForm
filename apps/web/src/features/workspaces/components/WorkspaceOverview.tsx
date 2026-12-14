@@ -53,13 +53,13 @@ function CardHeader({ title, help }: { title: string; help: string }) {
  * workspace tasks) fed by plain view models from either data source.
  */
 export function WorkspaceOverview({
-  membersPath, tasksPath, members, tasks,
+  workspace, membersPath, tasksPath, members, tasks,
 }: WorkspaceOverviewProps) {
   const shownMembers = members.members.slice(0, OVERVIEW_MEMBER_LIMIT);
   const hiddenMembers = members.members.length - shownMembers.length;
 
   return (
-    <div className="fapp-overview-grid">
+    <section className="fapp-overview-grid" aria-label="Tổng quan Workspace">
       <div className="fapp-card" aria-label="Thành viên Workspace">
         <CardHeader title="Thành viên" help="Tóm tắt thành viên, vai trò và quyền giao việc." />
         {members.loading && <p role="status">Đang tải thành viên…</p>}
@@ -98,6 +98,7 @@ export function WorkspaceOverview({
                 <div className="fapp-row-activity">
                   <Link
                     to={tasks.taskHref ? tasks.taskHref(task) : `/app/tasks/${task.id}`}
+                    state={tasks.taskHref ? undefined : { backTo: tasksPath, backLabel: workspace.name }}
                     className="fapp-row-title fapp-row-activity-title"
                   >
                     {task.title}
@@ -116,6 +117,6 @@ export function WorkspaceOverview({
           </Link>
         </div>
       </div>
-    </div>
+    </section>
   );
 }
