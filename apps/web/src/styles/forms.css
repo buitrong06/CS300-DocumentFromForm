@@ -101,17 +101,36 @@
 .pa04-draft-fields { display: flex; flex-direction: column; gap: 18px; }
 .pa04-draft-field input:focus-visible, .pa04-draft-field select:focus-visible { outline: 2px solid #4f38c7; outline-offset: -1px; border-color: #4f38c7; }
 .pa04-draft-field.is-highlighted { padding: 10px 12px; border-radius: 10px; background: #f5f3ff; border: 1px solid #c4b5fd; }
-.pa04-field-errors { display: flex; flex-direction: column; gap: 3px; }
+.pa04-field-errors, .pa04-field-warnings { display: flex; flex-direction: column; gap: 4px; }
+.pa04-field-warning { padding: 6px 9px; border: 1px solid #fde68a; border-radius: 6px; background: #fffbeb; color: #92400e !important; font-size: 12.5px; }
+.pa04-draft-meta { margin: 4px 0 0; font-size: 13px; color: #64748b; font-variant-numeric: tabular-nums; }
+.pa04-header-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.pa04-blocked-hint { padding: 4px 10px; border: 1px solid #fecaca; border-radius: 999px; background: #fef2f2; color: #b91c1c; font-size: 12.5px; font-weight: 500; cursor: pointer; text-align: right; }
+.pa04-blocked-hint:hover { background: #fee2e2; }
 .pa04-readonly-tag { color: #64748b; font-weight: 500; }
 .pa04-progress { font-variant-numeric: tabular-nums; }
 .pa04-draft-field small { color: #687887; font-weight: 400; line-height: 1.4; }
 .pa04-draft-field b { color: #b10e1e; }
 .pa04-field-error { color: #b10e1e !important; }
 .pa04-pdf-frame { display: block; width: 100%; min-height: 690px; border: 1px solid #c2d0dc; border-radius: 6px; background: #f6f8fa; }
-.pa04-export-panel { display: flex; flex-direction: column; align-items: stretch; gap: 12px; margin-top: 16px; }
-.pa04-export-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
-.pa04-export-actions button { white-space: nowrap; }
-.pa04-findings { margin: 0; padding: 12px 12px 12px 30px; border: 1px solid #f0c7c2; border-radius: 7px; background: #fff4f2; color: #98312a; font-size: 14px; }
+.pa04-export-panel { display: flex; flex-direction: column; align-items: stretch; gap: 6px; margin-top: 12px; padding: 8px 14px; }
+.pa04-export-panel.is-collapsed { width: fit-content; margin-left: auto; }
+.pa04-export-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.pa04-export-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pa04-export-status h2 { margin: 0; font-size: 14px; }
+.pa04-gate-pill { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+.pa04-gate-pill.is-ready { background: #ecfdf5; color: #15803d; }
+.pa04-gate-pill.is-blocked { background: #fef2f2; color: #b91c1c; }
+.pa04-gate-pill.is-waiting { background: #f1f5f9; color: #475569; }
+.pa04-export-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.pa04-export-actions button { white-space: nowrap; padding: 5px 10px; font-size: 12.5px; border-radius: 7px; }
+.pa04-export-toggle { border-color: #d6deed; color: #475569; }
+.pa04-findings { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 5px 8px; list-style: none; max-height: 52px; overflow-y: auto; border: 1px solid #fecaca; border-radius: 7px; background: #fef2f2; }
+.pa04-finding-link { padding: 2px 8px; border: 1px solid #fca5a5; border-radius: 5px; background: #ffffff; color: #991b1b; font-size: 12px; cursor: pointer; text-align: left; }
+.pa04-finding-link:hover { background: #fee2e2; border-color: #f87171; }
+@media (min-width: 741px) {
+  .fapp-pa04 .pa04-export-panel { position: sticky; bottom: 10px; z-index: 20; background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(6px); box-shadow: 0 6px 18px rgba(17, 24, 39, 0.08); }
+}
 .pa04-rich-editor { overflow: hidden; border: 1px solid #aebfce; border-radius: 7px; background: #fff; font-weight: 400; }
 .pa04-rich-editor:focus-within { border-color: #4f38c7; box-shadow: 0 0 0 2px rgba(79, 56, 199, 0.16); }
 .pa04-rich-editor.disabled { opacity: .6; }
@@ -135,7 +154,7 @@
 .pa04-library-panel li { display: flex; flex-direction: column; gap: 3px; padding: 11px 0; border-top: 1px solid #e3e9ee; }
 .pa04-library-panel li span { color: #687887; font-size: 13px; }
 @media (max-width: 1120px) { .pa04-authoring-grid { grid-template-columns: minmax(220px, .7fr) minmax(0, 1.3fr); } .pa04-field-editor { grid-column: 1 / -1; } .pa04-draft-grid, .pa04-draft-grid.collapsed { grid-template-columns: 1fr; } }
-@media (max-width: 740px) { h1 { font-size: 24px; } .pa04-shell { padding: 28px 14px 86px; } .pa04-page-header, .pa04-panel-heading, .pa04-export-panel { display: flex; flex-direction: column; align-items: stretch; } .pa04-actions, .pa04-export-actions { width: 100%; justify-content: flex-start; } .pa04-actions input { width: 100%; } .pa04-actions > *, .pa04-export-actions > * { flex: 1 1 140px; } .pa04-authoring-grid { grid-template-columns: 1fr; } .pa04-source-paper { min-width: 520px; } .pa04-form-grid { grid-template-columns: 1fr; } .pa04-pdf-frame { min-height: 520px; } }
+@media (max-width: 740px) { h1 { font-size: 24px; } .pa04-shell { padding: 28px 14px 86px; } .pa04-page-header, .pa04-panel-heading, .pa04-export-panel { display: flex; flex-direction: column; align-items: stretch; } .pa04-header-right { align-items: stretch; } .pa04-blocked-hint { text-align: left; } .pa04-actions, .pa04-export-actions { width: 100%; justify-content: flex-start; } .pa04-actions input { width: 100%; } .pa04-actions > *, .pa04-export-actions > * { flex: 1 1 140px; } .pa04-authoring-grid { grid-template-columns: 1fr; } .pa04-source-paper { min-width: 520px; } .pa04-form-grid { grid-template-columns: 1fr; } .pa04-pdf-frame { min-height: 520px; } }
 
 /* --- PA04 overrides inside the /app/forms and /app/drafts shell --- */
 
@@ -342,11 +361,12 @@
   .fapp-pa04 .pa04-draft-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: stretch;
-    grid-auto-rows: max(44rem, calc(100dvh - 9.5rem));
+    grid-auto-rows: max(38rem, calc(100dvh - 11.5rem));
   }
 
   .fapp-pa04 .pa04-draft-grid.collapsed {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 780px) auto;
+    justify-content: space-between;
     align-items: start;
     grid-auto-rows: auto;
   }
@@ -360,7 +380,7 @@
   }
 
   .fapp-pa04 .pa04-draft-grid.collapsed .pa04-draft-form {
-    max-height: max(44rem, calc(100dvh - 9.5rem));
+    max-height: max(38rem, calc(100dvh - 11.5rem));
   }
 
   .fapp-pa04 .pa04-draft-grid.collapsed .pa04-preview-panel {

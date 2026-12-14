@@ -83,12 +83,6 @@ export function SubmitAssignmentAction({
         Nộp bài
       </button>
 
-      {!submitAllowed && disabledReason ? (
-        <span className="submit-blocked-reason" role="status">
-          {disabledReason}
-        </span>
-      ) : null}
-
       {publicCode ? (
         <p className="submit-status" role="status">
           Đã nộp bài thành công ({publicCode}).

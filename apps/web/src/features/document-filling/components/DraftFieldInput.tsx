@@ -34,13 +34,20 @@ export function DraftFieldInput({
 }) {
   const fieldId = `field-${field.id}`;
   const errors = findings.filter((finding) => finding.status === "failed");
+  const warnings = findings.filter(
+    (finding) => finding.status === "warning" || finding.status === "uncertain",
+  );
   const helpId = field.instructions ? `${fieldId}-help` : undefined;
   const errorId = `${fieldId}-error`;
+  const warnId = `${fieldId}-warn`;
   const currency = currencyFor(field);
   const isNumeric = field.field_type === "number" || field.field_type === "amount_of_money";
   const typingError = isNumeric ? numberInputError(value) : null;
   const hasErrors = Boolean(typingError) || errors.length > 0;
-  const describedBy = [helpId, hasErrors ? errorId : undefined].filter(Boolean).join(" ") || undefined;
+  const describedBy =
+    [helpId, hasErrors ? errorId : undefined, warnings.length > 0 ? warnId : undefined]
+      .filter(Boolean)
+      .join(" ") || undefined;
   const moneyPreview =
     field.field_type === "amount_of_money" ? formatMoneyPreview(value, currency) : null;
   // A wrapping <label> would forward clicks to the rich-text toolbar buttons.
@@ -106,6 +113,15 @@ export function DraftFieldInput({
           {typingError && <small className="pa04-field-error">{typingError}</small>}
           {errors.map((finding) => (
             <small className="pa04-field-error" key={finding.code}>
+              {finding.message}
+            </small>
+          ))}
+        </div>
+      )}
+      {warnings.length > 0 && (
+        <div id={warnId} className="pa04-field-warnings" aria-live="polite">
+          {warnings.map((finding) => (
+            <small className="pa04-field-warning" key={finding.code}>
               {finding.message}
             </small>
           ))}
