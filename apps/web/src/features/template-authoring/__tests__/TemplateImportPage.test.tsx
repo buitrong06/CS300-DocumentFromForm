@@ -201,4 +201,32 @@ describe("TemplateImportPage", () => {
     expect(createOneOffDraft).toHaveBeenCalledWith(7, "don-xin-nghi-phep");
     expect(view.container.textContent).toContain("Opened Draft 42");
   });
+
+  it("hides field settings until a detected field is clicked and supports collapsing the field list", async () => {
+    vi.mocked(getTemplate).mockResolvedValue(makeDraftTemplate("accepted"));
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(view.container.textContent).toContain("Field phát hiện");
+    expect(view.container.textContent).not.toContain("Thiết lập Field");
+
+    await click(view.element<HTMLButtonElement>(".pa04-field-row"));
+    expect(view.container.textContent).toContain("Thiết lập Field");
+
+    await click(view.element<HTMLButtonElement>('button[aria-label="Đóng thiết lập Field"]'));
+    expect(view.container.textContent).not.toContain("Thiết lập Field");
+
+    await click(view.element<HTMLButtonElement>('button[aria-label="Thu gọn danh sách Field phát hiện"]'));
+    expect(view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-fields-collapsed")).toBe(true);
+    expect(view.container.textContent).not.toContain("Field phát hiện");
+  });
 });
