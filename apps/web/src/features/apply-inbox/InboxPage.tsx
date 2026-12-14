@@ -63,19 +63,19 @@ function InboxPageReal() {
     <section className="ai-inbox" aria-label="Thông báo">
       <header className="ai-inbox-header">
         <h2>Thông báo gần đây</h2>
-        <button type="button" className="pa04-secondary" onClick={() => void loadFirstPage()}>
+        <button type="button" className="fapp-btn fapp-btn-secondary fapp-btn-sm" onClick={() => void loadFirstPage()}>
           Làm mới
         </button>
       </header>
 
       {error && (
-        <p className="pa04-message" role="alert">
+        <p className="tsk-alert-notice" role="alert">
           {error}
         </p>
       )}
-      {items === null && !error && <p className="pa04-help">Đang tải thông báo…</p>}
+      {items === null && !error && <p className="fapp-section-help">Đang tải thông báo…</p>}
       {items?.length === 0 && !error && (
-        <p className="pa04-help">Chưa có thông báo nào dành cho bạn.</p>
+        <p className="fapp-section-help">Chưa có thông báo nào dành cho bạn.</p>
       )}
 
       {items && items.length > 0 && (
@@ -97,7 +97,7 @@ function InboxPageReal() {
       {nextCursor && (
         <button
           type="button"
-          className="pa04-secondary"
+          className="fapp-btn fapp-btn-secondary fapp-btn-sm"
           disabled={loadingMore}
           onClick={() => void loadMore()}
         >

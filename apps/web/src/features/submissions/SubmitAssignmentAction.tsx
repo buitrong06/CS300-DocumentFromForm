@@ -17,6 +17,8 @@ export interface SubmitAssignmentActionProps {
   onReloadRequired?: () => void;
   /** Human-readable submission scope, e.g. the editable field labels of a Subtask. */
   scopeDescription?: string;
+  /** Shown near the disabled Submit button when validation/gate blocks submission. */
+  disabledReason?: string | null;
 }
 
 type Failure = Extract<ConfirmSubmitResult, { ok: false }>;
@@ -31,6 +33,7 @@ export function SubmitAssignmentAction({
   onSubmitted,
   onReloadRequired,
   scopeDescription,
+  disabledReason,
 }: SubmitAssignmentActionProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -71,6 +74,7 @@ export function SubmitAssignmentAction({
         type="button"
         className="pa04-primary"
         disabled={!submitAllowed}
+        title={!submitAllowed && disabledReason ? disabledReason : undefined}
         onClick={() => {
           setPublicCode(null);
           setDialogOpen(true);
@@ -78,6 +82,12 @@ export function SubmitAssignmentAction({
       >
         Nộp bài
       </button>
+
+      {!submitAllowed && disabledReason ? (
+        <span className="submit-blocked-reason" role="status">
+          {disabledReason}
+        </span>
+      ) : null}
 
       {publicCode ? (
         <p className="submit-status" role="status">
@@ -122,7 +132,7 @@ export function SubmitAssignmentAction({
                 onClick={() => void handleConfirm()}
                 disabled={pending}
               >
-                {pending ? "Đang nộp..." : failure?.retryable ? "Thử lại" : "Xác nhận nộp"}
+                {pending ? "Đang nộp…" : failure?.retryable ? "Thử lại" : "Xác nhận nộp"}
               </button>
             </div>
           </div>

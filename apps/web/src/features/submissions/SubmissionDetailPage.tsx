@@ -144,13 +144,19 @@ export function SubmissionDetailPage() {
   if (demoMode) return <SubmissionDetailPageMock />;
 
   return (
-    <section aria-label="Chi tiết bài nộp">
-      <nav style={{ marginBottom: 12 }}>
-        <Link to={`/app/tasks/${parsedTaskId}?tab=submissions`}>← Quay lại danh sách bài nộp</Link>
+    <section className="tsk-page" aria-label="Chi tiết bài nộp">
+      <nav>
+        <Link className="fapp-back" to={`/app/tasks/${parsedTaskId}?tab=submissions`}>
+          ← Quay lại danh sách bài nộp
+        </Link>
       </nav>
 
-      {loading ? <p>Đang tải chi tiết bài nộp...</p> : null}
-      {!loading && !currentDetail && errorMessage ? <div role="alert">{errorMessage}</div> : null}
+      {loading ? <p className="tsk-empty-card" role="status">Đang tải chi tiết bài nộp…</p> : null}
+      {!loading && !currentDetail && errorMessage ? (
+        <div className="tsk-alert-notice" role="alert">
+          {errorMessage}
+        </div>
+      ) : null}
 
       {currentDetail ? (
         <SubmissionDetailView

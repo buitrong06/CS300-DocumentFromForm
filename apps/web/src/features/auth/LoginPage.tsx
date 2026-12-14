@@ -164,7 +164,7 @@ export function LoginPage() {
               </label>
               <Link
                 to="/forgot-password"
-                style={{ fontSize: 12.5, color: "#2563eb", fontWeight: 500 }}
+                style={{ fontSize: 12.5, color: "#4f38c7", fontWeight: 500 }}
               >
                 Quên mật khẩu?
               </Link>
@@ -215,7 +215,7 @@ export function LoginPage() {
 
           <p style={{ fontSize: 13.5, color: "#475569", marginTop: 20, textAlign: "center" }}>
             Chưa có tài khoản?{" "}
-            <Link to="/signup" style={{ color: "#2563eb", fontWeight: 600 }}>
+            <Link to="/signup" style={{ color: "#4f38c7", fontWeight: 600 }}>
               Đăng ký ngay
             </Link>
           </p>

@@ -23,38 +23,56 @@ export function DraftFieldInput({
   findings,
   onChange,
   disabled = false,
+  highlighted = false,
 }: {
   field: DraftField;
   value: string;
   findings: ValidationFinding[];
   onChange: (value: string) => void;
   disabled?: boolean;
+  highlighted?: boolean;
 }) {
   const fieldId = `field-${field.id}`;
   const errors = findings.filter((finding) => finding.status === "failed");
-  const helpId = `${fieldId}-help`;
+  const helpId = field.instructions ? `${fieldId}-help` : undefined;
+  const errorId = `${fieldId}-error`;
   const currency = currencyFor(field);
   const isNumeric = field.field_type === "number" || field.field_type === "amount_of_money";
   const typingError = isNumeric ? numberInputError(value) : null;
+  const hasErrors = Boolean(typingError) || errors.length > 0;
+  const describedBy = [helpId, hasErrors ? errorId : undefined].filter(Boolean).join(" ") || undefined;
   const moneyPreview =
     field.field_type === "amount_of_money" ? formatMoneyPreview(value, currency) : null;
   // A wrapping <label> would forward clicks to the rich-text toolbar buttons.
   const Wrapper = field.field_type === "long_text" ? "div" : "label";
   return (
-    <Wrapper className="pa04-draft-field" htmlFor={Wrapper === "label" ? fieldId : undefined}>
+    <Wrapper
+      className={`pa04-draft-field${highlighted ? " is-highlighted" : ""}`}
+      data-field-key={field.field_key}
+      htmlFor={Wrapper === "label" ? fieldId : undefined}
+    >
       <span>
         {field.label}
-        {currency && ` (${currency})`} {field.is_required && <b aria-label="Bắt buộc">*</b>}
+        {currency && ` (${currency})`}{" "}
+        {field.is_required && <b aria-label="Bắt buộc">*</b>}
+        {disabled && <small className="pa04-readonly-tag"> (Chỉ đọc)</small>}
       </span>
       {field.instructions && <small id={helpId}>{field.instructions}</small>}
       {field.field_type === "long_text" ? (
-        <RichTextField id={fieldId} value={value} disabled={disabled} onChange={onChange} />
+        <RichTextField
+          id={fieldId}
+          label={field.label}
+          value={value}
+          disabled={disabled}
+          onChange={onChange}
+        />
       ) : field.field_type === "choice" ? (
         <select
           id={fieldId}
+          name={field.field_key}
           value={value}
           disabled={disabled}
-          aria-describedby={helpId}
+          aria-describedby={describedBy}
           onChange={(event) => onChange(event.target.value)}
         >
           <option value="">Chọn một giá trị</option>
@@ -67,11 +85,13 @@ export function DraftFieldInput({
       ) : (
         <input
           id={fieldId}
-          aria-describedby={helpId}
+          name={field.field_key}
+          autoComplete="off"
+          aria-describedby={describedBy}
           type={field.field_type === "date" ? "date" : "text"}
           inputMode={isNumeric ? "decimal" : undefined}
           placeholder={currency ? `Nhập số tiền (${currency})` : undefined}
-          aria-invalid={typingError ? true : undefined}
+          aria-invalid={hasErrors ? true : undefined}
           disabled={disabled}
           readOnly={disabled}
           value={value}
@@ -81,12 +101,16 @@ export function DraftFieldInput({
         />
       )}
       {moneyPreview && <small>Hiển thị trên văn bản: {moneyPreview}</small>}
-      {typingError && <small className="pa04-field-error">{typingError}</small>}
-      {errors.map((finding) => (
-        <small className="pa04-field-error" key={finding.code}>
-          {finding.message}
-        </small>
-      ))}
+      {hasErrors && (
+        <div id={errorId} className="pa04-field-errors" aria-live="polite">
+          {typingError && <small className="pa04-field-error">{typingError}</small>}
+          {errors.map((finding) => (
+            <small className="pa04-field-error" key={finding.code}>
+              {finding.message}
+            </small>
+          ))}
+        </div>
+      )}
     </Wrapper>
   );
 }

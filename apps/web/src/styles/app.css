@@ -189,6 +189,31 @@
   border: 1px solid #d6deed;
 }
 
+.fapp-btn:focus-visible,
+.fapp-nav-item:focus-visible,
+.fapp-row-title:focus-visible,
+.fapp-back:focus-visible,
+.fapp-workspace:focus-visible,
+.fapp-avatar:focus-visible {
+  outline: 2px solid #4f38c7;
+  outline-offset: 2px;
+}
+
+.fapp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fapp-task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .fapp-page-body {
   display: flex;
   flex-direction: column;
@@ -821,6 +846,10 @@ a.fapp-row-title:hover {
   margin-bottom: 0;
 }
 
+.fapp-inline-form .fapp-switch {
+  min-height: 38px;
+}
+
 .fapp-paper {
   background: #ffffff;
   border: 1px solid #d6deed;
@@ -1001,23 +1030,23 @@ a.fapp-row-title:hover {
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid #d4dce4;
+  border: 1px solid #d6deed;
   border-radius: 10px;
   background: #fff;
-  color: #173b5e;
+  color: #111827;
   text-decoration: none;
 }
 
 .ai-inbox-item:hover {
-  border-color: #0f6cbd;
-  background: #f5f9fd;
+  border-color: #4f38c7;
+  background: #f8f7ff;
 }
 
 .ai-inbox-badge {
   padding: 3px 9px;
   border-radius: 999px;
-  background: #e9f3fc;
-  color: #0b4f8a;
+  background: #ebe3ff;
+  color: #4f38c7;
   font-size: 12px;
   font-weight: 650;
   white-space: nowrap;
@@ -1194,6 +1223,23 @@ a.fapp-row-title:hover {
   width: 100%;
 }
 
+.ws-page .fapp-two-column-list:has(> ul.fapp-column:nth-child(2):empty) {
+  grid-template-columns: 1fr;
+}
+
+.ws-page .fapp-two-column-list > ul.fapp-column:empty {
+  display: none;
+}
+
+.ws-members-panel .fapp-row-item {
+  flex-wrap: wrap;
+  padding: 14px 2px;
+}
+
+.ws-members-panel .fapp-row-item .fapp-toolbar {
+  flex-wrap: wrap;
+}
+
 @media (max-width: 1024px) {
   .fapp-two-column-list {
     grid-template-columns: 1fr;
@@ -1232,4 +1278,51 @@ a.fapp-row-title:hover {
 
 .fapp-user-result:hover {
   background: #f7f8fc;
+}
+
+@media (max-width: 760px) {
+  .fapp-shell {
+    flex-direction: column;
+  }
+
+  .fapp-sidebar {
+    position: static;
+    width: 100%;
+    height: auto;
+    padding: 12px;
+    border-right: 0;
+    border-bottom: 1px solid #d6deed;
+  }
+
+  .fapp-brand {
+    padding: 2px 8px 8px;
+  }
+
+  .fapp-nav-section {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .fapp-nav-item {
+    width: auto;
+    padding: 0 10px;
+  }
+
+  .fapp-workspace {
+    margin-top: 10px;
+  }
+
+  .fapp-main {
+    padding: 18px 14px 32px;
+  }
+
+  .fapp-page-header {
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .fapp-heading {
+    font-size: 22px;
+  }
 }

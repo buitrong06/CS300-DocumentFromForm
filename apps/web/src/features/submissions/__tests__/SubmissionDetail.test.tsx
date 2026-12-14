@@ -109,6 +109,37 @@ describe("UC-B05 / UC-A09 submission detail", () => {
     expect(html).toContain("Cần bổ sung in ấn");
   });
 
+  it("renders stored Tiptap rich-text JSON snapshots as readable plain text", async () => {
+    const { SubmissionDetailView } = await import("../SubmissionDetailView");
+    const sample = detail({ can_review: false, can_export: false });
+    sample.submission.field_values_snapshot = {
+      noi_nhan: JSON.stringify({
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "ADmin" }] }],
+      }),
+      noi_dung_de_xuat: JSON.stringify({
+        type: "doc",
+        content: [
+          {
+            type: "bulletList",
+            content: [
+              {
+                type: "listItem",
+                content: [{ type: "paragraph", content: [{ type: "text", text: "Tôi đề nghị dời deadline" }] }],
+              },
+            ],
+          },
+          { type: "paragraph" },
+        ],
+      }),
+    };
+
+    const html = renderToString(<SubmissionDetailView detail={sample} feedback="" />);
+    expect(html).toContain("ADmin");
+    expect(html).toContain("• Tôi đề nghị dời deadline");
+    expect(html).not.toContain('"type":"doc"');
+  });
+
   it("loads a Submission through the typed API client", async () => {
     const api = await import("../api");
     rememberPersona();

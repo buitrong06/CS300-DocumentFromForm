@@ -129,7 +129,7 @@ export function WorkspaceMembersPanel({
     members.some((member) => member.user_id === userId);
 
   return (
-    <section aria-label="Thành viên">
+    <section className="ws-members-panel" aria-label="Thành viên">
       {canManage && (
         <div className="fapp-card" style={{ marginBottom: 16 }}>
           <div style={{ marginBottom: 10 }}>
@@ -206,9 +206,15 @@ export function WorkspaceMembersPanel({
 
       <div className="fapp-card" style={{ marginBottom: 16 }}>
         <div className="fapp-toolbar-between" style={{ marginBottom: 10 }}>
-          <div>
-            <div className="fapp-section-title">Thành viên trong nhóm</div>
-          </div>
+          <div className="fapp-section-title" style={{ margin: 0 }}>Thành viên trong nhóm</div>
+          {members.length > 0 && (
+            <ListPager
+              pageIndex={pageIndex}
+              pageCount={pageCount}
+              onPrevious={() => list.goTo(Math.max(0, pageIndex - 1))}
+              onNext={() => list.goTo(pageIndex + 1)}
+            />
+          )}
         </div>
 
         {feedback && <p role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}
@@ -227,17 +233,6 @@ export function WorkspaceMembersPanel({
           </div>
         )}
         {list.settled && !list.error && members.length === 0 && <p>Chưa có thành viên.</p>}
-
-        {members.length > 0 && (
-          <div className="fapp-list-header" style={{ marginTop: 12 }}>
-            <ListPager
-              pageIndex={pageIndex}
-              pageCount={pageCount}
-              onPrevious={() => list.goTo(Math.max(0, pageIndex - 1))}
-              onNext={() => list.goTo(pageIndex + 1)}
-            />
-          </div>
-        )}
 
         {members.length > 0 && (
           <TwoColumnList

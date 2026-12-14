@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import type { AssignmentView, EntityId } from "../../shared/api/contracts";
+import type { AssignmentStatus, AssignmentView, EntityId } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
 import { useDemoMode } from "../../figma-app/demoMode";
+import { decisionChip } from "./mockLabels";
 import { SubmissionsTabMock } from "./SubmissionsTab.mock";
 import {
   fetchAssignmentSubmissions,
@@ -25,6 +26,15 @@ interface SubmissionsPageState {
   items: SubmissionHistoryItem[];
   nextCursor: string | null;
 }
+
+const ASSIGNMENT_STATUS_LABEL: Record<AssignmentStatus, string> = {
+  assigned: "Mới giao",
+  in_progress: "Đang làm",
+  submitted: "Đã nộp",
+  approved: "Đã duyệt",
+  revision_needed: "Cần sửa",
+  cancelled: "Đã hủy",
+};
 
 /** Owner: TV3 (UC-B05 submissions history tab inside TaskDetailPage). */
 export function SubmissionsTab({
@@ -168,54 +178,86 @@ function SubmissionsTabReal({
   }
 
   return (
-    <section aria-label="Lịch sử bài nộp">
-      <h2>Bài nộp của công việc #{taskId}</h2>
+    <section aria-label="Lịch sử bài nộp" className="fapp-card fapp-stack">
+      <div className="fapp-toolbar-between">
+        <h2 className="fapp-section-title" style={{ margin: 0 }}>
+          Bài nộp của công việc #{taskId}
+        </h2>
 
-      {assignments.length > 1 ? (
-        <div>
-          <label htmlFor="submission-assignment-select">Người nhận: </label>
-          <select
-            id="submission-assignment-select"
-            value={selectedAssignmentId ?? ""}
-            onChange={(event) => setUserSelectedId(Number(event.target.value))}
-          >
-            {assignments.map((assignment) => (
-              <option key={assignment.id} value={assignment.id}>
-                {assignment.assignee_display_name} ({assignment.status})
-              </option>
-            ))}
-          </select>
+        {assignments.length > 1 ? (
+          <div className="fapp-toolbar">
+            <label htmlFor="submission-assignment-select" className="fapp-section-help">
+              Người nhận:
+            </label>
+            <select
+              id="submission-assignment-select"
+              className="fapp-input"
+              style={{ width: "auto", minWidth: 200 }}
+              value={selectedAssignmentId ?? ""}
+              onChange={(event) => setUserSelectedId(Number(event.target.value))}
+            >
+              {assignments.map((assignment) => (
+                <option key={assignment.id} value={assignment.id}>
+                  {assignment.assignee_display_name} ({ASSIGNMENT_STATUS_LABEL[assignment.status]})
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+      </div>
+
+      {errorMessage ? (
+        <div className="tsk-alert-notice" role="alert">
+          {errorMessage}
         </div>
       ) : null}
-
-      {errorMessage ? <div role="alert">{errorMessage}</div> : null}
-      {initialLoading ? <p>Đang tải...</p> : null}
+      {initialLoading ? <p className="fapp-section-help" role="status">Đang tải…</p> : null}
 
       {!initialLoading && !errorMessage && currentItems.length === 0 ? (
-        <p>Chưa có bài nộp nào cho phân công này.</p>
+        <p className="fapp-section-help">Chưa có bài nộp nào cho phân công này.</p>
       ) : null}
 
       {currentItems.length > 0 ? (
-        <ul>
-          {currentItems.map((item) => (
-            <li key={item.id} data-latest={String(item.is_latest)}>
-              <Link to={`/app/tasks/${taskId}/submissions/${item.id}`}>
-                <strong>{item.public_code}</strong>
-              </Link>{" "}
-              <span>(v{item.source_draft_version})</span>{" "}
-              {item.is_latest ? <span>[Mới nhất]</span> : null}{" "}
-              <span>
-                — {item.review ? `Đã duyệt: ${item.review.decision}` : "Chờ duyệt"}
-              </span>
-            </li>
-          ))}
+        <ul className="fapp-row-list">
+          {currentItems.map((item) => {
+            const chip = decisionChip(item.review?.decision ?? null);
+            return (
+              <li key={item.id} className="fapp-row-item" data-latest={String(item.is_latest)}>
+                <div className="fapp-row-main">
+                  <Link className="fapp-row-title" to={`/app/tasks/${taskId}/submissions/${item.id}`}>
+                    {item.public_code}
+                  </Link>
+                  <span className="fapp-chip fapp-chip-gray">v{item.source_draft_version}</span>
+                  {item.is_latest ? (
+                    <span className="fapp-chip fapp-chip-violet">Mới nhất</span>
+                  ) : null}
+                </div>
+                <div className="fapp-toolbar">
+                  <span className={chip.className}>{chip.label}</span>
+                  <Link
+                    className="fapp-btn fapp-btn-secondary fapp-btn-sm"
+                    to={`/app/tasks/${taskId}/submissions/${item.id}`}
+                  >
+                    Xem chi tiết
+                  </Link>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
 
       {nextCursor ? (
-        <button type="button" onClick={() => void handleLoadMore()} disabled={loadingMore}>
-          Tải thêm
-        </button>
+        <div>
+          <button
+            type="button"
+            className="fapp-btn fapp-btn-secondary fapp-btn-sm"
+            onClick={() => void handleLoadMore()}
+            disabled={loadingMore}
+          >
+            {loadingMore ? "Đang tải…" : "Tải thêm"}
+          </button>
+        </div>
       ) : null}
     </section>
   );

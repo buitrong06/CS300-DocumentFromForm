@@ -31,13 +31,26 @@
   min-width: 200px;
 }
 
-/* Collapse empty 2nd column when <= 5 items so cards use available width cleanly. */
+/* Collapse empty 2nd column wrapper when <= 5 items; if 2-5 items exist, lay them out in 2 equal columns. */
 .tsk-page .fapp-two-column-list:has(> ul.fapp-column:nth-child(2):empty) {
   grid-template-columns: 1fr;
 }
 
 .tsk-page .fapp-two-column-list > ul.fapp-column:empty {
   display: none;
+}
+
+@media (min-width: 1025px) {
+  .tsk-page .fapp-two-column-list:has(> ul.fapp-column:nth-child(2):empty) > ul.fapp-column:first-child:has(> li:nth-child(2)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+    align-items: stretch;
+  }
+}
+
+.tsk-filter-row > .fapp-pager {
+  margin-left: auto;
 }
 
 .tsk-card {
@@ -315,4 +328,78 @@
   background: #ffffff;
   color: #475569;
   font-size: 14px;
+}
+
+.tsk-alert-notice {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid #fecaca;
+  border-radius: 9px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 13.5px;
+}
+
+.tsk-field-error {
+  margin: 0;
+  font-size: 12.5px;
+  color: #b91c1c;
+}
+
+.tsk-fieldset {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid #d6deed;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.tsk-fieldset legend {
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.tsk-checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 16px;
+}
+
+.tsk-snapshot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 10px 18px;
+  margin: 0;
+}
+
+.tsk-snapshot-row {
+  padding: 10px 12px;
+  border: 1px solid #edf0f9;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+
+.tsk-snapshot-row dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 3px;
+}
+
+.tsk-snapshot-row dd {
+  margin: 0;
+  font-size: 14px;
+  color: #111827;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tsk-preview-frame {
+  width: 100%;
+  min-height: 520px;
+  border: 1px solid #d6deed;
+  border-radius: 10px;
+  background: #f6f7fb;
 }

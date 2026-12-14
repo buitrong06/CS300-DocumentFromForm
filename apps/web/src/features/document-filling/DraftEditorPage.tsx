@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { apiDownload, ApiError } from "../../shared/api/http";
 import { SubmitAssignmentAction } from "../submissions/SubmitAssignmentAction";
@@ -55,6 +55,9 @@ function saveLabel(state: SaveState): string {
 
 export function DraftEditorPage() {
   const { draftId } = useParams();
+  const [searchParams] = useSearchParams();
+  const focusedFieldKey = searchParams.get("field");
+  const scrolledFieldRef = useRef<string | null>(null);
   const [editor, setEditor] = useState<DraftEditor | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [saveState, setSaveState] = useState<SaveState>("loading");
@@ -179,6 +182,24 @@ export function DraftEditorPage() {
     const timer = window.setTimeout(() => void saveCurrent(), retryDelay);
     return () => window.clearTimeout(timer);
   }, [retryDelay, saveCurrent, saveState]);
+
+  useEffect(() => {
+    if (!editor || !focusedFieldKey) return;
+    const key = `${editor.draft.id}:${focusedFieldKey}`;
+    if (scrolledFieldRef.current === key) return;
+    const targetField = editor.fields.find((item) => item.field_key === focusedFieldKey);
+    if (!targetField) return;
+    scrolledFieldRef.current = key;
+
+    const timer = window.setTimeout(() => {
+      const wrapper = document.querySelector<HTMLElement>(
+        `[data-field-key="${CSS.escape(focusedFieldKey)}"]`,
+      );
+      wrapper?.scrollIntoView({ behavior: "smooth", block: "center" });
+      document.getElementById(`field-${targetField.id}`)?.focus();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [editor, focusedFieldKey]);
 
   useEffect(() => {
     const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
@@ -315,6 +336,11 @@ export function DraftEditorPage() {
   const failedFindings = editor.validation.findings.filter((finding) => finding.status === "failed");
   const exportAllowed = canExportPersistedDraft(saveState, values, editor.draft.field_values);
   const assignmentContext = editor.assignment_context ?? null;
+  const submitBlockedReason =
+    assignmentContext?.can_submit && !editor.validation.gate.submit_allowed
+      ? failedFindings[0]?.message ??
+        `Còn ${editor.validation.gate.blocking_codes.length || 1} mục chưa đạt điều kiện nộp.`
+      : null;
   const readonlyKeys = new Set(
     (assignmentContext?.field_access ?? [])
       .filter((item) => item.access_mode === "readonly")
@@ -335,8 +361,15 @@ export function DraftEditorPage() {
           <h1>{editor.draft.title}</h1>
         </div>
         <div className="pa04-actions">
-          <span className={`pa04-save-state ${saveState}`}>{saveLabel(saveState)}</span>
-          <button className="pa04-secondary" onClick={() => void saveCurrent()} disabled={saveState === "saving"}>
+          <span className={`pa04-save-state ${saveState}`} aria-live="polite">
+            {saveLabel(saveState)}
+          </span>
+          <button
+            type="button"
+            className="pa04-secondary"
+            onClick={() => void saveCurrent()}
+            disabled={saveState === "saving"}
+          >
             Lưu ngay
           </button>
           {assignmentContext && (
@@ -345,6 +378,7 @@ export function DraftEditorPage() {
               draftVersion={editor.draft.version}
               canSubmit={assignmentContext.can_submit}
               submitAllowed={editor.validation.gate.submit_allowed}
+              disabledReason={submitBlockedReason}
               onBeforeSubmit={async () => {
                 if (saveState === "conflict") {
                   throw new Error("Hãy xử lý xung đột và lưu bản nháp trước khi nộp.");
@@ -362,16 +396,27 @@ export function DraftEditorPage() {
       </header>
 
       {message && (
-        <section className="pa04-message pa04-message-action" role="status">
+        <section
+          className="pa04-message pa04-message-action"
+          role={saveState === "error" || saveState === "conflict" ? "alert" : "status"}
+        >
           <span>
             {message}
             {saveState === "error" && retryDelay !== null && ` Sẽ tự thử lại sau ${retryDelay / 1000} giây.`}
           </span>
-          {saveState === "error" && <button onClick={() => void saveCurrent()}>Thử lưu lại</button>}
+          {saveState === "error" && (
+            <button type="button" onClick={() => void saveCurrent()}>
+              Thử lưu lại
+            </button>
+          )}
           {saveState === "conflict" && (
             <>
-              <button onClick={() => void loadDraft(true)}>Tải phiên bản mới</button>
-              <button onClick={() => void saveCurrent()}>Lưu thay đổi của tôi</button>
+              <button type="button" onClick={() => void loadDraft(true)}>
+                Tải phiên bản mới
+              </button>
+              <button type="button" onClick={() => void saveCurrent()}>
+                Lưu thay đổi của tôi
+              </button>
             </>
           )}
         </section>
@@ -381,8 +426,15 @@ export function DraftEditorPage() {
         <section className="pa04-card pa04-draft-form">
           <div className="pa04-panel-heading">
             <h2>Biểu mẫu</h2>
-            <span className="pa04-progress">{editor.required_complete}/{editor.required_total}</span>
+            <span className="pa04-progress" title="Số trường bắt buộc đã điền">
+              {editor.required_complete}/{editor.required_total} bắt buộc
+            </span>
           </div>
+          {readonlyKeys.size > 0 && (
+            <p className="pa04-help" style={{ marginBottom: 12 }}>
+              Bạn chỉ chỉnh sửa được các trường thuộc phạm vi phân công; các trường còn lại ở chế độ chỉ đọc.
+            </p>
+          )}
           <div className="pa04-draft-fields">
             {editor.fields.map((field) => (
               <DraftFieldInput
@@ -391,6 +443,7 @@ export function DraftEditorPage() {
                 value={values[field.field_key] ?? ""}
                 findings={editor.validation.findings.filter((finding) => finding.field_key === field.field_key)}
                 disabled={readonlyKeys.has(field.field_key)}
+                highlighted={focusedFieldKey === field.field_key}
                 onChange={(value) => updateValue(field.field_key, value)}
               />
             ))}
@@ -400,18 +453,19 @@ export function DraftEditorPage() {
         <section className="pa04-card pa04-preview-panel">
           <div className="pa04-panel-heading">
             <div>
-              <h2>PDF preview</h2>
+              <h2>Bản xem trước PDF</h2>
               <p>
                 {previewLoading
-                  ? "Đang cập nhật PDF preview…"
+                  ? "Đang cập nhật bản xem trước PDF…"
                   : previewOutdated
                     ? `Đang hiển thị bản v${displayedPreview.source_draft_version} — tự cập nhật sau khi bạn ngừng gõ.`
-                    : "RenderSnapshot authoritative cho phiên bản Bản nháp hiện tại."}
+                    : "Khớp với phiên bản bản nháp hiện tại."}
               </p>
             </div>
             <div className="pa04-actions">
               {previewExpanded && (
                 <button
+                  type="button"
                   className="pa04-secondary"
                   disabled={previewLoading || saveState === "saving"}
                   onClick={() => void refreshPreviewNow()}
@@ -419,7 +473,11 @@ export function DraftEditorPage() {
                   {previewLoading ? "Đang cập nhật…" : "Cập nhật preview"}
                 </button>
               )}
-              <button className="pa04-secondary" onClick={() => setPreviewExpanded((expanded) => !expanded)}>
+              <button
+                type="button"
+                className="pa04-secondary"
+                onClick={() => setPreviewExpanded((expanded) => !expanded)}
+              >
                 {previewExpanded ? "Thu gọn" : "Mở preview"}
               </button>
             </div>
@@ -427,9 +485,10 @@ export function DraftEditorPage() {
           {previewExpanded && (
             <>
               {displayedPreviewError && (
-                <div className="pa04-message pa04-message-action" role="status">
+                <div className="pa04-message pa04-message-action" role="alert">
                   <span>{displayedPreviewError}</span>
                   <button
+                    type="button"
                     className="pa04-secondary"
                     onClick={() => void refreshPreviewNow()}
                   >
@@ -445,7 +504,7 @@ export function DraftEditorPage() {
                 />
               ) : (
                 !displayedPreviewError && (
-                  <p className="pa04-help">Đang tạo PDF preview…</p>
+                  <p className="pa04-help">Đang tạo bản xem trước PDF…</p>
                 )
               )}
             </>
@@ -453,8 +512,11 @@ export function DraftEditorPage() {
         </section>
       </div>
 
-      <section className="pa04-card pa04-export-panel">
+      <section id="pa04-export-panel" className="pa04-card pa04-export-panel">
         <h2>Kiểm tra và xuất</h2>
+        {!exportAllowed && (
+          <p className="pa04-help">Đang chờ lưu bản nháp trước khi bật các nút xuất tài liệu.</p>
+        )}
         {failedFindings.length > 0 && (
           <ul className="pa04-findings" aria-label="Lỗi cần xử lý trước khi xuất bản cuối">
             {failedFindings.map((finding) => (
@@ -464,6 +526,7 @@ export function DraftEditorPage() {
         )}
         <div className="pa04-export-actions">
           <button
+            type="button"
             className="pa04-secondary"
             disabled={exporting !== null || !exportAllowed}
             onClick={() => void downloadExport("docx", "draft_export")}
@@ -471,6 +534,7 @@ export function DraftEditorPage() {
             {exporting === "draft_export:docx" ? "Đang tạo…" : "Tải DOCX bản nháp"}
           </button>
           <button
+            type="button"
             className="pa04-secondary"
             disabled={exporting !== null || !exportAllowed}
             onClick={() => void downloadExport("pdf", "draft_export")}
@@ -478,6 +542,7 @@ export function DraftEditorPage() {
             {exporting === "draft_export:pdf" ? "Đang tạo…" : "Tải PDF bản nháp"}
           </button>
           <button
+            type="button"
             className="pa04-primary"
             disabled={
               exporting !== null || !exportAllowed || !editor.validation.gate.final_export_allowed
@@ -487,6 +552,7 @@ export function DraftEditorPage() {
             {exporting === "final_export:docx" ? "Đang tạo…" : "Tải DOCX bản cuối"}
           </button>
           <button
+            type="button"
             className="pa04-primary"
             disabled={
               exporting !== null || !exportAllowed || !editor.validation.gate.final_export_allowed

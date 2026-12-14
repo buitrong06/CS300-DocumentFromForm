@@ -4,12 +4,15 @@ import type {
   ReviewDecision,
   SubmissionDetail,
 } from "../../shared/api/contracts";
+import { displayValue } from "../apply-inbox/valueText";
+import { decisionChip } from "./mockLabels";
+import "../tasks/taskScreens.css";
 
 function formatSnapshotValue(value: JsonValue): string {
   if (value === null || value === undefined) return "—";
-  if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean") return String(value);
-  return JSON.stringify(value);
+  const text = displayValue(typeof value === "string" ? value : JSON.stringify(value)).trim();
+  return text === "" ? "—" : text;
 }
 
 export interface SubmissionDetailViewProps {
@@ -41,27 +44,81 @@ export function SubmissionDetailView({
 
   return (
     <article
+      className="tsk-page"
       aria-label={`Chi tiết bài nộp ${submission.public_code}`}
       data-latest={String(is_latest)}
     >
-      <header>
-        <h2>{submission.public_code}</h2>
-        <p>
-          Phiên bản nháp gốc: v{submission.source_draft_version} ·{" "}
-          {is_latest ? "Bản nộp mới nhất" : "Bản nộp lịch sử"}
-        </p>
+      <header className="fapp-card fapp-stack">
+        <div className="tsk-header-top">
+          <div className="tsk-title-group">
+            <h2>{submission.public_code}</h2>
+            <span className={is_latest ? "fapp-chip fapp-chip-violet" : "fapp-chip fapp-chip-gray"}>
+              {is_latest ? "Bản nộp mới nhất" : "Bản nộp lịch sử"}
+            </span>
+            <span className="fapp-chip fapp-chip-gray">
+              Phiên bản nháp v{submission.source_draft_version}
+            </span>
+          </div>
+
+          <div className="fapp-toolbar">
+            {onOpenPreview ? (
+              <button
+                type="button"
+                className="fapp-btn fapp-btn-secondary fapp-btn-sm"
+                onClick={onOpenPreview}
+                disabled={busy}
+              >
+                Xem trước PDF
+              </button>
+            ) : null}
+            {capabilities.can_export ? (
+              <>
+                <button
+                  type="button"
+                  className="fapp-btn fapp-btn-secondary fapp-btn-sm"
+                  onClick={() => onExport?.("docx")}
+                  disabled={busy}
+                >
+                  Tải DOCX
+                </button>
+                <button
+                  type="button"
+                  className="fapp-btn fapp-btn-secondary fapp-btn-sm"
+                  onClick={() => onExport?.("pdf")}
+                  disabled={busy}
+                >
+                  Tải PDF
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>
+
+        {errorMessage ? (
+          <div className="tsk-alert-notice" role="alert">
+            {errorMessage}
+          </div>
+        ) : null}
+
+        {previewObjectUrl ? (
+          <iframe
+            title={`Xem trước PDF ${submission.public_code}`}
+            src={previewObjectUrl}
+            className="tsk-preview-frame"
+          />
+        ) : null}
       </header>
 
-      {errorMessage ? <div role="alert">{errorMessage}</div> : null}
-
-      <section aria-label="Giá trị các trường đã chụp">
-        <h3>Dữ liệu bản chụp bất biến</h3>
+      <section className="fapp-card fapp-stack" aria-label="Giá trị các trường đã chụp">
+        <h3 className="fapp-section-title" style={{ margin: 0 }}>
+          Dữ liệu bản chụp bất biến
+        </h3>
         {entries.length === 0 ? (
-          <p>Không có trường dữ liệu nào trong phạm vi nộp.</p>
+          <p className="fapp-section-help">Không có trường dữ liệu nào trong phạm vi nộp.</p>
         ) : (
-          <dl>
+          <dl className="tsk-snapshot-grid">
             {entries.map(([key, val]) => (
-              <div key={key}>
+              <div key={key} className="tsk-snapshot-row">
                 <dt>{key}</dt>
                 <dd>{formatSnapshotValue(val)}</dd>
               </div>
@@ -71,63 +128,72 @@ export function SubmissionDetailView({
       </section>
 
       {findings.length > 0 ? (
-        <section aria-label="Kết quả kiểm tra lúc nộp">
-          <h3>Ghi chú kiểm tra</h3>
-          <ul>
+        <section className="fapp-card fapp-stack" aria-label="Kết quả kiểm tra lúc nộp">
+          <h3 className="fapp-section-title" style={{ margin: 0 }}>
+            Ghi chú kiểm tra
+          </h3>
+          <ul className="fapp-row-list">
             {findings.map((finding) => (
-              <li key={finding.code}>{finding.message}</li>
+              <li key={finding.code} className="fapp-row-item">
+                <span>{finding.message}</span>
+                <span
+                  className={
+                    finding.status === "failed"
+                      ? "fapp-chip fapp-chip-red"
+                      : finding.status === "passed"
+                        ? "fapp-chip fapp-chip-green"
+                        : "fapp-chip fapp-chip-yellow"
+                  }
+                >
+                  {finding.status === "failed"
+                    ? "Không đạt"
+                    : finding.status === "passed"
+                      ? "Đạt"
+                      : "Cảnh báo"}
+                </span>
+              </li>
             ))}
           </ul>
         </section>
       ) : null}
 
       {review ? (
-        <section aria-label="Kết quả duyệt">
-          <h3>Kết quả duyệt: {review.decision}</h3>
-          {review.feedback ? <p>{review.feedback}</p> : null}
-        </section>
-      ) : null}
-
-      {onOpenPreview ? (
-        <section aria-label="Xem trước tài liệu">
-          <button type="button" onClick={onOpenPreview} disabled={busy}>
-            Xem trước PDF
-          </button>
-          {previewObjectUrl ? (
-            <iframe
-              title={`Xem trước PDF ${submission.public_code}`}
-              src={previewObjectUrl}
-              style={{ width: "100%", minHeight: 480, border: "1px solid #d1d5db", marginTop: 12 }}
-            />
-          ) : null}
-        </section>
-      ) : null}
-
-      {capabilities.can_export ? (
-        <section aria-label="Xuất tệp bài nộp">
-          <button type="button" onClick={() => onExport?.("docx")} disabled={busy}>
-            Tải DOCX
-          </button>
-          <button type="button" onClick={() => onExport?.("pdf")} disabled={busy}>
-            Tải PDF
-          </button>
+        <section className="fapp-card fapp-stack" aria-label="Kết quả duyệt">
+          <div className="tsk-header-top">
+            <h3 className="fapp-section-title" style={{ margin: 0 }}>
+              Kết quả duyệt
+            </h3>
+            <span className={decisionChip(review.decision).className} data-decision={review.decision}>
+              {decisionChip(review.decision).label}
+            </span>
+          </div>
+          {review.feedback ? <p className="tsk-instructions">{review.feedback}</p> : null}
         </section>
       ) : null}
 
       {capabilities.can_review ? (
-        <section aria-label="Đánh giá bài nộp">
-          <h3>Duyệt bài nộp</h3>
-          <label htmlFor="submission-review-feedback">Nhận xét / Yêu cầu chỉnh sửa</label>
-          <textarea
-            id="submission-review-feedback"
-            value={feedback}
-            onChange={(event) => onFeedbackChange?.(event.target.value)}
-            disabled={busy}
-            rows={4}
-          />
-          <div>
+        <section className="fapp-card fapp-stack" aria-label="Đánh giá bài nộp">
+          <h3 className="fapp-section-title" style={{ margin: 0 }}>
+            Duyệt bài nộp
+          </h3>
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="submission-review-feedback">
+              Nhận xét / Yêu cầu chỉnh sửa
+            </label>
+            <textarea
+              id="submission-review-feedback"
+              className="fapp-input"
+              value={feedback}
+              onChange={(event) => onFeedbackChange?.(event.target.value)}
+              disabled={busy}
+              rows={4}
+              placeholder="Nhập nhận xét hoặc lý do cần chỉnh sửa…"
+            />
+          </div>
+          <div className="fapp-toolbar">
             <button
               type="button"
+              className="fapp-btn fapp-btn-primary"
               onClick={() => onReviewDecision?.("approved")}
               disabled={busy}
             >
@@ -135,6 +201,7 @@ export function SubmissionDetailView({
             </button>
             <button
               type="button"
+              className="fapp-btn fapp-btn-danger"
               onClick={() => onReviewDecision?.("revision_requested")}
               disabled={busy}
             >
