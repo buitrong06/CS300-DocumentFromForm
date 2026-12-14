@@ -1,7 +1,16 @@
 import { Link } from "react-router-dom";
 
-import type { AssignmentView, TaskSummary } from "../../shared/api/contracts";
-import { ASSIGNMENT_STATUS_LABELS } from "./types";
+import type { AssignmentStatus, AssignmentView } from "../../shared/api/contracts";
+import type { TaskCardItem } from "./types";
+
+const STATUS_DISPLAY: Record<AssignmentStatus, string> = {
+  assigned: "Đã được giao",
+  in_progress: "Đang tiến hành",
+  submitted: "Đã nộp",
+  approved: "Đã duyệt",
+  revision_needed: "Cần chỉnh sửa",
+  cancelled: "Đã huỷ",
+};
 
 function formatDue(dueAt: string): string {
   return new Date(dueAt).toLocaleString("vi-VN", {
@@ -14,37 +23,40 @@ function formatDue(dueAt: string): string {
 }
 
 export interface TaskCardProps {
-  task: TaskSummary;
-  fromWorkspace?: boolean;
+  task: TaskCardItem;
   /** Present for "my tasks" cards; a Workspace list card has no assignment row. */
   assignment?: AssignmentView | null;
 }
 
-/** One Task card shared by My Tasks and the Workspace task list (Owner: TV2). */
-export function TaskCard({ task, assignment = null, fromWorkspace = false }: TaskCardProps) {
-  const detailPath = `/app/tasks/${task.id}${fromWorkspace ? "?from=workspace" : ""}`;
+/**
+ * One Task card shared by My Tasks and the Workspace task list (Owner: TV2).
+ * The card is the `<li>` row itself, so a two-column list can drop it straight
+ * into its column.
+ */
+export function TaskCard({ task, assignment = null }: TaskCardProps) {
   return (
     <li className="fapp-task-card">
       <div>
-        <Link className="fapp-task-title" to={detailPath}>
+        <Link className="fapp-task-title" to={`/app/tasks/${task.id}`}>
           <h3>{task.title}</h3>
         </Link>
 
         <div className="fapp-task-meta">
           <div>{task.template_name}</div>
           <div>Từ <strong>{task.workspace_name}</strong></div>
+          {task.assigner_display_name && <div><strong>Người giao</strong>: {task.assigner_display_name}</div>}
           <div className="fapp-toolbar">
             {assignment ? (
-              <span className="fapp-chip fapp-chip-gray">
-                {ASSIGNMENT_STATUS_LABELS[assignment.status]}
+              <span className="fapp-status fapp-status-gray">
+                {STATUS_DISPLAY[assignment.status]}
               </span>
             ) : (
-              <span className="fapp-chip fapp-chip-gray">
-                {task.status === "active" ? "Đang hoạt động" : "Đã hủy"}
+              <span className="fapp-status fapp-status-gray">
+                {task.status === "active" ? "Đang hoạt động" : "Đã huỷ"}
               </span>
             )}
             {assignment?.overdue && (
-              <span className="fapp-chip fapp-chip-red">Quá hạn nộp</span>
+              <span className="fapp-status fapp-status-red">Quá hạn nộp</span>
             )}
           </div>
         </div>
@@ -57,7 +69,7 @@ export function TaskCard({ task, assignment = null, fromWorkspace = false }: Tas
       </div>
 
       <div className="fapp-task-actions">
-        <Link className="fapp-btn fapp-btn-secondary" to={detailPath}>
+        <Link className="fapp-btn fapp-btn-secondary" to={`/app/tasks/${task.id}`}>
           Chi tiết
         </Link>
         {assignment?.draft_id != null && (

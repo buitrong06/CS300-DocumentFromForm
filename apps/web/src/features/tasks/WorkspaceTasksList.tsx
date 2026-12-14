@@ -1,72 +1,59 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 
-import type { AssignmentStatus, EntityId, TaskStatus, TaskSummary } from "../../shared/api/contracts";
+import type { AssignmentStatus, TaskStatus } from "../../shared/api/contracts";
+import { useDemoMode } from "../../figma-app/demoMode";
+import { MockBadge } from "../../shared/demo/MockBadge";
 import { listWorkspaceTasks } from "./api";
 import { TaskCard } from "./TaskCard";
+import type { TaskCardItem } from "./types";
+import { usePrefetchList, columnsOf, PAGE_ITEMS } from "./prefetchList";
+import { ListPager, ListLoading, TwoColumnList } from "./twoColumnList";
+import type { Workspace } from "../workspaces/view/types";
 
 export interface WorkspaceTasksListProps {
-  workspaceId: EntityId;
-  canAssign: boolean;
+  workspace: Workspace;
 }
 
 /** Owner: TV2 (GET /api/workspaces/{workspace_id}/tasks). Embedded inside TV1 WorkspaceDetailPage. */
-export function WorkspaceTasksList({ workspaceId, canAssign }: WorkspaceTasksListProps) {
-  const [tasks, setTasks] = useState<TaskSummary[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+export function WorkspaceTasksList({ workspace }: WorkspaceTasksListProps) {
+  const demoMode = useDemoMode();
 
   const [statusFilter, setStatusFilter] = useState<"" | TaskStatus>("");
   const [assignmentStatus, setAssignmentStatus] = useState<"" | AssignmentStatus>("");
   const [overdueOnly, setOverdueOnly] = useState(false);
 
-  const fetchTasks = useCallback(
-    async (cursor?: string | null) => {
-      const isLoadMore = Boolean(cursor);
-      if (isLoadMore) {
-        setLoadingMore(true);
-      } else {
-        setLoading(true);
-      }
-      setError(null);
-      try {
-        const page = await listWorkspaceTasks(workspaceId, {
-          status: statusFilter || undefined,
-          assignment_status: assignmentStatus || undefined,
-          overdue: overdueOnly ? true : undefined,
-          cursor: cursor ?? undefined,
-        });
-        setTasks((prev) => (isLoadMore ? [...prev, ...page.items] : page.items));
-        setNextCursor(page.next_cursor);
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "Không thể tải danh sách công việc.");
-      } finally {
-        setLoading(false);
-        setLoadingMore(false);
-      }
-    },
-    [workspaceId, statusFilter, assignmentStatus, overdueOnly],
+  // A new loader identity (workspace or any filter) restarts the prefetch feed.
+  const load = useCallback(
+    (cursor: string | null, signal: AbortSignal) =>
+      listWorkspaceTasks(workspace.id, {
+        status: statusFilter || undefined,
+        assignment_status: assignmentStatus || undefined,
+        overdue: overdueOnly ? true : undefined,
+        cursor,
+        limit: PAGE_ITEMS,
+      }, signal),
+    [workspace.id, statusFilter, assignmentStatus, overdueOnly],
   );
+  // The demo feed pages through the same engine: /mock honours `limit` and `cursor`.
+  const list = usePrefetchList(load);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => void fetchTasks(null), 0);
-    return () => window.clearTimeout(timer);
-  }, [fetchTasks]);
+  const error = list.error;
+  const empty = list.settled && !error && list.items.length === 0;
+  const columns = columnsOf(list.items, list.page);
+  const hasRows = columns.some((column) => column.length > 0);
 
   return (
-    <section className="fapp-stack" aria-label="Danh sách công việc trong Workspace">
-      <div className="fapp-toolbar-between">
-        <h3 className="fapp-section-title">Công việc</h3>
-        {canAssign && (
-          <Link to={`/app/workspaces/${workspaceId}/tasks/new`} className="fapp-btn fapp-btn-primary">
-            Giao việc mới
-          </Link>
-        )}
+    <section aria-label="Danh sách công việc trong Workspace">
+      <div className="fapp-toolbar">
+        <h2>Các việc của {workspace.name}</h2>
+        {demoMode && <MockBadge />}
+        <Link className="fapp-btn fapp-btn-primary" to={`/app/workspaces/${workspace.id}/tasks/new`}>
+          Giao việc mới
+        </Link>
       </div>
 
-      <div className="fapp-toolbar">
+      <div className="fapp-toolbar" style={{ flexDirection: "row" }}>
         <select
           className="fapp-input"
           aria-label="Trạng thái công việc"
@@ -93,7 +80,7 @@ export function WorkspaceTasksList({ workspaceId, canAssign }: WorkspaceTasksLis
           <option value="cancelled">Đã hủy</option>
         </select>
 
-        <label className="fapp-switch">
+        <label>
           <input
             type="checkbox"
             checked={overdueOnly}
@@ -103,27 +90,27 @@ export function WorkspaceTasksList({ workspaceId, canAssign }: WorkspaceTasksLis
         </label>
       </div>
 
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{error.message}</p>}
 
-      {loading ? (
-        <p>Đang tải danh sách công việc…</p>
-      ) : tasks.length === 0 ? (
-        <p>Chưa có công việc nào trong Workspace này.</p>
-      ) : (
-        <ul className="fapp-task-list">
-          {tasks.map((task) => <TaskCard key={task.id} task={task} fromWorkspace />)}
-        </ul>
+      {list.loading && <ListLoading label="Đang tải danh sách công việc…" />}
+      {empty && <p>Chưa có công việc nào trong Workspace này.</p>}
+
+      {hasRows && (
+        <div className="fapp-list-header" style={{ marginTop: 12 }}>
+          <ListPager
+            pageIndex={list.page.start / PAGE_ITEMS}
+            pageCount={list.pageCount}
+            onPrevious={() => list.goTo(Math.max(0, list.page.start / PAGE_ITEMS - 1))}
+            onNext={() => list.goTo(list.page.start / PAGE_ITEMS + 1)}
+          />
+        </div>
       )}
 
-      {nextCursor && (
-        <button
-          type="button"
-          disabled={loadingMore}
-          onClick={() => void fetchTasks(nextCursor)}
-          className="fapp-btn fapp-btn-secondary"
-        >
-          {loadingMore ? "Đang tải thêm…" : "Tải thêm"}
-        </button>
+      {hasRows && (
+        <TwoColumnList
+          columns={columns}
+          renderItem={(task: TaskCardItem) => <TaskCard key={task.id} task={task} />}
+        />
       )}
     </section>
   );

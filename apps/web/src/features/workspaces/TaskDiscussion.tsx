@@ -1,3 +1,4 @@
+import { Button } from "@fluentui/react-components";
 import { type FormEvent, Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -5,11 +6,12 @@ import type {
   AssignmentView, CommentMentionInput, EntityId, MentionType, TaskCommentView,
 } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
+import { useDemoMode } from "../../figma-app/demoMode";
+import { TaskDiscussionMock } from "./TaskDiscussion.mock";
 import { WorkspaceSignIn } from "./WorkspaceSignIn";
 import { createTaskComment, listMentionOptions, listTaskComments, type MentionOption } from "./api";
 import { commentSegments, insertMention, mentionsAfterEdit } from "./commentMentions";
 import { usePagedList } from "./usePagedList";
-import "./workspaces.css";
 
 export interface TaskDiscussionProps {
   taskId: EntityId;
@@ -23,6 +25,32 @@ export interface TaskDiscussionProps {
 }
 
 export function TaskDiscussion({
+  taskId, myAssignmentId, canViewDiscussion, canComment, assignments = [], myDraftId = null,
+}: TaskDiscussionProps) {
+  if (useDemoMode()) {
+    return (
+      <TaskDiscussionMock
+        taskId={taskId}
+        myAssignmentId={myAssignmentId}
+        canViewDiscussion={canViewDiscussion}
+        canComment={canComment}
+      />
+    );
+  }
+
+  return (
+    <TaskDiscussionReal
+      taskId={taskId}
+      myAssignmentId={myAssignmentId}
+      canViewDiscussion={canViewDiscussion}
+      canComment={canComment}
+      assignments={assignments}
+      myDraftId={myDraftId}
+    />
+  );
+}
+
+function TaskDiscussionReal({
   taskId, myAssignmentId, canViewDiscussion, canComment, assignments = [], myDraftId = null,
 }: TaskDiscussionProps) {
   const [params, setParams] = useSearchParams();
@@ -46,11 +74,11 @@ export function TaskDiscussion({
   }
 
   return (
-    <section className="fapp-card fapp-stack" aria-label="Thảo luận công việc">
+    <section className="workspace-flow" aria-label="Thảo luận công việc">
       <h2>Thảo luận</h2>
-      <label className="fapp-field-group">
+      <label className="workspace-field">
         Kênh thảo luận
-        <select className="fapp-input" value={assignmentId ?? ""} onChange={(event) => {
+        <select value={assignmentId ?? ""} onChange={(event) => {
           const updated = new URLSearchParams(params);
           updated.set("tab", "discussion");
           if (event.target.value) updated.set("assignmentId", event.target.value);
@@ -190,16 +218,16 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
             <Link to={assignmentId === null ? "/app/tasks" : `/app/tasks/${taskId}?tab=discussion`}>
               {assignmentId === null ? "Về danh sách công việc" : "Về kênh chung"}
             </Link>
-          ) : <button type="button" className="fapp-btn fapp-btn-secondary" onClick={list.reload}>Tải lại</button>}
+          ) : <Button onClick={list.reload}>Tải lại</Button>}
         </div>
       )}
       {list.page && (
         <>
           {comments.length === 0 && <p>Chưa có bình luận.</p>}
           {comments.length > 0 && (
-            <ol className="fapp-task-list" aria-label="Lịch sử thảo luận">
+            <ol className="workspace-list" aria-label="Lịch sử thảo luận">
               {comments.map((comment) => (
-                <li className="fapp-card fapp-assignment-row" key={comment.id}>
+                <li key={comment.id}>
                   <strong>{comment.author_display_name}</strong>{" · "}
                   <time dateTime={comment.created_at}>{new Date(comment.created_at).toLocaleString("vi-VN")}</time>
                   <p className="workspace-comment-body">
@@ -218,13 +246,13 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
             </ol>
           )}
           {checkedHistory === null && list.page.next_cursor && (
-            <button type="button" className="fapp-btn fapp-btn-secondary" disabled={list.loadingMore} onClick={() => void list.loadMore()}>Tải thêm bình luận</button>
+            <Button disabled={list.loadingMore} onClick={() => void list.loadMore()}>Tải thêm bình luận</Button>
           )}
           {canComment && !readOnly ? (
             <form className="workspace-flow" onSubmit={(event) => void submit(event)}>
-              <label className="fapp-field-group">
+              <label className="workspace-field">
                 Bình luận
-                <textarea className="fapp-input" rows={4} ref={textarea} disabled={pending} value={body} onChange={(event) => {
+                <textarea ref={textarea} disabled={pending} value={body} onChange={(event) => {
                   const next = event.target.value;
                   setMentions(mentionsAfterEdit(body, next, mentions));
                   setBody(next);
@@ -233,18 +261,18 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
               {showPicker && !pending && (
                 <MentionPicker taskId={taskId} assignmentId={assignmentId} onChoose={chooseMention} />
               )}
-              <div className="fapp-toolbar">
-                <button type="button" className="fapp-btn fapp-btn-secondary" disabled={pending} aria-expanded={showPicker} onClick={() => setShowPicker(!showPicker)}>
+              <div className="workspace-actions">
+                <Button type="button" disabled={pending} aria-expanded={showPicker} onClick={() => setShowPicker(!showPicker)}>
                   Nhắc đến
-                </button>
+                </Button>
                 {!mustCheckHistory ? (
-                  <button type="submit" className="fapp-btn fapp-btn-primary" disabled={pending || !body.trim()}>
+                  <Button type="submit" appearance="primary" disabled={pending || !body.trim()}>
                     {pending ? "Đang gửi…" : "Gửi bình luận"}
-                  </button>
+                  </Button>
                 ) : (
-                  <button type="button" className="fapp-btn fapp-btn-secondary" disabled={pending} onClick={() => void checkHistory()}>
+                  <Button type="button" disabled={pending} onClick={() => void checkHistory()}>
                     Kiểm tra lịch sử trước khi gửi lại
-                  </button>
+                  </Button>
                 )}
               </div>
             </form>
@@ -270,34 +298,34 @@ function MentionPicker({ taskId, assignmentId, onChoose }: {
   );
   const list = usePagedList(load);
   return (
-    <div className="fapp-card fapp-stack" aria-label="Gợi ý nhắc đến">
-      <div className="fapp-toolbar">
+    <div className="workspace-panel workspace-flow" aria-label="Gợi ý nhắc đến">
+      <div className="workspace-actions">
         {assignmentId !== null && (
-          <label className="fapp-field-group">
+          <label className="workspace-field">
             Loại nhắc đến
-            <select className="fapp-input" value={type} onChange={(event) => setType(event.target.value === "submission" ? "submission" : "field")}>
+            <select value={type} onChange={(event) => setType(event.target.value === "submission" ? "submission" : "field")}>
               <option value="field">Trường</option>
               <option value="submission">Bài nộp</option>
             </select>
           </label>
         )}
-        <label className="fapp-field-group">
+        <label className="workspace-field">
           Tìm {type === "field" ? "trường" : "bài nộp"}
-          <input className="fapp-input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
         </label>
       </div>
       {list.loading && <p role="status">Đang tải gợi ý…</p>}
-      {Boolean(list.error) && <p role="alert">Không thể tải gợi ý. <button type="button" className="fapp-btn fapp-btn-secondary" onClick={list.reload}>Thử lại</button></p>}
+      {Boolean(list.error) && <p role="alert">Không thể tải gợi ý. <Button onClick={list.reload}>Thử lại</Button></p>}
       {list.page?.items.length === 0 && <p>Không có kết quả.</p>}
       {Boolean(list.page?.items.length) && (
-        <ul className="fapp-task-list">
+        <ul className="workspace-list">
           {list.page?.items.map((option) => (
-            <li key={option.id}><button type="button" className="fapp-btn fapp-btn-secondary" onClick={() => onChoose(option)}>{option.label}</button></li>
+            <li key={option.id}><Button type="button" onClick={() => onChoose(option)}>{option.label}</Button></li>
           ))}
         </ul>
       )}
       {list.page?.next_cursor && (
-        <button type="button" className="fapp-btn fapp-btn-secondary" disabled={list.loadingMore} onClick={() => void list.loadMore()}>Tải thêm gợi ý</button>
+        <Button disabled={list.loadingMore} onClick={() => void list.loadMore()}>Tải thêm gợi ý</Button>
       )}
     </div>
   );

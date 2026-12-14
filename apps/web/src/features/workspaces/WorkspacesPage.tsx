@@ -1,13 +1,25 @@
-import { type FormEvent, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 
+import { useDemoMode } from "../../figma-app/demoMode";
 import { ApiError } from "../../shared/api/http";
+import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 import { WorkspaceSignIn } from "./WorkspaceSignIn";
+import type { WorkspaceRowView } from "./components/WorkspaceRow";
+import { createdText, memberCountText } from "./components/labels";
 import { createWorkspace, listWorkspaces } from "./api";
 import { usePagedList } from "./usePagedList";
-import "./workspaces.css";
+import { WorkspacesListView } from "./view/WorkspacesListView";
+import { toMockWorkspace, toWorkspace } from "./view/adapters";
+import { useMockPages } from "../../shared/demo/mockData";
 
 export function WorkspacesPage() {
+  if (useDemoMode()) return <WorkspacesPageMock />;
+
+  return <WorkspacesPageReal />;
+}
+
+function WorkspacesPageReal() {
   const navigate = useNavigate();
   const list = usePagedList(listWorkspaces);
   const [name, setName] = useState("");
@@ -15,8 +27,7 @@ export function WorkspacesPage() {
   const [error, setError] = useState<string | null>(null);
   const [signIn, setSignIn] = useState(false);
 
-  async function create(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function create() {
     if (creating || !name.trim()) return;
     setCreating(true);
     setError(null);
@@ -33,50 +44,106 @@ export function WorkspacesPage() {
 
   if (signIn || (list.error instanceof ApiError && list.error.status === 401)) return <WorkspaceSignIn />;
 
+  // The list endpoint carries no member count, so the secondary line is the creation date.
+  const items: WorkspaceRowView[] = (list.page?.items ?? []).map((view) => {
+    const workspace = toWorkspace(view);
+    return {
+      id: workspace.id,
+      name: workspace.name,
+      role: workspace.role,
+      sub: createdText(workspace.createdAt),
+    };
+  });
+
   return (
-    <section className="fapp-stack" aria-label="Không gian làm việc">
-      <div className="fapp-card fapp-stack">
-        <h2 className="fapp-section-title">Tạo không gian làm việc mới</h2>
-        <form className="fapp-inline-form" onSubmit={(event) => void create(event)}>
-          <label className="fapp-field-group">
-            <span className="fapp-field-label">Tên không gian làm việc</span>
-            <input className="fapp-input"
-              required maxLength={255} value={name} disabled={creating}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
-          <button type="submit" className="fapp-btn fapp-btn-primary" disabled={creating || !name.trim()}>
-            {creating ? "Đang tạo…" : "Tạo không gian làm việc"}
-          </button>
-        </form>
-        {error && <p role="alert">{error}</p>}
-      </div>
-      <div className="fapp-card fapp-stack">
-        <h2 className="fapp-section-title">Các không gian đang có</h2>
-        {list.loading && <p role="status">Đang tải không gian làm việc…</p>}
-        {Boolean(list.error) && (
-          <div role="alert">
-            <p>{list.error instanceof Error ? list.error.message : "Không thể tải danh sách."}</p>
-            <button type="button" className="fapp-btn fapp-btn-secondary" onClick={list.reload}>Tải lại</button>
-          </div>
-        )}
-        {list.page?.items.length === 0 && <p>Bạn chưa tham gia không gian làm việc nào.</p>}
-        {Boolean(list.page?.items.length) && (
-          <ul className="fapp-row-list">
-            {list.page?.items.map((workspace) => (
-              <li key={workspace.id} className="fapp-row-item">
-                <Link className="fapp-row-title" to={`/app/workspaces/${workspace.id}`}>{workspace.name}</Link>
-                <span className={`fapp-chip ${workspace.membership.role === "admin" ? "fapp-chip-violet" : "fapp-chip-gray"}`}>
-                  {workspace.membership.role === "admin" ? "Quản trị viên" : "Thành viên"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {list.page?.next_cursor && (
-          <button type="button" className="fapp-btn fapp-btn-secondary" disabled={list.loadingMore} onClick={() => void list.loadMore()}>Tải thêm</button>
-        )}
-      </div>
-    </section>
+    <WorkspacesListView
+      items={items}
+      loading={list.loading}
+      error={list.error instanceof Error ? list.error.message : list.error ? "Không thể tải danh sách." : null}
+      loadingMore={list.loadingMore}
+      hasMore={Boolean(list.page?.next_cursor)}
+      onRetry={list.reload}
+      onLoadMore={() => void list.loadMore()}
+      create={{
+        value: name,
+        onChange: setName,
+        onSubmit: () => void create(),
+        pending: creating,
+        error,
+      }}
+    />
+  );
+}
+
+interface MockWorkspaceItem {
+  id: number;
+  name: string;
+  role: string;
+  member_count: number;
+}
+
+interface MockWorkspaces {
+  mock_data: boolean;
+  mock_label: string;
+  items: MockWorkspaceItem[];
+  next_cursor?: string | null;
+}
+
+/** Demo body of `/app/workspaces`; renders the same rows from the `MOCK_DATA` cards. */
+export function WorkspacesPageMock() {
+  const { data, loading, error } = useMockPages<MockWorkspaces>("/api/workspaces");
+  const [localItems, setLocalItems] = useState<MockWorkspaceItem[] | null>(null);
+  const [name, setName] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const items = localItems ?? data?.items ?? [];
+
+  function create() {
+    const trimmed = name.trim();
+    if (trimmed === "") {
+      setFormError("Tên workspace không được để trống.");
+      return;
+    }
+    setLocalItems([
+      { id: Date.now(), name: trimmed, role: "admin", member_count: 1 },
+      ...items,
+    ]);
+    setName("");
+    setFormError(null);
+  }
+
+  const rows: WorkspaceRowView[] = items.map((card) => {
+    const workspace = toMockWorkspace(card);
+    const count = typeof card.member_count === "number" ? card.member_count : 0;
+    return {
+      id: workspace.id,
+      name: workspace.name,
+      role: workspace.role,
+      sub: memberCountText(count),
+      trailing: <MockBadge label={data?.mock_label} />,
+    };
+  });
+
+  return (
+    <WorkspacesListView
+      notice={<MockNote>Workspace tạo ở đây chỉ tồn tại trên màn hình minh hoạ.</MockNote>}
+      items={rows}
+      loading={loading && items.length === 0}
+      error={error}
+      loadingMore={false}
+      hasMore={false}
+      onRetry={() => window.location.reload()}
+      onLoadMore={() => undefined}
+      create={{
+        value: name,
+        onChange: (value) => {
+          setName(value);
+          if (formError) setFormError(null);
+        },
+        onSubmit: create,
+        pending: false,
+        error: formError,
+      }}
+    />
   );
 }

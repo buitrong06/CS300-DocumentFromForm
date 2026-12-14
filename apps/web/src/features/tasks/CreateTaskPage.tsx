@@ -1,16 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { useDemoMode } from "../../figma-app/demoMode";
 import type { EntityId, WorkspaceMemberView } from "../../shared/api/contracts";
+import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 import { ApiError } from "../../shared/api/http";
-import { getWorkspace, listActiveWorkspaceMembers } from "../workspaces/api";
-import { createTask, listTemplatesForTask } from "./api";
+import { createTask, listTemplatesForTask, listWorkspaceMembersForTask } from "./api";
 import type { TemplateSummaryOption } from "./types";
 
 /** Owner: TV2 (UC-B01 POST /api/workspaces/{workspace_id}/tasks). */
 export function CreateTaskPage() {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const demoMode = useDemoMode();
   const parsedWorkspaceId = Number(workspaceId);
 
   const [templates, setTemplates] = useState<TemplateSummaryOption[]>([]);
@@ -37,34 +39,27 @@ export function CreateTaskPage() {
       return () => window.clearTimeout(timer);
     }
 
-    const request = new AbortController();
+    let cancelled = false;
 
-    void getWorkspace(parsedWorkspaceId, request.signal)
-      .then((workspace) => {
-        if (!workspace.capabilities.can_assign) {
-          throw new Error("Bạn không có quyền giao việc trong workspace này.");
-        }
-        return Promise.all([
-          listTemplatesForTask(),
-          listActiveWorkspaceMembers(parsedWorkspaceId, request.signal),
-        ]);
-      })
-      .then(([templateRows, activeMembers]) => {
-        if (request.signal.aborted) return;
+    Promise.all([listTemplatesForTask(), listWorkspaceMembersForTask(parsedWorkspaceId)])
+      .then(([templateRows, memberPage]) => {
+        if (cancelled) return;
         const published = templateRows.filter((t) => t.status === "published");
         setTemplates(published);
         setTemplateId((prev) => (prev || (published.length > 0 ? String(published[0].id) : "")));
-        setMembers(activeMembers);
+        setMembers(memberPage.items.filter((m) => m.is_active));
       })
       .catch((error: unknown) => {
-        if (request.signal.aborted) return;
+        if (cancelled) return;
         setLoadError(error instanceof Error ? error.message : "Không thể tải dữ liệu biểu mẫu và thành viên.");
       })
       .finally(() => {
-        if (!request.signal.aborted) setLoading(false);
+        if (!cancelled) setLoading(false);
       });
 
-    return () => request.abort();
+    return () => {
+      cancelled = true;
+    };
   }, [parsedWorkspaceId]);
 
   const toggleAssignee = (userId: EntityId) => {
@@ -76,6 +71,13 @@ export function CreateTaskPage() {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (!Number.isInteger(parsedWorkspaceId) || parsedWorkspaceId <= 0) return;
+
+    if (demoMode) {
+      // Demo mode: nothing is written; open the mock Task detail instead.
+      setFieldErrors({});
+      navigate("/app/tasks/1");
+      return;
+    }
 
     setSubmitting(true);
     setSubmitError(null);
@@ -120,18 +122,26 @@ export function CreateTaskPage() {
   return (
     <section aria-label="Giao việc mới">
       <div className="fapp-field-group">
-        <Link className="fapp-back" to={`/app/workspaces/${parsedWorkspaceId}?tab=tasks`}>← Quay lại Workspace</Link>
+        <Link to={`/app/workspaces/${parsedWorkspaceId}`}>← Quay lại Workspace</Link>
       </div>
-      <h2>Giao việc mới trong Workspace #{parsedWorkspaceId}</h2>
+      <div className="fapp-toolbar">
+        <h2>Giao việc mới trong Workspace #{parsedWorkspaceId}</h2>
+        {demoMode && <MockBadge />}
+      </div>
+      {demoMode && (
+        <MockNote>
+          Chế độ minh hoạ: biểu mẫu không gửi lên máy chủ, chỉ mở trang công việc giả lập.
+        </MockNote>
+      )}
 
       {submitError && <p role="alert">{submitError}</p>}
 
-      <form className="fapp-card fapp-stack" onSubmit={(e) => void handleSubmit(e)}>
+      <form onSubmit={(e) => void handleSubmit(e)}>
         <div className="fapp-field-group">
           <label htmlFor="task-template-select">Mẫu tài liệu (đã xuất bản)</label>
           <select
-            className="fapp-input"
             id="task-template-select"
+            className="fapp-input"
             value={templateId}
             onChange={(e) => setTemplateId(e.target.value)}
             required
@@ -149,8 +159,8 @@ export function CreateTaskPage() {
         <div className="fapp-field-group">
           <label htmlFor="task-title-input">Tiêu đề công việc</label>
           <input
-            className="fapp-input"
             id="task-title-input"
+            className="fapp-input"
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -163,8 +173,8 @@ export function CreateTaskPage() {
         <div className="fapp-field-group">
           <label htmlFor="task-instructions-input">Hướng dẫn (tùy chọn)</label>
           <textarea
-            className="fapp-input"
             id="task-instructions-input"
+            className="fapp-input"
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
             rows={3}
@@ -174,8 +184,8 @@ export function CreateTaskPage() {
         <div className="fapp-field-group">
           <label htmlFor="task-due-input">Hạn hoàn thành (tùy chọn)</label>
           <input
-            className="fapp-input"
             id="task-due-input"
+            className="fapp-input"
             type="datetime-local"
             value={dueAt}
             onChange={(e) => setDueAt(e.target.value)}
@@ -183,7 +193,7 @@ export function CreateTaskPage() {
           {fieldErrors.due_at && <p role="alert">{fieldErrors.due_at}</p>}
         </div>
 
-        <fieldset className="fapp-recipient-list">
+        <fieldset className="fapp-field-group">
           <legend>Người nhận (chọn ít nhất 1 thành viên)</legend>
           {members.length === 0 ? (
             <p>Không có thành viên đang hoạt động.</p>

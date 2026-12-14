@@ -6,15 +6,6 @@ import type {
   TaskSummary,
 } from "../../shared/api/contracts";
 
-export const ASSIGNMENT_STATUS_LABELS: Record<AssignmentStatus, string> = {
-  assigned: "Mới giao",
-  in_progress: "Đang thực hiện",
-  submitted: "Đã nộp",
-  approved: "Đã duyệt",
-  revision_needed: "Cần chỉnh sửa",
-  cancelled: "Đã hủy",
-};
-
 export interface CreateTaskPayload {
   template_id: EntityId;
   title: string;
@@ -28,8 +19,11 @@ export interface CreateTaskResponse {
   assignments: AssignmentView[];
 }
 
+/** A Task row plus the assigner name the list routes return, so the card needs no extra call. */
+export type TaskCardItem = TaskSummary & { assigner_display_name?: string | null };
+
 export interface MyAssignmentItem {
-  task: TaskSummary;
+  task: TaskCardItem;
   assignment: AssignmentView;
 }
 

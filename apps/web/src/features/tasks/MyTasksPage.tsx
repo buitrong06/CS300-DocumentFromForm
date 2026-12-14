@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
+import { useDemoMode } from "../../figma-app/demoMode";
 import type { AssignmentStatus } from "../../shared/api/contracts";
+import { MockBadge } from "../../shared/demo/MockBadge";
 import { listMyAssignments } from "./api";
 import { TaskCard } from "./TaskCard";
 import type { MyAssignmentItem } from "./types";
+import { usePrefetchList, columnsOf, PAGE_ITEMS } from "./prefetchList";
+import { ListPager, ListLoading, TwoColumnList } from "./twoColumnList";
 
 type SortField = "name" | "due_at" | "assigned_at";
 type SortOrder = "asc" | "desc";
@@ -20,11 +24,7 @@ const STATUS_OPTIONS: Array<{ value: "" | AssignmentStatus; label: string }> = [
 
 /** Owner: TV2 (UC-B02 GET /api/me/assignments). */
 export function MyTasksPage() {
-  const [items, setItems] = useState<MyAssignmentItem[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const demoMode = useDemoMode();
 
   const [statusFilter, setStatusFilter] = useState<"" | AssignmentStatus>("");
   const [overdueOnly, setOverdueOnly] = useState(false);
@@ -34,37 +34,19 @@ export function MyTasksPage() {
   const [sortField, setSortField] = useState<SortField>("assigned_at");
   const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
 
-  const fetchAssignments = useCallback(
-    async (cursor?: string | null) => {
-      const isLoadMore = Boolean(cursor);
-      if (isLoadMore) {
-        setLoadingMore(true);
-      } else {
-        setLoading(true);
-      }
-      setError(null);
-      try {
-        const page = await listMyAssignments({
-          status: statusFilter || undefined,
-          overdue: overdueOnly ? true : undefined,
-          cursor: cursor ?? undefined,
-        });
-        setItems((prev) => (isLoadMore ? [...prev, ...page.items] : page.items));
-        setNextCursor(page.next_cursor);
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "Không thể tải danh sách công việc.");
-      } finally {
-        setLoading(false);
-        setLoadingMore(false);
-      }
-    },
+  // A new loader identity (status/overdue) restarts the prefetch feed.
+  const load = useCallback(
+    (cursor: string | null, signal: AbortSignal) =>
+      listMyAssignments({
+        status: statusFilter || undefined,
+        overdue: overdueOnly ? true : undefined,
+        cursor,
+        limit: PAGE_ITEMS,
+      }, signal),
     [statusFilter, overdueOnly],
   );
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => void fetchAssignments(null), 0);
-    return () => window.clearTimeout(timer);
-  }, [fetchAssignments]);
+  const list = usePrefetchList<MyAssignmentItem>(load);
+  const { items } = list;
 
   const handleSortClick = (field: SortField) => {
     if (sortField === field) {
@@ -75,18 +57,21 @@ export function MyTasksPage() {
     }
   };
 
+  // Search and sort apply to everything prefetched so far; the feed is walked
+  // ahead of the reader, so the visible page stays ordered.
   const displayedItems = useMemo(() => {
     const query = searchText.trim().toLowerCase();
-    const filtered = query
-      ? items.filter(
-          (item) =>
-            item.task.title.toLowerCase().includes(query) ||
-            item.task.workspace_name.toLowerCase().includes(query) ||
-            item.task.template_name.toLowerCase().includes(query),
-        )
-      : [...items];
+    const matches = items.filter((item) => {
+      if (overdueOnly && !item.assignment.overdue) return false;
+      if (!query) return true;
+      return (
+        item.task.title.toLowerCase().includes(query) ||
+        item.task.workspace_name.toLowerCase().includes(query) ||
+        item.task.template_name.toLowerCase().includes(query)
+      );
+    });
 
-    filtered.sort((a, b) => {
+    return [...matches].sort((a, b) => {
       let cmp: number;
       if (sortField === "name") {
         cmp = a.task.title.localeCompare(b.task.title, "vi");
@@ -99,11 +84,20 @@ export function MyTasksPage() {
       }
       return sortOrder === "asc" ? cmp : -cmp;
     });
-    return filtered;
-  }, [items, searchText, sortField, sortOrder]);
+  }, [items, searchText, sortField, sortOrder, overdueOnly]);
+
+  // One page window over the searched/sorted feed: column-wise, 5 per column.
+  const columns = columnsOf(displayedItems, list.page);
+  const hasRows = columns.some((column) => column.length > 0);
+  const pageIndex = Math.floor(list.page.start / PAGE_ITEMS);
+  const pageCount = list.pageCount;
 
   return (
-    <section className="fapp-stack" aria-label="Việc của tôi">
+    <section aria-label="Việc của tôi">
+      <div className="fapp-toolbar">
+        <h2>Việc của tôi</h2>
+        {demoMode && <MockBadge />}
+      </div>
 
       <div className="fapp-toolbar">
         <select
@@ -119,14 +113,6 @@ export function MyTasksPage() {
           ))}
         </select>
 
-        <label className="fapp-switch">
-          <input
-            type="checkbox"
-            checked={overdueOnly}
-            onChange={(e) => setOverdueOnly(e.target.checked)}
-          />{" "}
-          Chỉ quá hạn
-        </label>
 
         <input
           type="search"
@@ -137,50 +123,86 @@ export function MyTasksPage() {
           onChange={(e) => setSearchText(e.target.value)}
         />
         {searchText && (
-          <button type="button" className="fapp-btn fapp-btn-secondary fapp-btn-sm" onClick={() => setSearchText("")}>
+          <button
+            type="button"
+            className="fapp-btn fapp-btn-ghost fapp-btn-sm"
+            onClick={() => setSearchText("")}
+          >
             Xóa lọc
           </button>
         )}
+        <label>
+          <input
+            type="checkbox"
+            checked={overdueOnly}
+            onChange={(e) => {
+              setOverdueOnly(e.target.checked)
+              console.log(overdueOnly);
+            }
+            }
+          />{" "}
+          Chỉ quá hạn
+        </label>
       </div>
 
-      <div className="fapp-toolbar" role="group" aria-label="Sắp xếp">
-        <button type="button" className="fapp-btn fapp-btn-secondary fapp-btn-sm" onClick={() => handleSortClick("name")}>
-          Sắp xếp theo tên {sortField === "name" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
-        </button>
-        <button type="button" className="fapp-btn fapp-btn-secondary fapp-btn-sm" onClick={() => handleSortClick("due_at")}>
-          Sắp xếp theo hạn {sortField === "due_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
-        </button>
-        <button type="button" className="fapp-btn fapp-btn-secondary fapp-btn-sm" onClick={() => handleSortClick("assigned_at")}>
-          Sắp xếp theo ngày giao {sortField === "assigned_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
-        </button>
+      <div className="fapp-toolbar" role="group" aria-label="Sắp xếp" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div>
+          <button
+            type="button"
+            className="fapp-btn fapp-btn-ghost fapp-btn-sm"
+            onClick={() => handleSortClick("name")}
+          >
+            Sắp xếp theo tên {sortField === "name" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
+          </button>
+          <button
+            type="button"
+            className="fapp-btn fapp-btn-ghost fapp-btn-sm"
+            onClick={() => handleSortClick("due_at")}
+          >
+            Sắp xếp theo hạn {sortField === "due_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
+          </button>
+          <button
+            type="button"
+            className="fapp-btn fapp-btn-ghost fapp-btn-sm"
+            onClick={() => handleSortClick("assigned_at")}
+          >
+            Sắp xếp theo ngày giao{" "}
+            {sortField === "assigned_at" ? (sortOrder === "asc" ? "↑" : "↓") : ""}
+          </button>
+        </div>
+        {hasRows && (
+          <div className="fapp-list-header" style={{ marginTop: 12 }}>
+            <ListPager
+              pageIndex={pageIndex}
+              pageCount={pageCount}
+              onPrevious={() => list.goTo(Math.max(0, pageIndex - 1))}
+              onNext={() => list.goTo(pageIndex + 1)}
+            />
+          </div>
+        )}
       </div>
 
-      {error && <p role="alert">{error}</p>}
+      {list.error && (
+        <p role="alert">
+          {list.error instanceof Error ? list.error.message : "Không thể tải danh sách công việc."}
+        </p>
+      )}
 
-      {loading ? (
-        <p>Đang tải danh sách công việc…</p>
-      ) : displayedItems.length === 0 ? (
-        <p>{searchText.trim() && nextCursor
-          ? "Chưa tìm thấy trong các công việc đã tải. Tải thêm để tiếp tục tìm."
-          : "Không có công việc nào phù hợp."}</p>
-      ) : (
-        <ul className="fapp-task-list">
-          {displayedItems.map(({ task, assignment }) => (
+      {list.loading && <ListLoading label="Đang tải danh sách công việc…" />}
+      {list.settled && !list.error && displayedItems.length === 0 && (
+        <p>Không có công việc nào phù hợp.</p>
+      )}
+
+      {hasRows && (
+        <TwoColumnList
+          columns={columns}
+          renderItem={({ task, assignment }: MyAssignmentItem) => (
             <TaskCard key={assignment.id} task={task} assignment={assignment} />
-          ))}
-        </ul>
+          )}
+        />
       )}
 
-      {nextCursor && (
-        <button
-          type="button"
-          disabled={loadingMore}
-          onClick={() => void fetchAssignments(nextCursor)}
-          className="fapp-btn fapp-btn-secondary"
-        >
-          {loadingMore ? "Đang tải thêm…" : "Tải thêm"}
-        </button>
-      )}
+
     </section>
   );
 }

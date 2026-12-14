@@ -14,10 +14,10 @@ export type FigmaRoutePath =
   | '/app/tasks/check'
   | '/app/tasks/export'
   | '/app/presets'
-  | '/app/team'
   | '/app/inbox'
   | '/app/workspace'
   | '/app/workspaces'
+  | '/app/team'
   | '/app/profile'
   | '/app/login';
 

@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 
-import "../../figma-app/styles.css";
 import { AuthLayout } from "./AuthLayout";
 import { PopupCancelledError } from "./errors";
 import { useAuth } from "./useAuth";

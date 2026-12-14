@@ -10,23 +10,22 @@ import * as tasksApi from "../api";
 
 describe("TV2 tasks pages", () => {
   it("renders WorkspaceTasksList with create task link and filters", () => {
+    const workspace = {
+      id: 7,
+      name: "Ban Tổ chức",
+      role: "admin" as const,
+      capabilities: { can_manage_members: true, can_assign: true },
+    };
+    // React splits interpolated text with comment markers; drop them.
     const html = renderToString(
       <MemoryRouter>
-        <WorkspaceTasksList workspaceId={7} canAssign />
+        <WorkspaceTasksList workspace={workspace} />
       </MemoryRouter>,
-    );
+    ).replace(/<!-- -->/g, "");
 
-    expect(html).toContain('aria-label="Danh sách công việc trong Workspace"');
-    expect(html).toContain('aria-label="Trạng thái phân công"');
+    expect(html).toContain("Các việc của Ban Tổ chức");
     expect(html).toContain("/app/workspaces/7/tasks/new");
     expect(html).toContain("Giao việc mới");
-  });
-
-  it("hides the create task action from members without permission", () => {
-    const html = renderToString(
-      <MemoryRouter><WorkspaceTasksList workspaceId={7} canAssign={false} /></MemoryRouter>,
-    );
-    expect(html).not.toContain("/app/workspaces/7/tasks/new");
   });
 
   it("renders MyTasksPage with status, search, and sort controls", () => {

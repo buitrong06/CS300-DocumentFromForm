@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
 
-import "../../figma-app/styles.css";
-
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div

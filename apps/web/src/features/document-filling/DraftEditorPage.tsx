@@ -298,6 +298,9 @@ export function DraftEditorPage() {
     return (
       <div className="pa04-shell">
         <section className="pa04-hero">
+          <Link className="fapp-back" to="/app/tasks">
+            ← Việc của tôi
+          </Link>
           <h1>Đang tải Bản nháp…</h1>
           {message && <p className="pa04-message">{message}</p>}
         </section>
@@ -352,6 +355,7 @@ export function DraftEditorPage() {
                 }
                 return version;
               }}
+              onSubmitted={() => void loadDraft()}
             />
           )}
         </div>

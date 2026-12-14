@@ -14,7 +14,18 @@ from app.contracts.workspace_workflow import (
 )
 from app.core.db import get_db
 from app.modules.auth.dependencies import CurrentUserId
+from app.modules.demo.guard import require_mock_mode
+from app.modules.demo.task_mock_data import (
+    MockTaskSummary,
+    MyAssignmentItemMock,
+    TaskProgressMock,
+    my_assignments_payload,
+    task_detail_payload,
+    task_progress_payload,
+    workspace_tasks_payload,
+)
 from app.modules.tasks.service import (
+    AssignerTaskSummary,
     CreateTaskRequest,
     CreateTaskResponse,
     MyAssignmentItem,
@@ -32,10 +43,14 @@ from app.modules.tasks.service import (
 )
 from app.shared.pagination import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, Page
 
+# Demo feeds ship ~20 rows so the UI can exercise its "load more" path.
+MOCK_PAGE_LIMIT = 8
+
 # Owner: TV2 (UC-B01 create task, UC-B02 my assignments/detail, UC-B08 progress/cancel/reassign).
 router = APIRouter(prefix="/api", tags=["tasks"])
 
 Database = Annotated[Session, Depends(get_db)]
+MockMode = Annotated[None, Depends(require_mock_mode)]
 
 
 @router.post(
@@ -85,7 +100,7 @@ def get_task(
     return get_task_detail(db, user_id, task_id)
 
 
-@router.get("/workspaces/{workspace_id}/tasks", response_model=Page[TaskSummary])
+@router.get("/workspaces/{workspace_id}/tasks", response_model=Page[AssignerTaskSummary])
 def get_workspace_tasks(
     workspace_id: int,
     user_id: CurrentUserId,
@@ -95,7 +110,7 @@ def get_workspace_tasks(
     overdue: bool | None = None,
     cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
-) -> Page[TaskSummary]:
+) -> Page[AssignerTaskSummary]:
     """List Tasks inside a Workspace ordered by nearest deadline first."""
     return list_workspace_tasks(
         db,
@@ -148,3 +163,35 @@ def post_reassign_assignment(
 ) -> ReassignResponse:
     """Cancel an active Assignment and create a fresh Assignment + Draft for another member."""
     return reassign_assignment(db, user_id, assignment_id, request.assignee_id)
+
+
+# --- Dev-only demo twins: same shapes as the routes above, static data, no DB. ---
+
+
+@router.get("/me/assignments/mock", response_model=Page[MyAssignmentItemMock])
+def get_mock_my_assignments(_: MockMode) -> Page[MyAssignmentItemMock]:
+    """Static My Assignments feed for local demos (404 outside development)."""
+    return my_assignments_payload()
+
+
+@router.get("/tasks/{task_id}/mock", response_model=TaskDetail)
+def get_mock_task(task_id: int, _: MockMode) -> TaskDetail:
+    """Static Task detail for local demos (404 outside development)."""
+    return task_detail_payload(task_id)
+
+
+@router.get("/tasks/{task_id}/progress/mock", response_model=TaskProgressMock)
+def get_mock_task_progress(task_id: int, _: MockMode) -> TaskProgressMock:
+    """Static Task progress for local demos (404 outside development)."""
+    return task_progress_payload(task_id)
+
+
+@router.get("/workspaces/{workspace_id}/tasks/mock", response_model=Page[MockTaskSummary])
+def get_mock_workspace_tasks(
+    workspace_id: int,
+    _: MockMode,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = MOCK_PAGE_LIMIT,
+    cursor: str | None = None,
+) -> Page[MockTaskSummary]:
+    """Paged Workspace Task list for local demos (404 outside development)."""
+    return workspace_tasks_payload(workspace_id, cursor, limit)

@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 
 import type { AssignmentView, EntityId } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
+import { useDemoMode } from "../../figma-app/demoMode";
+import { SubmissionsTabMock } from "./SubmissionsTab.mock";
 import {
   fetchAssignmentSubmissions,
   fetchTaskAssignmentsForSubmissions,
@@ -26,6 +28,22 @@ interface SubmissionsPageState {
 
 /** Owner: TV3 (UC-B05 submissions history tab inside TaskDetailPage). */
 export function SubmissionsTab({
+  taskId,
+  assignments: propAssignments,
+  myAssignmentId: propMyAssignmentId,
+}: SubmissionsTabProps) {
+  if (useDemoMode()) return <SubmissionsTabMock taskId={taskId} />;
+
+  return (
+    <SubmissionsTabReal
+      taskId={taskId}
+      assignments={propAssignments}
+      myAssignmentId={propMyAssignmentId}
+    />
+  );
+}
+
+function SubmissionsTabReal({
   taskId,
   assignments: propAssignments,
   myAssignmentId: propMyAssignmentId,
@@ -134,10 +152,10 @@ export function SubmissionsTab({
       setPageState((prev) =>
         prev && prev.assignmentId === targetId
           ? {
-              assignmentId: targetId,
-              items: [...prev.items, ...page.items],
-              nextCursor: page.next_cursor,
-            }
+            assignmentId: targetId,
+            items: [...prev.items, ...page.items],
+            nextCursor: page.next_cursor,
+          }
           : prev,
       );
     } catch (error) {
@@ -150,14 +168,13 @@ export function SubmissionsTab({
   }
 
   return (
-    <section className="fapp-card fapp-stack" aria-label="Lịch sử bài nộp">
+    <section aria-label="Lịch sử bài nộp">
       <h2>Bài nộp của công việc #{taskId}</h2>
 
       {assignments.length > 1 ? (
-        <div className="fapp-toolbar">
+        <div>
           <label htmlFor="submission-assignment-select">Người nhận: </label>
           <select
-            className="fapp-input"
             id="submission-assignment-select"
             value={selectedAssignmentId ?? ""}
             onChange={(event) => setUserSelectedId(Number(event.target.value))}
@@ -179,14 +196,14 @@ export function SubmissionsTab({
       ) : null}
 
       {currentItems.length > 0 ? (
-        <ul className="fapp-row-list">
+        <ul>
           {currentItems.map((item) => (
-            <li className="fapp-row-item" key={item.id} data-latest={String(item.is_latest)}>
+            <li key={item.id} data-latest={String(item.is_latest)}>
               <Link to={`/app/tasks/${taskId}/submissions/${item.id}`}>
                 <strong>{item.public_code}</strong>
               </Link>{" "}
               <span>(v{item.source_draft_version})</span>{" "}
-              {item.is_latest ? <span className="fapp-chip fapp-chip-violet">Mới nhất</span> : null}{" "}
+              {item.is_latest ? <span>[Mới nhất]</span> : null}{" "}
               <span>
                 — {item.review ? `Đã duyệt: ${item.review.decision}` : "Chờ duyệt"}
               </span>
@@ -196,7 +213,7 @@ export function SubmissionsTab({
       ) : null}
 
       {nextCursor ? (
-        <button type="button" className="fapp-btn fapp-btn-secondary" onClick={() => void handleLoadMore()} disabled={loadingMore}>
+        <button type="button" onClick={() => void handleLoadMore()} disabled={loadingMore}>
           Tải thêm
         </button>
       ) : null}

@@ -6,8 +6,6 @@ import { AssignTaskScreen } from './screens/AssignTaskScreen';
 import { PresetsScreen } from './screens/PresetsScreen';
 import { ProfileScreen } from './screens/AccountScreens';
 import { useAuth, userInitials } from '../features/auth/useAuth';
-import './styles.css';
-import './pa04.css';
 
 const TemplateImportPage = lazy(async () => {
   const module = await import('../features/template-authoring/TemplateImportPage');
@@ -105,6 +103,7 @@ function resolvePageMeta(pathname: string): PageMeta {
   if (matchPath('/app/workspaces/:workspaceId', pathname)) {
     return { breadcrumb: 'Không gian làm việc / Chi tiết', title: 'Chi tiết Workspace' };
   }
+  if (matchPath('/app/team', pathname)) return META_BY_PATH['/app/workspaces'];
   if (matchPath('/app/tasks/:taskId/submissions/:submissionId', pathname)) {
     return { breadcrumb: 'Công việc / Bài nộp', title: 'Chi tiết bài nộp' };
   }
@@ -169,6 +168,7 @@ export function FigmaApp() {
               <Route path="tasks/:taskId/submissions/:submissionId" element={<SubmissionDetailPage />} />
               <Route path="tasks/:taskId" element={<TaskPage />} />
               <Route path="presets" element={<PresetsScreen />} />
+              {/* The group screen now lives inside each Workspace: keep old bookmarks working. */}
               <Route path="team" element={<Navigate to="/app/workspaces" replace />} />
               <Route path="inbox" element={<InboxPage />} />
               <Route path="workspace" element={<Navigate to="/app/workspaces" replace />} />

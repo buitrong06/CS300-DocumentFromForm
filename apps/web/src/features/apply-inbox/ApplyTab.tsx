@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { EntityId } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
+import { useDemoMode } from "../../figma-app/demoMode";
 import { createDraft } from "../document-filling/api";
+import { ApplyTabMock } from "./ApplyTab.mock";
 import { getApplyOptions } from "./api";
 import { ApplyFieldCard } from "./ApplyFieldCard";
 import type { ApplyOptions } from "./types";
-import "./apply-inbox.css";
 
 export interface ApplyTabProps {
   taskId: EntityId;
@@ -24,6 +25,12 @@ function loadErrorMessage(cause: unknown): string {
 
 /** Owner: TV5 (UC-B06 manual Apply tab inside TaskDetailPage). Nothing is applied automatically. */
 export function ApplyTab({ taskId }: ApplyTabProps) {
+  if (useDemoMode()) return <ApplyTabMock taskId={taskId} />;
+
+  return <ApplyTabReal taskId={taskId} />;
+}
+
+function ApplyTabReal({ taskId }: ApplyTabProps) {
   const [options, setOptions] = useState<ApplyOptions | null>(null);
   const [targetDraftId, setTargetDraftId] = useState<EntityId | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +86,7 @@ export function ApplyTab({ taskId }: ApplyTabProps) {
       {!options && !error && <p className="pa04-help">Đang tải…</p>}
 
       {options?.mode === "root_assigner" && (
-        <div className="fapp-card ai-apply-target">
+        <div className="pa04-card ai-apply-target">
           <label>
             Bản nháp cá nhân đích{" "}
             <select
@@ -98,7 +105,7 @@ export function ApplyTab({ taskId }: ApplyTabProps) {
           </label>
           <button
             type="button"
-            className="fapp-btn fapp-btn-secondary"
+            className="pa04-secondary"
             disabled={creating}
             onClick={() => void createPersonalDraft()}
           >

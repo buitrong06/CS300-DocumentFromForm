@@ -85,7 +85,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
   }
 
   return (
-    <article className="fapp-card ai-apply-field" aria-label={`Trường ${field.label}`}>
+    <article className="pa04-card ai-apply-field" aria-label={`Trường ${field.label}`}>
       <h3>{field.label}</h3>
 
       <div className="ai-apply-compare">
@@ -171,7 +171,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
       <div className="ai-apply-actions">
         <button
           type="button"
-          className="fapp-btn fapp-btn-primary"
+          className="pa04-primary"
           disabled={busy || !canApply(field, mode, selectedIds, text, confirmed)}
           onClick={() => void submit()}
         >

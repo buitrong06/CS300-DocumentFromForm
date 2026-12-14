@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 import pytest
@@ -67,13 +67,14 @@ def _client_for(
     monkeypatch: pytest.MonkeyPatch,
     *,
     auth_dev_bypass: bool,
+    app_env: Literal["development", "test", "production"] = "development",
 ) -> TestClient:
     def test_db() -> Iterator[Session]:
         with auth_sessions() as db:
             yield db
 
     def test_settings() -> Settings:
-        return Settings(auth_dev_bypass=auth_dev_bypass)
+        return Settings(auth_dev_bypass=auth_dev_bypass, app_env=app_env)
 
     overrides: dict[Any, Any] = app.dependency_overrides
     monkeypatch.setitem(overrides, get_db, test_db)
@@ -132,7 +133,7 @@ def test_auth_me_rejects_inactive_user_and_malformed_token(
     app.dependency_overrides.clear()
 
 
-def test_dev_personas_lists_active_users_and_hides_when_bypass_disabled(
+def test_dev_personas_lists_active_users_and_hides_outside_development(
     auth_sessions: sessionmaker[Session],
     seeded_users: dict[str, User],
     monkeypatch: pytest.MonkeyPatch,
@@ -148,4 +149,11 @@ def test_dev_personas_lists_active_users_and_hides_when_bypass_disabled(
     with _client_for(auth_sessions, monkeypatch, auth_dev_bypass=False) as client:
         hidden_res = client.get("/api/auth/dev-personas")
         assert hidden_res.status_code == 404
+    app.dependency_overrides.clear()
+
+    with _client_for(
+        auth_sessions, monkeypatch, auth_dev_bypass=True, app_env="test"
+    ) as client:
+        hidden_env = client.get("/api/auth/dev-personas")
+        assert hidden_env.status_code == 404
     app.dependency_overrides.clear()

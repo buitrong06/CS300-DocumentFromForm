@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { NotificationView } from "../../shared/api/contracts";
+import { useDemoMode } from "../../figma-app/demoMode";
+import { InboxPageMock } from "./InboxPage.mock";
 import { listNotifications } from "./api";
 import { eventLabel } from "./eventLabels";
-import "./apply-inbox.css";
 
 const PAGE_SIZE = 25;
 
@@ -14,6 +15,12 @@ function errorText(cause: unknown): string {
 
 /** Owner: TV5 (GET /api/me/notifications in-app Inbox feed). No read/unread state in the MVP. */
 export function InboxPage() {
+  if (useDemoMode()) return <InboxPageMock />;
+
+  return <InboxPageReal />;
+}
+
+function InboxPageReal() {
   const [items, setItems] = useState<NotificationView[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -56,7 +63,7 @@ export function InboxPage() {
     <section className="ai-inbox" aria-label="Thông báo">
       <header className="ai-inbox-header">
         <h2>Thông báo gần đây</h2>
-        <button type="button" className="fapp-btn fapp-btn-secondary" onClick={() => void loadFirstPage()}>
+        <button type="button" className="pa04-secondary" onClick={() => void loadFirstPage()}>
           Làm mới
         </button>
       </header>
@@ -90,7 +97,7 @@ export function InboxPage() {
       {nextCursor && (
         <button
           type="button"
-          className="fapp-btn fapp-btn-secondary"
+          className="pa04-secondary"
           disabled={loadingMore}
           onClick={() => void loadMore()}
         >

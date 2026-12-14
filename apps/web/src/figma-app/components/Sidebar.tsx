@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../features/auth/useAuth';
 import { apiJson, getDevPersonaUid, setDevPersonaUid } from '../../shared/api/http';
+import { setDemoMode, setDevEnabled, useDemoMode } from '../demoMode';
 import { SIDEBAR_NAV_ITEMS } from '../navigation';
 
 interface DevPersonaOption {
@@ -14,6 +15,7 @@ interface DevPersonaOption {
 export function Sidebar() {
   const { pathname } = useLocation();
   const { mode } = useAuth();
+  const demoMode = useDemoMode();
   const [personas, setPersonas] = useState<DevPersonaOption[]>([]);
   const [selectedUid, setSelectedUid] = useState<string>(() => getDevPersonaUid() ?? 'dev-user-001');
 
@@ -25,13 +27,15 @@ export function Sidebar() {
     apiJson<DevPersonaOption[]>('/api/auth/dev-personas')
       .then((items) => {
         if (!active) return;
+        setDevEnabled(true);
         setPersonas(items);
         if (!getDevPersonaUid() && items.length > 0) {
           setSelectedUid(items[0].firebase_uid);
         }
       })
       .catch(() => {
-        // Hidden when backend disables dev bypass or is unreachable.
+        // Hidden when the backend is not a development instance or is unreachable.
+        if (active) setDevEnabled(false);
       });
     return () => {
       active = false;
@@ -87,6 +91,18 @@ export function Sidebar() {
               </option>
             ))}
           </select>
+
+          <label className="fapp-switch" htmlFor="dev-demo-mode" style={{ marginTop: 8 }}>
+            <input
+              id="dev-demo-mode"
+              type="checkbox"
+              checked={demoMode}
+              onChange={(e) => setDemoMode(e.target.checked)}
+            />
+            <span>
+              Dữ liệu minh hoạ <span className="fapp-demo-badge">MOCK_DATA</span>
+            </span>
+          </label>
         </div>
       )}
 
