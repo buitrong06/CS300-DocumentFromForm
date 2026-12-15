@@ -202,7 +202,7 @@ describe("TemplateImportPage", () => {
     expect(view.container.textContent).toContain("Opened Draft 42");
   });
 
-  it("hides field settings until a detected field is clicked and supports collapsing the field list", async () => {
+  it("shows field list + preview in State 1 and swaps in the configuration panel in State 2", async () => {
     vi.mocked(getTemplate).mockResolvedValue(makeDraftTemplate("accepted"));
 
     await view.render(
@@ -216,17 +216,32 @@ describe("TemplateImportPage", () => {
       await Promise.resolve();
     });
 
+    // State 1: field list + preview, no configuration, no highlight.
     expect(view.container.textContent).toContain("Field phát hiện");
+    expect(view.container.querySelector(".pa04-fields-panel")).not.toBeNull();
+    expect(view.container.querySelector(".pa04-source-preview")).not.toBeNull();
     expect(view.container.textContent).not.toContain("Thiết lập Field");
+    expect(view.container.querySelector(".pa04-field-row.active")).toBeNull();
+    expect(
+      view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-selecting"),
+    ).toBe(true);
 
+    // State 2: clicking a row hides the field list and opens the field configuration.
     await click(view.element<HTMLButtonElement>(".pa04-field-row"));
     expect(view.container.textContent).toContain("Thiết lập Field");
-
-    await click(view.element<HTMLButtonElement>('button[aria-label="Đóng thiết lập Field"]'));
-    expect(view.container.textContent).not.toContain("Thiết lập Field");
-
-    await click(view.element<HTMLButtonElement>('button[aria-label="Thu gọn danh sách Field phát hiện"]'));
-    expect(view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-fields-collapsed")).toBe(true);
+    expect(view.container.querySelector(".pa04-fields-panel")).toBeNull();
     expect(view.container.textContent).not.toContain("Field phát hiện");
+    expect(
+      view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-configuring"),
+    ).toBe(true);
+
+    // Back to State 1: configuration hides, field list returns, highlight is kept.
+    await click(view.element<HTMLButtonElement>('button[aria-label="Quay lại danh sách Field"]'));
+    expect(view.container.textContent).not.toContain("Thiết lập Field");
+    expect(view.container.textContent).toContain("Field phát hiện");
+    expect(view.container.querySelector(".pa04-field-row.active")).not.toBeNull();
+    expect(
+      view.container.querySelector('.pa04-field-row[aria-pressed="true"]'),
+    ).not.toBeNull();
   });
 });

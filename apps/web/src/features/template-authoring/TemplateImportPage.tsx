@@ -98,8 +98,10 @@ export function TemplateImportPage() {
   const sourcePaperRef = useRef<HTMLDivElement>(null);
   const [template, setTemplate] = useState<TemplateDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [fieldsCollapsed, setFieldsCollapsed] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
+  // Whether the State 2 configuration panel is open. Closing it keeps `selectedId`
+  // so the remembered field stays highlighted in State 1.
+  const [configOpen, setConfigOpen] = useState(false);
   const [sourcePreview, setSourcePreview] = useState<{ templateId: number; html: string } | null>(null);
   const [previewFitScale, setPreviewFitScale] = useState(1);
   const [manualPreviewZoom, setManualPreviewZoom] = useState<number | null>(null);
@@ -133,6 +135,7 @@ export function TemplateImportPage() {
         setTemplate(loaded);
         setSelectedId(null);
         setManualOpen(false);
+        setConfigOpen(false);
         setTestValues(candidateValues(loaded.review?.candidates ?? []));
         setDraftTitle(defaultDraftTitle(loaded));
       })
@@ -188,6 +191,10 @@ export function TemplateImportPage() {
     sourcePreview && sourcePreview.templateId === template?.id ? sourcePreview.html : "";
   const previewMarkup = useMemo(() => ({ __html: previewHtml }), [previewHtml]);
   const selected = review?.candidates.find((candidate) => candidate.id === selectedId) ?? null;
+  // Two-panel authoring layout: State 1 shows field list + preview; State 2 swaps the
+  // field list for the field configuration panel. `selectedId` is kept across the
+  // switch back to State 1 so the remembered field stays highlighted.
+  const editing = configOpen && Boolean(selected || manualOpen);
   const unresolvedCount = useMemo(
     () => review?.candidates.filter((candidate) => candidate.status === "proposed").length ?? 0,
     [review],
@@ -256,6 +263,7 @@ export function TemplateImportPage() {
     if (clickedId) {
       setManualOpen(false);
       setSelectedId(clickedId);
+      setConfigOpen(true);
     }
   }
 
@@ -273,13 +281,16 @@ export function TemplateImportPage() {
     } else if (bottom > listBottom) {
       list.scrollTop += bottom - listBottom;
     }
-  }, [selectedId]);
+  }, [selectedId, editing]);
 
   function replaceTemplate(next: TemplateDraft): void {
     setTemplate(next);
     setSelectedId((current) =>
       next.review?.candidates.some((candidate) => candidate.id === current) ? current : null,
     );
+    if (!next.review?.candidates.some((candidate) => candidate.id === selectedId)) {
+      setConfigOpen(false);
+    }
     // Sample values survive a save; they stay in this tab only and are never persisted.
     setTestValues((current) => ({ ...candidateValues(next.review?.candidates ?? []), ...current }));
     setUnsavedReview(false);
@@ -372,11 +383,12 @@ export function TemplateImportPage() {
       );
       replaceTemplate(saved);
       if (nextSelectedId !== undefined) {
-        setSelectedId(
-          nextSelectedId && saved.review?.candidates.some((c) => c.id === nextSelectedId)
-            ? nextSelectedId
-            : null,
-        );
+        const next = nextSelectedId && saved.review?.candidates.some((c) => c.id === nextSelectedId)
+          ? nextSelectedId
+          : null;
+        setSelectedId(next);
+        // Deleting the configured field (or losing it) returns to State 1.
+        if (next === null) setConfigOpen(false);
       }
       setMessage(successMessage);
       return saved;
@@ -632,12 +644,8 @@ export function TemplateImportPage() {
     );
   }
 
-  const hasEditor = Boolean(selected || manualOpen);
-
   return (
-    <div
-      className={`pa04-shell${!hasEditor ? " is-two-pane" : ""}${!hasEditor && fieldsCollapsed ? " is-collapsed-pane" : ""}`}
-    >
+    <div className="pa04-shell">
       <Link className="fapp-back" to="/app/forms">
         ← Thư viện biểu mẫu
       </Link>
@@ -727,46 +735,30 @@ export function TemplateImportPage() {
           {message}
         </p>
       )}
-      <div
-        className={`pa04-authoring-grid${fieldsCollapsed ? " is-fields-collapsed" : ""}${selected || manualOpen ? " has-editor" : ""}`}
-      >
-        <section className="pa04-card pa04-review-panel pa04-fields-panel">
-          <header className="pa04-review-heading">
-            <div className="pa04-source-heading-row">
-              {!fieldsCollapsed && <h2>Field phát hiện</h2>}
-              <div className="pa04-zoom-controls">
-                {!fieldsCollapsed && template.status === "draft" && review && (
-                  <button
-                    type="button"
-                    className="pa04-zoom-btn"
-                    title="Đánh dấu vị trí thủ công"
-                    onClick={() => {
-                      setSelectedId(null);
-                      setManualOpen(true);
-                    }}
-                  >
-                    + Thêm
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="pa04-zoom-btn"
-                  aria-expanded={!fieldsCollapsed}
-                  aria-label={fieldsCollapsed ? "Mở danh sách Field phát hiện" : "Thu gọn danh sách Field phát hiện"}
-                  title={fieldsCollapsed ? "Mở danh sách Field" : "Thu gọn danh sách Field"}
-                  onClick={() => setFieldsCollapsed((collapsed) => !collapsed)}
-                >
-                  {fieldsCollapsed ? "»" : "«"}
-                </button>
+      <div className={`pa04-authoring-grid${editing ? " is-configuring" : " is-selecting"}`}>
+        {!editing && (
+          <section className="pa04-card pa04-review-panel pa04-fields-panel">
+            <header className="pa04-review-heading">
+              <div className="pa04-source-heading-row">
+                <h2>Field phát hiện</h2>
+                <div className="pa04-zoom-controls">
+                  {template.status === "draft" && review && (
+                    <button
+                      type="button"
+                      className="pa04-zoom-btn"
+                      title="Đánh dấu vị trí thủ công"
+                      onClick={() => {
+                        setSelectedId(null);
+                        setManualOpen(true);
+                        setConfigOpen(true);
+                      }}
+                    >
+                      + Thêm
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-            {fieldsCollapsed && unresolvedCount > 0 && (
-              <span className="pa04-collapsed-badge" title={`${unresolvedCount} Field chờ duyệt`}>
-                {unresolvedCount}
-              </span>
-            )}
-          </header>
-          {!fieldsCollapsed && (
+            </header>
             <div ref={fieldListScroll} className="pa04-review-scroll" role="region" aria-label="Danh sách Field phát hiện" tabIndex={0}>
               {review?.candidates.map((candidate) => (
                 <button
@@ -777,6 +769,7 @@ export function TemplateImportPage() {
                   onClick={() => {
                     setManualOpen(false);
                     setSelectedId(candidate.id);
+                    setConfigOpen(true);
                   }}
                 >
                   <strong>{candidate.label}</strong>
@@ -785,8 +778,8 @@ export function TemplateImportPage() {
                 </button>
               ))}
             </div>
-          )}
-        </section>
+          </section>
+        )}
         <section className="pa04-card pa04-review-panel pa04-source-preview">
           <header className="pa04-review-heading">
             <div className="pa04-source-heading-row">
@@ -862,7 +855,7 @@ export function TemplateImportPage() {
             )}
           </div>
         </section>
-        {(selected || manualOpen) && review && (
+        {editing && review && (
           <section className="pa04-card pa04-review-panel pa04-field-editor">
             <header className="pa04-review-heading">
               <div className="pa04-source-heading-row">
@@ -870,13 +863,15 @@ export function TemplateImportPage() {
                 <button
                   type="button"
                   className="pa04-zoom-btn"
-                  aria-label="Đóng thiết lập Field"
+                  aria-label="Quay lại danh sách Field"
+                  title="Quay lại danh sách Field"
                   onClick={() => {
-                    setSelectedId(null);
                     setManualOpen(false);
+                    // Keep `selectedId` so the remembered field stays highlighted in State 1.
+                    setConfigOpen(false);
                   }}
                 >
-                  Đóng
+                  ← Quay lại
                 </button>
               </div>
               {selected && template.status === "draft" && (
