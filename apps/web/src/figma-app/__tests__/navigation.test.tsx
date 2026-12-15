@@ -18,7 +18,8 @@ describe("Nhóm retires into Workspace", () => {
     const labels = SIDEBAR_NAV_ITEMS.map((item) => item.label);
     expect(labels).toContain("Không gian làm việc");
     expect(labels).not.toContain("Nhóm");
-    expect(SIDEBAR_NAV_ITEMS.some((item) => item.path === "/app/team")).toBe(false);
+    const paths: string[] = SIDEBAR_NAV_ITEMS.map((item) => item.path);
+    expect(paths).not.toContain("/app/team");
   });
 
   it("no longer links to /app/team from the shell", () => {

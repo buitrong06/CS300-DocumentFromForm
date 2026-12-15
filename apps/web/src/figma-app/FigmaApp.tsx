@@ -1,81 +1,80 @@
-import { lazy, Suspense } from 'react';
-import { Link, matchPath, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { Sidebar } from './components/Sidebar';
-import { OverviewScreen } from './screens/OverviewScreen';
-import { AssignTaskScreen } from './screens/AssignTaskScreen';
-import { TeamScreen } from './screens/TeamScreen';
-import { ProfileScreen, WorkspaceScreen } from './screens/AccountScreens';
-import { useAuth, userInitials } from '../features/auth/useAuth';
+import { lazy, Suspense } from "react";
+import { Link, matchPath, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { Sidebar } from "./components/Sidebar";
+import { OverviewScreen } from "./screens/OverviewScreen";
+import { AssignTaskScreen } from "./screens/AssignTaskScreen";
+import { ProfileScreen } from "./screens/AccountScreens";
+import { useAuth, userInitials } from "../features/auth/useAuth";
 
 const TemplateImportPage = lazy(async () => {
-  const module = await import('../features/template-authoring/TemplateImportPage');
+  const module = await import("../features/template-authoring/TemplateImportPage");
   return { default: module.TemplateImportPage };
 });
 
 const PresetsPage = lazy(async () => {
-  const module = await import('../features/presets/PresetsPage');
+  const module = await import("../features/presets/PresetsPage");
   return { default: module.PresetsPage };
 });
 
 const PresetImportPage = lazy(async () => {
-  const module = await import('../features/presets/PresetImportPage');
+  const module = await import("../features/presets/PresetImportPage");
   return { default: module.PresetImportPage };
 });
 
 const PresetDetailPage = lazy(async () => {
-  const module = await import('../features/presets/PresetDetailPage');
+  const module = await import("../features/presets/PresetDetailPage");
   return { default: module.PresetDetailPage };
 });
 
 const LibraryPage = lazy(async () => {
-  const module = await import('../features/library/LibraryPage');
+  const module = await import("../features/library/LibraryPage");
   return { default: module.LibraryPage };
 });
 
 const DraftEditorPage = lazy(async () => {
-  const module = await import('../features/document-filling/DraftEditorPage');
+  const module = await import("../features/document-filling/DraftEditorPage");
   return { default: module.DraftEditorPage };
 });
 
 const WorkspacesPage = lazy(async () => {
-  const module = await import('../features/workspaces/WorkspacesPage');
+  const module = await import("../features/workspaces/WorkspacesPage");
   return { default: module.WorkspacesPage };
 });
 
 const WorkspaceDetailPage = lazy(async () => {
-  const module = await import('../features/workspaces/WorkspaceDetailPage');
+  const module = await import("../features/workspaces/WorkspaceDetailPage");
   return { default: module.WorkspaceDetailPage };
 });
 
 const CreateTaskPage = lazy(async () => {
-  const module = await import('../features/tasks/CreateTaskPage');
+  const module = await import("../features/tasks/CreateTaskPage");
   return { default: module.CreateTaskPage };
 });
 
 const MyTasksPage = lazy(async () => {
-  const module = await import('../features/tasks/MyTasksPage');
+  const module = await import("../features/tasks/MyTasksPage");
   return { default: module.MyTasksPage };
 });
 
 const TaskDetailPage = lazy(async () => {
-  const module = await import('../features/tasks/TaskDetailPage');
+  const module = await import("../features/tasks/TaskDetailPage");
   return { default: module.TaskDetailPage };
 });
 
 const SubmissionDetailPage = lazy(async () => {
-  const module = await import('../features/submissions/SubmissionDetailPage');
+  const module = await import("../features/submissions/SubmissionDetailPage");
   return { default: module.SubmissionDetailPage };
 });
 
 const InboxPage = lazy(async () => {
-  const module = await import('../features/apply-inbox/InboxPage');
+  const module = await import("../features/apply-inbox/InboxPage");
   return { default: module.InboxPage };
 });
 
 // Route keys keep unsaved editor state local to one template or Draft.
 function TemplatePage() {
   const { templateId } = useParams();
-  return <TemplateImportPage key={templateId ?? 'new'} />;
+  return <TemplateImportPage key={templateId ?? "new"} />;
 }
 
 function DraftPage() {
@@ -100,54 +99,82 @@ interface PageMeta {
 }
 
 const META_BY_PATH: Record<string, PageMeta> = {
-  '/app': { breadcrumb: 'Workspace / Tổng quan', title: 'Tổng quan' },
-  '/app/overview': { breadcrumb: 'Workspace / Tổng quan', title: 'Tổng quan' },
-  '/app/workspaces': { breadcrumb: 'Không gian làm việc', title: 'Không gian làm việc', sub: 'Quản lý Workspace, thành viên và công việc được giao.' },
-  '/app/tasks': { breadcrumb: 'Công việc / Việc của tôi', title: 'Việc của tôi', sub: 'Theo dõi các công việc được giao và tiến độ nộp bài.' },
-  '/app/tasks/assign': { breadcrumb: 'Công việc / Giao việc', title: 'Giao việc', sub: 'Gửi biểu mẫu kèm bộ tài liệu cho người nhận.' },
-  '/app/presets/import': { breadcrumb: 'Workspace / Preset / Import', title: 'Import preset', sub: 'Đọc định dạng từ DOCX mẫu, kiểm tra từng giá trị rồi lưu vào thư viện.' },
-  '/app/presets': { breadcrumb: 'Workspace / Preset', title: 'Thư viện preset', sub: 'Quy chuẩn định dạng để tạo mẫu và dựng file xuất.' },
-  '/app/inbox': { breadcrumb: 'Thông báo', title: 'Thông báo', sub: 'Cập nhật giao việc, bài nộp, duyệt, hủy việc và thảo luận.' },
-  '/app/profile': { breadcrumb: 'Tài khoản / Hồ sơ', title: 'Hồ sơ cá nhân', sub: 'Quản lý thông tin tài khoản và workspace.' },
+  "/app": { breadcrumb: "Workspace / Tổng quan", title: "Tổng quan" },
+  "/app/overview": { breadcrumb: "Workspace / Tổng quan", title: "Tổng quan" },
+  "/app/workspaces": {
+    breadcrumb: "Không gian làm việc",
+    title: "Không gian làm việc",
+    sub: "Quản lý Workspace, thành viên và công việc được giao.",
+  },
+  "/app/tasks": {
+    breadcrumb: "Công việc / Việc của tôi",
+    title: "Việc của tôi",
+    sub: "Theo dõi các công việc được giao và tiến độ nộp bài.",
+  },
+  "/app/tasks/assign": {
+    breadcrumb: "Công việc / Giao việc",
+    title: "Giao việc",
+    sub: "Gửi biểu mẫu kèm bộ tài liệu cho người nhận.",
+  },
+  "/app/presets/import": {
+    breadcrumb: "Workspace / Preset / Import",
+    title: "Import preset",
+    sub: "Đọc định dạng từ DOCX mẫu, kiểm tra từng giá trị rồi lưu vào thư viện.",
+  },
+  "/app/presets": {
+    breadcrumb: "Workspace / Preset",
+    title: "Thư viện preset",
+    sub: "Quy chuẩn định dạng để tạo mẫu và dựng file xuất.",
+  },
+  "/app/inbox": {
+    breadcrumb: "Thông báo",
+    title: "Thông báo",
+    sub: "Cập nhật giao việc, bài nộp, duyệt, hủy việc và thảo luận.",
+  },
+  "/app/profile": {
+    breadcrumb: "Tài khoản / Hồ sơ",
+    title: "Hồ sơ cá nhân",
+    sub: "Quản lý thông tin tài khoản và workspace.",
+  },
 };
 
 function resolvePageMeta(pathname: string): PageMeta {
   if (META_BY_PATH[pathname]) return META_BY_PATH[pathname];
-  if (matchPath('/app/presets/:presetId', pathname)) {
+  if (matchPath("/app/presets/:presetId", pathname)) {
     return {
-      breadcrumb: 'Workspace / Preset / Chi tiết',
-      title: 'Chi tiết preset',
-      sub: 'Quy cách trang, kiểu chữ, loại văn bản và bản xem trước trước khi tạo mẫu.',
+      breadcrumb: "Workspace / Preset / Chi tiết",
+      title: "Chi tiết preset",
+      sub: "Quy cách trang, kiểu chữ, loại văn bản và bản xem trước trước khi tạo mẫu.",
     };
   }
-  if (matchPath('/app/workspaces/:workspaceId/tasks/new', pathname)) {
-    return { breadcrumb: 'Không gian làm việc / Giao việc', title: 'Giao việc mới' };
+  if (matchPath("/app/workspaces/:workspaceId/tasks/new", pathname)) {
+    return { breadcrumb: "Không gian làm việc / Giao việc", title: "Giao việc mới" };
   }
-  if (matchPath('/app/workspaces/:workspaceId', pathname)) {
-    return { breadcrumb: 'Không gian làm việc / Chi tiết', title: 'Chi tiết Workspace' };
+  if (matchPath("/app/workspaces/:workspaceId", pathname)) {
+    return { breadcrumb: "Không gian làm việc / Chi tiết", title: "Chi tiết Workspace" };
   }
-  if (matchPath('/app/team', pathname)) return META_BY_PATH['/app/workspaces'];
-  if (matchPath('/app/tasks/:taskId/submissions/:submissionId', pathname)) {
-    return { breadcrumb: 'Công việc / Bài nộp', title: 'Chi tiết bài nộp' };
+  if (matchPath("/app/team", pathname)) return META_BY_PATH["/app/workspaces"];
+  if (matchPath("/app/tasks/:taskId/submissions/:submissionId", pathname)) {
+    return { breadcrumb: "Công việc / Bài nộp", title: "Chi tiết bài nộp" };
   }
-  if (matchPath('/app/tasks/:taskId', pathname)) {
-    return { breadcrumb: 'Công việc / Chi tiết', title: 'Chi tiết công việc' };
+  if (matchPath("/app/tasks/:taskId", pathname)) {
+    return { breadcrumb: "Công việc / Chi tiết", title: "Chi tiết công việc" };
   }
-  return META_BY_PATH['/app/overview'];
+  return META_BY_PATH["/app/overview"];
 }
 
 export function FigmaApp() {
   const { pathname } = useLocation();
   const { user } = useAuth();
-  const isPA04 = Boolean(matchPath('/app/forms/*', pathname) || matchPath('/app/drafts/:id', pathname));
+  const isPA04 = Boolean(
+    matchPath("/app/forms/*", pathname) || matchPath("/app/drafts/:id", pathname),
+  );
   const meta = resolvePageMeta(pathname);
   const avatarInitials = userInitials(user?.display_name);
-  const avatarTitle = user?.display_name
-    ? `${user.display_name} · Hồ sơ cá nhân`
-    : 'Hồ sơ cá nhân';
+  const avatarTitle = user?.display_name ? `${user.display_name} · Hồ sơ cá nhân` : "Hồ sơ cá nhân";
 
   return (
-    <div className={isPA04 ? 'fapp-shell fapp-pa04' : 'fapp-shell'} lang="vi">
+    <div className={isPA04 ? "fapp-shell fapp-pa04" : "fapp-shell"} lang="vi">
       <Sidebar />
 
       <main className="fapp-main">
@@ -188,12 +215,16 @@ export function FigmaApp() {
               <Route path="tasks/fill" element={<Navigate to="/app/tasks" replace />} />
               <Route path="tasks/check" element={<Navigate to="/app/tasks" replace />} />
               <Route path="tasks/export" element={<Navigate to="/app/tasks" replace />} />
-              <Route path="tasks/:taskId/submissions/:submissionId" element={<SubmissionDetailPage />} />
-              <Route path="tasks/:taskId" element={<TaskDetailPage />} />
+              <Route
+                path="tasks/:taskId/submissions/:submissionId"
+                element={<SubmissionDetailPage />}
+              />
+              <Route path="tasks/:taskId" element={<TaskPage />} />
               <Route path="presets" element={<PresetsPage />} />
               <Route path="presets/import" element={<PresetImportPage />} />
               <Route path="presets/:presetId" element={<PresetDetailPage />} />
-              <Route path="team" element={<TeamScreen onNotify={notify} />} />
+              {/* The group screen now lives inside each Workspace: keep old bookmarks working. */}
+              <Route path="team" element={<Navigate to="/app/workspaces" replace />} />
               <Route path="inbox" element={<InboxPage />} />
               <Route path="workspace" element={<Navigate to="/app/workspaces" replace />} />
               <Route path="profile" element={<ProfileScreen />} />
@@ -202,7 +233,6 @@ export function FigmaApp() {
           </Suspense>
         </div>
       </main>
-
     </div>
   );
 }

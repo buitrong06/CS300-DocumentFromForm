@@ -6,8 +6,22 @@ from app.modules.templates.services.docx_analyzer import DocxAnalyzer
 
 
 def docx_with_body(body: str) -> bytes:
-    content_types = """<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"""
-    document = f"""<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}<w:sectPr/></w:body></w:document>"""
+    content_types = """
+    <?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+    <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+    <Default Extension="xml" ContentType="application/xml"/>
+    <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+    </Types>
+    """
+    document = f"""
+    <?xml version="1.0"?>
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+    <w:body>
+    {body}
+    <w:sectPr/>
+    </w:body>
+    </w:document>
+    """
     stream = BytesIO()
     with ZipFile(stream, "w", ZIP_DEFLATED) as archive:
         archive.writestr("[Content_Types].xml", content_types)
@@ -51,13 +65,33 @@ def test_detects_checkbox_and_labeled_number_field() -> None:
 
 
 def test_attaches_word_comment_to_marker_instruction() -> None:
-    body = """<w:p><w:commentRangeStart w:id="1"/><w:r><w:t>{{Nội dung}}</w:t></w:r><w:commentRangeEnd w:id="1"/></w:p>"""
+    body = """<w:p>
+    <w:commentRangeStart w:id="1"/>
+    <w:r>
+    <w:t>{{Nội dung}}
+    </w:t>
+    </w:r>
+    <w:commentRangeEnd w:id="1"/>
+    </w:p>
+    """
     payload = docx_with_body(body)
     stream = BytesIO(payload)
     with ZipFile(stream, "a", ZIP_DEFLATED) as archive:
         archive.writestr(
             "word/comments.xml",
-            """<?xml version="1.0"?><w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="1"><w:p><w:r><w:t>Nêu rõ mục tiêu và kết quả.</w:t></w:r></w:p></w:comment></w:comments>""",
+            """
+            <?xml version="1.0"?>
+            <w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+            <w:comment w:id="1">
+            <w:p>
+            <w:r>
+            <w:t>
+            Nêu rõ mục tiêu và kết quả.
+            </w:t>
+            </w:r>
+            </w:p>
+            </w:comment>
+            </w:comments>""",
         )
     result = DocxAnalyzer().analyze(stream.getvalue(), "comment.docx")
     assert result.candidates[0].instructions[0].text == "Nêu rõ mục tiêu và kết quả."
