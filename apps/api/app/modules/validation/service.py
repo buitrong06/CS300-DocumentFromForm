@@ -39,7 +39,7 @@ def check_values(
     """Run the deterministic content check on values that need not be persisted."""
     findings: list[ValidationFinding] = []
     for field in fields:
-        findings.extend(validate_field(field, values.get(field.field_key)))
+        findings.extend(validate_field(field, values.get(field.field_key), values, fields))
 
     blocking_codes = [
         finding.code
@@ -69,7 +69,23 @@ def visible_text(field_type: str, value: Any) -> str:
     return rich_text_to_plain_text(validate_rich_text(text))
 
 
-def validate_field(field: TemplateField, value: Any) -> list[ValidationFinding]:
+def _has_theo_de_nghi(values: dict[str, Any], fields: list[TemplateField]) -> bool:
+    for other in fields:
+        if other.field_key != "theo_de_nghi":
+            continue
+        try:
+            return bool(visible_text(other.field_type, values.get("theo_de_nghi")).strip())
+        except RichTextError:
+            return False
+    return False
+
+
+def validate_field(
+    field: TemplateField,
+    value: Any,
+    values: dict[str, Any] | None = None,
+    fields: list[TemplateField] | None = None,
+) -> list[ValidationFinding]:
     findings: list[ValidationFinding] = []
     try:
         text_value = visible_text(field.field_type, value)
@@ -110,11 +126,20 @@ def validate_field(field: TemplateField, value: Any) -> list[ValidationFinding]:
         )
         return findings
 
+    # A filled “Theo đề nghị của …” line closes the căn cứ block, so every căn cứ ends in “;”.
+    closes_with_theo_de_nghi = (
+        field.field_key == "can_cu"
+        and values is not None
+        and fields is not None
+        and _has_theo_de_nghi(values, fields)
+    )
     for rule in field.automatic_rules:
         if not isinstance(rule, dict):
             continue
         rule_type = rule.get("rule_type")
         expected = rule.get("value")
+        if closes_with_theo_de_nghi and expected == "can_cu":
+            expected = "can_cu:semicolon_end"
         message = rule_failure_message(field, text_value, rule_type, expected)
         if message is not None:
             findings.append(
@@ -130,7 +155,7 @@ def validate_field(field: TemplateField, value: Any) -> list[ValidationFinding]:
     for criterion in field.semantic_criteria:
         if not isinstance(criterion, dict):
             continue
-        description = criterion.get("description")
+        description = criterion.get("description") or criterion.get("criterion")
         if not isinstance(description, str) or not description.strip():
             continue
         findings.append(

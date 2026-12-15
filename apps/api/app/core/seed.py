@@ -47,6 +47,7 @@ SEED_TEMPLATE_FIELD_KEYS = frozenset(
 SEED_TEMPLATE_ORG_CONSTANTS = {
     "governing_org": "ĐẠI HỌC QUỐC GIA TP. HCM",
     "issuing_org": "TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN",
+    "signer_title": "HIỆU TRƯỞNG",
 }
 
 
@@ -295,7 +296,7 @@ def seed_baseline_data(session: Session) -> dict[str, int]:
             title="Tờ trình đề xuất kế hoạch hoạt động học kỳ 1",
             is_personal=True,
             field_values={
-                "trich_yeu": "Về việc phê duyệt kế hoạch hoạt động học thuật học kỳ 1",
+                "trich_yeu": "phê duyệt kế hoạch hoạt động học thuật học kỳ 1",
                 "noi_dung_de_xuat": "",
                 "kinh_phi_du_kien": "5000000",
             },

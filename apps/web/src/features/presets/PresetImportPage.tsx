@@ -23,7 +23,31 @@ import {
 } from "./presetFormat";
 import "./presets.css";
 
+type StyleRow = {
+  role: string;
+  style: PresetStyleValues;
+  bucket: "core" | "advanced";
+};
+
 const NO_BASE = "";
+const PAPER_SIZES = ["A4", "A3", "A5", "Letter"];
+
+function documentNumberStyle(advanced: Record<string, unknown>): string | null {
+  const block = advanced.document_number;
+  if (typeof block !== "object" || block === null || Array.isArray(block)) return null;
+  const style = (block as { style?: unknown }).style;
+  return typeof style === "string" ? style : null;
+}
+
+function styleMap(value: unknown): Record<string, PresetStyleValues> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  return value as Record<string, PresetStyleValues>;
+}
+
+function paperSizes(current: string | undefined): string[] {
+  if (current && !PAPER_SIZES.includes(current)) return [...PAPER_SIZES, current];
+  return PAPER_SIZES;
+}
 
 function messageOf(error: unknown): string {
   if (error instanceof ApiError || error instanceof Error) return error.message;
@@ -92,6 +116,7 @@ export function PresetImportPage() {
       setName(result.suggested_name);
       setBaseId((current) => {
         if (current) return current;
+        if (documentNumberStyle(result.advanced) === "doan") return NO_BASE;
         const standard = presets.find((preset) => preset.slug === "nd30-2020") ?? presets[0];
         return standard ? String(standard.id) : NO_BASE;
       });
@@ -111,7 +136,26 @@ export function PresetImportPage() {
     });
   }
 
-  function patchStyle(role: string, patch: Partial<PresetStyleValues>) {
+  function patchStyle(
+    role: string,
+    patch: Partial<PresetStyleValues>,
+    bucket: "core" | "advanced",
+  ) {
+    if (bucket === "advanced") {
+      setImported((current) => {
+        if (!current) return current;
+        const styles = styleMap(current.advanced.styles);
+        return {
+          ...current,
+          advanced: {
+            ...current.advanced,
+            styles: { ...styles, [role]: { ...styles[role], ...patch } },
+          },
+        };
+      });
+      markEdited(`advanced.styles.${role}`);
+      return;
+    }
     setCore((current) =>
       current
         ? { ...current, styles: { ...current.styles, [role]: { ...current.styles[role], ...patch } } }
@@ -121,6 +165,11 @@ export function PresetImportPage() {
     markEdited(`advanced.styles.${role}`);
   }
 
+  function patchPage(patch: Partial<PresetCoreValues["page"]>) {
+    setCore((current) => (current ? { ...current, page: { ...current.page, ...patch } } : current));
+    markEdited("core.page");
+  }
+
   function patchMargin(side: string, value: string) {
     setCore((current) =>
       current
@@ -128,7 +177,7 @@ export function PresetImportPage() {
             ...current,
             page: {
               ...current.page,
-              margin: { ...current.page.margin, [side]: value === "" ? undefined : Number(value) },
+              margin: { ...current.page.margin, [side]: value === "" ? null : Number(value) },
             },
           }
         : current,
@@ -158,11 +207,35 @@ export function PresetImportPage() {
     const result: Record<string, string[]> = {};
     for (const flag of imported?.flags ?? []) {
       if (flag.level === "missing") continue;
-      const role = flag.path.split(".")[2] ?? "";
+      const parts = flag.path.split(".");
+      if (parts[1] !== "styles") continue;
+      const role = parts[2] ?? "";
+      if (!role) continue;
       (result[role] ??= []).push(flag.message);
     }
     return result;
   }, [imported]);
+
+  const pageAndFontFlags = useMemo(
+    () =>
+      (imported?.flags ?? []).filter(
+        (flag) => flag.path.startsWith("core.page") || flag.path.startsWith("core.font"),
+      ),
+    [imported],
+  );
+
+  const styleRows = useMemo((): StyleRow[] => {
+    if (!core) return [];
+    const rows: StyleRow[] = Object.entries(core.styles).map(([role, style]) => ({
+      role,
+      style,
+      bucket: "core",
+    }));
+    for (const [role, style] of Object.entries(styleMap(imported?.advanced.styles))) {
+      if (!(role in core.styles)) rows.push({ role, style, bucket: "advanced" });
+    }
+    return rows;
+  }, [core, imported]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -276,10 +349,46 @@ export function PresetImportPage() {
 
           <div className="fapp-card">
             <div className="preset-title">Trang và phông chữ</div>
-            <p className="preset-muted">
-              Khổ giấy {core.page.size} · {core.page.orientation === "landscape" ? "ngang" : "dọc"}
-            </p>
+            {pageAndFontFlags.length > 0 && (
+              <ul className="preset-outline">
+                {pageAndFontFlags.map((flag) => (
+                  <li key={flag.path}>
+                    <span className="preset-chip preset-chip-llm">{flag.path}</span> {flag.message}
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="preset-form-grid">
+              <label className="preset-field">
+                <span>Khổ giấy</span>
+                <select
+                  aria-label="Khổ giấy"
+                  value={core.page.size ?? "A4"}
+                  onChange={(event) => patchPage({ size: event.target.value })}
+                >
+                  {paperSizes(core.page.size).map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="preset-field">
+                <span>Hướng giấy</span>
+                <select
+                  aria-label="Hướng giấy"
+                  value={core.page.orientation ?? "portrait"}
+                  onChange={(event) => patchPage({ orientation: event.target.value })}
+                >
+                  <option value="portrait">Dọc</option>
+                  <option value="landscape">Ngang</option>
+                  {core.page.orientation &&
+                    core.page.orientation !== "portrait" &&
+                    core.page.orientation !== "landscape" && (
+                      <option value={core.page.orientation}>{core.page.orientation}</option>
+                    )}
+                </select>
+              </label>
               {Object.entries(MARGIN_LABELS).map(([side, label]) => (
                 <label key={side} className="preset-field">
                   <span>Lề {label.toLowerCase()} (mm)</span>
@@ -328,11 +437,11 @@ export function PresetImportPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {Object.entries(core.styles).map(([role, style]) => {
+                  {styleRows.map(({ role, style, bucket }) => {
                     const source = evidence[`core.styles.${role}`] ?? evidence[`advanced.styles.${role}`];
                     const uncertain = flagsByRole[role];
                     return (
-                      <tr key={role}>
+                      <tr key={`${bucket}-${role}`}>
                         <td>
                           <strong>{roleLabel(role)}</strong>
                           <div className="preset-muted">{role}</div>
@@ -366,10 +475,14 @@ export function PresetImportPage() {
                               aria-label={`${roleLabel(role)} – ${column.label}`}
                               value={(style[column.key] as number | undefined) ?? ""}
                               onChange={(event) =>
-                                patchStyle(role, {
-                                  [column.key]:
-                                    event.target.value === "" ? undefined : Number(event.target.value),
-                                })
+                                patchStyle(
+                                  role,
+                                  {
+                                    [column.key]:
+                                      event.target.value === "" ? undefined : Number(event.target.value),
+                                  },
+                                  bucket,
+                                )
                               }
                             />
                           </td>
@@ -378,7 +491,7 @@ export function PresetImportPage() {
                           <select
                             aria-label={`${roleLabel(role)} – Chữ hoa`}
                             value={style.case ?? "normal"}
-                            onChange={(event) => patchStyle(role, { case: event.target.value })}
+                            onChange={(event) => patchStyle(role, { case: event.target.value }, bucket)}
                           >
                             {Object.entries(CASE_LABELS).map(([value, label]) => (
                               <option key={value} value={value}>
@@ -391,7 +504,7 @@ export function PresetImportPage() {
                           <select
                             aria-label={`${roleLabel(role)} – Căn lề`}
                             value={style.align ?? "left"}
-                            onChange={(event) => patchStyle(role, { align: event.target.value })}
+                            onChange={(event) => patchStyle(role, { align: event.target.value }, bucket)}
                           >
                             {Object.entries(ALIGN_LABELS).map(([value, label]) => (
                               <option key={value} value={value}>
@@ -405,7 +518,7 @@ export function PresetImportPage() {
                             type="checkbox"
                             aria-label={`${roleLabel(role)} – Đậm`}
                             checked={Boolean(style.bold)}
-                            onChange={(event) => patchStyle(role, { bold: event.target.checked })}
+                            onChange={(event) => patchStyle(role, { bold: event.target.checked }, bucket)}
                           />
                         </td>
                         <td>
@@ -413,7 +526,7 @@ export function PresetImportPage() {
                             type="checkbox"
                             aria-label={`${roleLabel(role)} – Nghiêng`}
                             checked={Boolean(style.italic)}
-                            onChange={(event) => patchStyle(role, { italic: event.target.checked })}
+                            onChange={(event) => patchStyle(role, { italic: event.target.checked }, bucket)}
                           />
                         </td>
                       </tr>

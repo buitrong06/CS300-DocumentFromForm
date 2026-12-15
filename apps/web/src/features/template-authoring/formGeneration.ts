@@ -117,6 +117,53 @@ export interface TemplateFieldView {
   semantic_criteria: Record<string, unknown>[];
 }
 
+export type ComposerFieldType = "long_text" | "short_text" | "money" | "date" | "number" | "choice";
+export type HeadingStyle = "default" | "none" | "muc_la_ma" | "dieu" | "khoan";
+export type ToggleMode = "default" | "absent" | "fixed" | "optional_field" | "required_field";
+
+export interface BlockToggleSpec {
+  mode: ToggleMode;
+  fixed_lines: string[];
+}
+
+export interface BodyFieldItem {
+  kind: "field";
+  key: string;
+  label: string;
+  field_type: ComposerFieldType;
+  required: boolean;
+  prefix?: string | null;
+  drop_if_empty?: boolean;
+  currency?: string | null;
+  instruction?: string | null;
+  options?: string[];
+  min_length?: number | null;
+  max_length?: number | null;
+}
+
+export interface BodyFixedItem {
+  kind: "fixed";
+  text: string;
+}
+
+export interface BodySectionSpec {
+  id: string;
+  title: string;
+  items: Array<BodyFieldItem | BodyFixedItem>;
+}
+
+export interface PresetTemplateComposition {
+  can_cu: BlockToggleSpec;
+  kinh_gui: BlockToggleSpec;
+  tham_quyen_ban_hanh: BlockToggleSpec;
+  theo_de_nghi: BlockToggleSpec;
+  noi_nhan_fixed: string[];
+  noi_nhan_fillable: boolean;
+  ho_ten_fixed: string | null;
+  heading_style: HeadingStyle;
+  body_sections: BodySectionSpec[];
+}
+
 export interface TemplateDraft {
   id: number;
   slug: string;
@@ -128,6 +175,7 @@ export interface TemplateDraft {
   document_type_key: string | null;
   source_artifact_id: number | null;
   org_constants: Record<string, unknown>;
+  preset_composition?: PresetTemplateComposition | null;
   is_one_off?: boolean;
   published_at: string | null;
   review: FormGeneration | null;
@@ -158,6 +206,7 @@ export interface PresetOrgConstant {
   required: boolean;
   placeholder: string;
   help: string;
+  allowed_prefixes?: string[];
 }
 
 export interface PresetOutlineItem {
@@ -177,6 +226,8 @@ export interface PresetDocumentType {
   org_constants: PresetOrgConstant[];
   noi_nhan_defaults: string[];
   supports_no_parent_agency: boolean;
+  default_heading_style?: HeadingStyle;
+  default_body_sections?: BodySectionSpec[];
 }
 
 export interface PresetStyleView {
@@ -236,6 +287,7 @@ export interface CreatePresetTemplateRequest {
   document_type_key: string;
   name: string;
   org_constants: Record<string, string>;
+  composition?: PresetTemplateComposition;
 }
 
 export interface SampleTemplate {
@@ -264,7 +316,7 @@ export interface PresetCoreValues {
   page: {
     size?: string;
     orientation?: string;
-    margin: Record<string, number | undefined>;
+    margin: Record<string, number | null | undefined>;
   };
   font: { family?: string; color?: string };
   styles: Record<string, PresetStyleValues>;

@@ -43,6 +43,14 @@ button, input, textarea { font: inherit; }
 .pa04-page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
 .pa04-actions, .pa04-export-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
 .pa04-authoring-grid { display: grid; grid-template-columns: minmax(210px, .72fr) minmax(400px, 1.45fr) minmax(270px, .9fr); gap: 16px; align-items: start; }
+.preset-composer-grid { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr); gap: 20px; align-items: start; }
+.preset-composer-grid > .pa04-review-panel > .pa04-review-scroll { padding: 20px 22px 28px; }
+.pa04-shell.is-composer .pa04-page-header { position: sticky; top: 0; z-index: 5; margin-bottom: 16px; padding: 8px 0 12px; background: #f6f7fb; }
+@media (min-width: 981px) {
+  .preset-composer-grid > .pa04-source-preview { position: sticky; top: 128px; max-height: calc(100dvh - 144px); overflow: hidden; }
+  .preset-composer-grid > .pa04-source-preview .pa04-preview-scroll { overflow: auto; max-height: calc(100dvh - 224px); }
+}
+@media (max-width: 980px) { .preset-composer-grid { grid-template-columns: 1fr; } }
 .pa04-review-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .pa04-review-heading { padding: 16px 18px; border-bottom: 1px solid #d6deed; }
 .pa04-review-heading h2, .pa04-test-fill h2, .pa04-export-panel h2, .pa04-panel-heading h2 { margin: 0 0 10px; font-size: 18px; }

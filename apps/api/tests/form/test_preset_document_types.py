@@ -80,8 +80,8 @@ def fill(key: str, values: dict[str, str], constants: dict[str, str] | None = No
     return Document(BytesIO(output))
 
 
-def test_the_example_preset_declares_all_fifteen_document_types() -> None:
-    assert len(ALL_KEYS) == 15
+def test_the_example_preset_declares_every_nd30_document_type() -> None:
+    assert len(ALL_KEYS) == 20
 
 
 @pytest.mark.parametrize("key", ALL_KEYS)
@@ -279,7 +279,7 @@ def test_preset_detail_and_preview_endpoints(
     assert body["page"]["margin"] == {"top": 20, "bottom": 20, "left": 30, "right": 15}
     assert body["font"]["family"] == "Times New Roman"
     assert {style["role"] for style in body["styles"]} >= {"quoc_hieu", "body", "phu_luc_title"}
-    assert len(body["document_types"]) == 15
+    assert len(body["document_types"]) == 20
     quyet_dinh = next(item for item in body["document_types"] if item["key"] == "quyet_dinh")
     assert [field["key"] for field in quyet_dinh["fields"]][:4] == [
         "so_ky_hieu",
@@ -287,7 +287,7 @@ def test_preset_detail_and_preview_endpoints(
         "ngay_ban_hanh",
         "trich_yeu",
     ]
-    assert quyet_dinh["noi_nhan_defaults"] == ["Như Điều ...;"]
+    assert quyet_dinh["noi_nhan_defaults"] == ["- Như Điều ...;"]
     assert any(item["key"] == "issuing_org" for item in quyet_dinh["org_constants"])
     assert body["semantic_criteria"] and body["manual_checks"]
     assert any(rule["role"] == "tieu_ngu" for rule in body["decorations"])

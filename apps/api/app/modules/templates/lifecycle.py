@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.contracts.templates import TemplateFieldType, TemplateSourceType
@@ -20,10 +21,18 @@ from app.core.models import (
     User,
 )
 from app.modules.templates.bindings import BindingError, validate_accepted_bindings
+from app.modules.templates.composition import PresetTemplateComposition
 from app.modules.templates.preset_renderer import render_plan
-from app.modules.templates.preset_skeletons import PresetPlanError, build_plan, preset_type_keys
+from app.modules.templates.preset_skeletons import (
+    ORG_CONSTANTS,
+    HeaderBlock,
+    PresetPlanError,
+    build_plan,
+    preset_type_keys,
+)
 from app.modules.templates.schemas import (
     CandidateStatus,
+    ChoiceOption,
     DetectionMethod,
     FieldCandidate,
     FieldRules,
@@ -36,7 +45,7 @@ from app.modules.templates.schemas import (
 )
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
 from app.modules.templates.services.docx_filler import DocxFiller, DocxFillError
-from app.modules.templates.store import FormGenerationStore, RevisionConflict
+from app.modules.templates.store import DOCX_MEDIA_TYPE, FormGenerationStore, RevisionConflict
 from app.shared.storage import ObjectStore, coerce_object_store
 
 
@@ -69,6 +78,7 @@ class TemplateDraftView(BaseModel):
     document_type_key: str | None
     source_artifact_id: int | None
     org_constants: dict[str, Any]
+    preset_composition: PresetTemplateComposition | None = None
     is_one_off: bool = False
     published_at: datetime | None
     review: FormGeneration | None
@@ -127,6 +137,14 @@ class CreatePresetTemplateRequest(BaseModel):
     document_type_key: str = Field(min_length=1, max_length=255)
     name: str = Field(min_length=1, max_length=255)
     org_constants: dict[str, str] = Field(default_factory=dict)
+    composition: PresetTemplateComposition | None = None
+
+
+class UpdatePresetCompositionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    org_constants: dict[str, str] = Field(default_factory=dict)
+    composition: PresetTemplateComposition
 
 
 class TemplatePublishError(ValueError):
@@ -206,6 +224,7 @@ def template_view(
         document_type_key=template.document_type_key,
         source_artifact_id=template.source_artifact_id,
         org_constants=dict(template.org_constants),
+        preset_composition=_stored_composition(template.preset_composition),
         is_one_off=template.is_one_off,
         published_at=template.published_at,
         review=generation_from_template(template, artifact),
@@ -499,8 +518,13 @@ def create_preset_template(
             raise TemplatePublishError(
                 "The selected FormattingPreset does not support the requested document type"
             )
+        _require_org_constants(preset, request.document_type_key, request.org_constants)
         source, generation = generate_preset_source(
-            preset, request.document_type_key, request.org_constants, f"{request.name}.docx"
+            preset,
+            request.document_type_key,
+            request.org_constants,
+            f"{request.name}.docx",
+            composition=request.composition,
         )
         preset_id = preset.id
     store = FormGenerationStore(db, owner_id, storage)
@@ -512,6 +536,9 @@ def create_preset_template(
         document_type_key=request.document_type_key,
         name=request.name,
         org_constants=cast(dict[str, object], request.org_constants),
+        preset_composition=(
+            request.composition.model_dump(mode="json") if request.composition is not None else None
+        ),
     )
     with db.begin():
         row = owned_template_by_slug(db, owner_id, generation.id)
@@ -526,6 +553,8 @@ def generate_preset_source(
     document_type_key: str,
     org_constants: dict[str, str],
     filename: str,
+    *,
+    composition: PresetTemplateComposition | None = None,
 ) -> tuple[bytes, FormGeneration]:
     """Build the DOCX skeleton for one preset document type and its typed Field review."""
     source = build_supported_preset_docx(
@@ -534,6 +563,7 @@ def generate_preset_source(
         core=preset.core,
         advanced=preset.advanced,
         document_types=preset.document_types,
+        composition=composition,
     )
     generation = apply_preset_field_defaults(
         DocxAnalyzer().analyze(source, filename),
@@ -541,6 +571,8 @@ def generate_preset_source(
         org_constants=org_constants,
         advanced=preset.advanced,
         document_types=preset.document_types,
+        unruled=preset.unruled if isinstance(preset.unruled, dict) else {},
+        composition=composition,
     )
     return source, generation
 
@@ -552,6 +584,7 @@ def build_supported_preset_docx(
     core: dict[str, Any] | None = None,
     advanced: dict[str, Any] | None = None,
     document_types: dict[str, Any] | None = None,
+    composition: PresetTemplateComposition | None = None,
 ) -> bytes:
     try:
         plan = build_plan(
@@ -560,14 +593,61 @@ def build_supported_preset_docx(
             core=core,
             advanced=advanced,
             document_types=document_types,
+            composition=composition,
         )
     except PresetPlanError as exc:
         raise TemplatePublishError(str(exc)) from exc
     return render_plan(plan, core or {}, advanced or {})
 
 
+def _require_org_constants(
+    preset: FormattingPreset,
+    document_type_key: str,
+    org_constants: dict[str, str],
+) -> None:
+    try:
+        plan = build_plan(
+            document_type_key,
+            {},
+            core=preset.core,
+            advanced=preset.advanced,
+            document_types=preset.document_types,
+        )
+    except PresetPlanError as exc:
+        raise TemplatePublishError(str(exc)) from exc
+    if not any(isinstance(block, HeaderBlock) for block in plan.blocks):
+        return
+    missing = [
+        spec.label
+        for spec in ORG_CONSTANTS
+        if spec.required
+        and plan.resolved.kind in spec.kinds
+        and not str(org_constants.get(spec.key, "")).strip()
+    ]
+    if missing:
+        raise TemplatePublishError("Thiếu thông tin bắt buộc: " + ", ".join(missing))
+
+
+def _stored_composition(raw: object) -> PresetTemplateComposition | None:
+    if not isinstance(raw, dict):
+        return None
+    return PresetTemplateComposition.model_validate(raw)
+
+
 def _as_mapping(value: object) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
+
+
+def _draft_semantic_criteria(unruled: object, field_key: str) -> list[dict[str, Any]]:
+    """Draft-time criteria whose `applies_to` names this Field. Other `check_at` values stay off."""
+    matched: list[dict[str, Any]] = []
+    for item in _as_mapping(unruled).get("semantic_criteria", []):
+        if not isinstance(item, dict) or item.get("check_at") != "draft":
+            continue
+        applies_to = item.get("applies_to")
+        if isinstance(applies_to, list) and field_key in applies_to:
+            matched.append(dict(item))
+    return matched
 
 
 def apply_preset_field_defaults(
@@ -577,6 +657,8 @@ def apply_preset_field_defaults(
     org_constants: dict[str, str] | None = None,
     advanced: dict[str, Any] | None = None,
     document_types: dict[str, Any] | None = None,
+    unruled: dict[str, Any] | None = None,
+    composition: PresetTemplateComposition | None = None,
 ) -> FormGeneration:
     """Give the preset's slots stable keys, labels, types, and deterministic rules."""
     specs = build_plan(
@@ -584,6 +666,7 @@ def apply_preset_field_defaults(
         org_constants,
         advanced=advanced,
         document_types=document_types,
+        composition=composition,
     ).field_map()
     for candidate in generation.candidates:
         spec = specs.get(candidate.label.casefold())
@@ -592,13 +675,116 @@ def apply_preset_field_defaults(
         candidate.id = candidate.label.casefold()
         candidate.label = spec.label
         candidate.type = spec.type
+        candidate.status = CandidateStatus.ACCEPTED
         candidate.rules.required = spec.required
         candidate.rules.min_length = spec.min_length
+        candidate.rules.max_length = spec.max_length
         candidate.rules.currency = spec.currency
         candidate.rules.format = spec.format
+        if spec.options:
+            candidate.options = [ChoiceOption(value=item, label=item) for item in spec.options]
         if spec.instruction:
             candidate.instructions = [Instruction(text=spec.instruction)]
+        if unruled is not None:
+            candidate.semantic_criteria = _draft_semantic_criteria(unruled, spec.key)
+    if generation.candidates and all(
+        candidate.status is not CandidateStatus.PROPOSED for candidate in generation.candidates
+    ):
+        generation.status = "ready"
     return generation
+
+
+def update_preset_composition(
+    db: Session,
+    owner_id: int,
+    storage: Path | ObjectStore,
+    template_id: int,
+    request: UpdatePresetCompositionRequest,
+) -> TemplateDraftView | None:
+    """Rebuild a draft Mode A template from a new outline. Published templates stay fixed."""
+    with db.begin():
+        row = owned_template(db, owner_id, template_id)
+        if row is None:
+            return None
+        template, artifact = row
+        if template.source_type != "preset" or template.preset_id is None:
+            raise TemplatePublishError("Only a preset template has a structured composition")
+        if template.status != "draft":
+            raise TemplatePublishError("Published Templates cannot be reconfigured in place")
+        preset = db.get(FormattingPreset, template.preset_id)
+        if preset is None or template.document_type_key is None:
+            raise TemplatePublishError("The selected FormattingPreset is unavailable")
+        document_type_key = template.document_type_key
+        _require_org_constants(preset, document_type_key, request.org_constants)
+        filename = artifact.original_filename
+        previous_revision = 1
+        current = generation_from_template(template, artifact)
+        if current is not None:
+            previous_revision = current.revision
+        core, advanced = dict(preset.core), dict(preset.advanced)
+        document_types = dict(preset.document_types)
+        unruled = dict(preset.unruled) if isinstance(preset.unruled, dict) else {}
+    source, generation = generate_preset_source(
+        FormattingPreset(
+            core=core,
+            advanced=advanced,
+            document_types=document_types,
+            unruled=unruled,
+        ),
+        document_type_key,
+        request.org_constants,
+        filename,
+        composition=request.composition,
+    )
+    generation.revision = previous_revision + 1
+    store = FormGenerationStore(db, owner_id, storage)
+    new_storage_key = f"template-sources/{uuid4()}.docx"
+    store.storage.put_bytes(
+        new_storage_key,
+        source,
+        content_type=DOCX_MEDIA_TYPE,
+    )
+    old_storage_key: str | None = None
+    view: TemplateDraftView | None = None
+    try:
+        with db.begin():
+            row = owned_template(db, owner_id, template_id, for_update=True)
+            if row is None:
+                pass
+            else:
+                template, artifact = row
+                if template.status != "draft":
+                    raise TemplatePublishError(
+                        "Published Templates cannot be reconfigured in place"
+                    )
+                old_storage_key = artifact.storage_key
+                artifact.storage_key = new_storage_key
+                artifact.sha256 = generation.sha256
+                artifact.byte_size = len(source)
+                template.org_constants = dict(request.org_constants)
+                template.preset_composition = request.composition.model_dump(mode="json")
+                store._save_review(template, generation)
+                view = template_view(db, template, artifact)
+    except Exception as exc:
+        commit_unknown = isinstance(exc, DBAPIError) and exc.connection_invalidated
+        if not commit_unknown:
+            try:
+                store.storage.delete(new_storage_key)
+            except Exception:
+                pass
+        raise
+    if view is None:
+        try:
+            store.storage.delete(new_storage_key)
+        except Exception:
+            pass
+        return None
+    if old_storage_key and old_storage_key != new_storage_key:
+        try:
+            store.storage.delete(old_storage_key)
+        except Exception:
+            pass
+    return view
 
 
 def preset_document_type_keys(document_types: dict[str, Any]) -> set[str]:

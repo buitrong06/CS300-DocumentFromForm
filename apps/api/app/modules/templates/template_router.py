@@ -18,6 +18,7 @@ from app.modules.templates.lifecycle import (
     TemplateDraftView,
     TemplatePublishError,
     TemplateSummary,
+    UpdatePresetCompositionRequest,
     create_preset_template,
     create_uploaded_template,
     fields_for_template,
@@ -28,6 +29,7 @@ from app.modules.templates.lifecycle import (
     save_field_review,
     template_view,
     test_fill,
+    update_preset_composition,
 )
 from app.modules.templates.router import filler, preview_renderer
 from app.modules.templates.schemas import FillRequest, GenerationPatch
@@ -103,6 +105,49 @@ def get_template(template_id: int, owner_id: CurrentUserId, db: Database) -> Tem
             raise HTTPException(status_code=404, detail="Template not found")
         template, artifact = row
         return template_view(db, template, artifact)
+
+
+@router.put("/{template_id}/preset-composition", response_model=TemplateDraftView)
+def put_preset_composition(
+    template_id: int,
+    request: UpdatePresetCompositionRequest,
+    owner_id: CurrentUserId,
+    db: Database,
+    settings: AppSettings,
+) -> TemplateDraftView:
+    try:
+        saved = update_preset_composition(
+            db, owner_id, get_object_store(settings), template_id, request
+        )
+    except TemplatePublishError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Template not found")
+    return saved
+
+
+@router.get("/{template_id}/source-docx")
+def download_template_source_docx(
+    template_id: int, owner_id: CurrentUserId, db: Database, settings: AppSettings
+) -> Response:
+    """Download the blank frame .docx so it can be edited in Word."""
+    store = get_object_store(settings)
+    with db.begin():
+        row = owned_template(db, owner_id, template_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Template not found")
+        _, artifact = row
+        storage_key = artifact.storage_key
+        filename = quote(artifact.original_filename or "khung.docx", safe="")
+    try:
+        source = store.get_bytes(storage_key)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Template source document not found") from exc
+    return Response(
+        content=source,
+        media_type=DOCX_MEDIA_TYPE,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
+    )
 
 
 @router.get("/{template_id}/source-preview", response_class=Response)

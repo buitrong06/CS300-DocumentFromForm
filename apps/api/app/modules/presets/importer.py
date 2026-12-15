@@ -31,6 +31,14 @@ class PresetImportError(ValueError):
     """The uploaded file cannot be read as a DOCX sample."""
 
 
+def _xml_int(value: Any, what: str = "giá trị") -> int:
+    """Parse an OOXML integer attribute, tolerating values like "28.0"."""
+    try:
+        return int(float(value))
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise PresetImportError(f"File DOCX có {what} không hợp lệ: {value!r}") from exc
+
+
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -98,7 +106,18 @@ def fold(text: str) -> str:
 TYPE_NAMES = {fold(name) for name, _ in DEFAULT_VARIANTS.values()} | {
     "quyet dinh",
     "ten loai van ban",
+    "nghi quyet",
+    "ket luan",
+    "bien ban",
+    "giay moi",
 }
+
+DOAN_NATIONAL_HEADERS = (
+    "doan tncs ho chi minh",
+    "dang cong san viet nam",
+    "hoi sinh vien viet nam",
+)
+SYMBOL_LINE = re.compile(r"^(\*\s*)+$")
 
 
 @dataclass
@@ -231,7 +250,7 @@ def _defaults(document: Any) -> Defaults:
         f"{qn('w:docDefaults')}/{qn('w:rPrDefault')}/{qn('w:rPr')}/{qn('w:sz')}"
     )
     if size is not None and size.get(qn("w:val")):
-        defaults.size = int(size.get(qn("w:val"))) / 2
+        defaults.size = _xml_int(size.get(qn("w:val")), "cỡ chữ mặc định") / 2
     fonts = styles_element.find(
         f"{qn('w:docDefaults')}/{qn('w:rPrDefault')}/{qn('w:rPr')}/{qn('w:rFonts')}"
     )
@@ -402,7 +421,9 @@ def _classify(items: list[Item]) -> None:
         folded = item.folded
         centered = item.props["align"] == "center"
         in_body = item.container == "body"
-        if "cong hoa xa hoi chu nghia viet nam" in folded:
+        if "cong hoa xa hoi chu nghia viet nam" in folded or (
+            len(folded) < 60 and any(name in folded for name in DOAN_NATIONAL_HEADERS)
+        ):
             _set_role(item, "quoc_hieu", 0.98, "Nội dung quốc hiệu")
         elif folded.startswith("doc lap") and "hanh phuc" in folded:
             _set_role(item, "tieu_ngu", 0.98, "Nội dung tiêu ngữ")
@@ -434,6 +455,17 @@ def _classify(items: list[Item]) -> None:
             _set_role(item, "khoan", 0.5, "Bắt đầu bằng số thứ tự “N.”")
         elif in_body and re.match(r"^[a-z]\)\s", folded):
             _set_role(item, "diem", 0.5, "Bắt đầu bằng “a)”")
+    if not any(item.role == "quoc_hieu" for item in items):
+        for item in items:
+            if (
+                item.text
+                and re.match(r"^t\d+r0c1$", item.container)
+                and item.props["bold"]
+                and item.props["case"] == "upper"
+                and item.role is None
+            ):
+                _set_role(item, "quoc_hieu", 0.6, "Dòng in hoa đậm ở ô phải hàng đầu")
+                break
 
 
 def _assign_structure(items: list[Item]) -> None:
@@ -528,7 +560,7 @@ def _assign_signature(items: list[Item]) -> None:
     if chosen is None:
         return
     for item in chosen:
-        if re.match(r"^(tm|kt|tl|tuq)\.", item.folded):
+        if re.match(r"^(tm|q|kt|tl|tuq)\.", item.folded):
             _set_role(item, "quyen_han", 0.8, "Bắt đầu bằng TM./KT./TL./TUQ.")
     remaining = [item for item in chosen if item.role is None]
     position = next((i for i, item in enumerate(remaining) if item.props["case"] == "upper"), None)
@@ -764,7 +796,7 @@ def _container_width_mm(container: str, analysis: Analysis, text_width_mm: float
     columns = grid.findall(qn("w:gridCol")) if grid is not None else []
     index = int(match.group(2))
     width = columns[index].get(qn("w:w")) if index < len(columns) else None
-    return int(width) / 20 * 25.4 / 72 if width else text_width_mm
+    return _xml_int(width, "độ rộng cột") / 20 * 25.4 / 72 if width else text_width_mm
 
 
 def _decorations(
@@ -778,6 +810,19 @@ def _decorations(
             # A thin empty paragraph under a line carries that line's rule.
             owner = previous
         if item.text:
+            if (
+                SYMBOL_LINE.match(item.text.strip())
+                and previous is not None
+                and previous.role
+                and previous.container == item.container
+            ):
+                result.setdefault(previous.role, {})["symbol_below"] = {
+                    "text": item.text.strip()
+                }
+                evidence[f"advanced.decorations.{previous.role}"] = _doc_evidence(
+                    item.text, 0.7, f"đoạn {item.order + 1}: ký hiệu dưới dòng"
+                )
+                continue
             previous = item
         borders = item.paragraph._p.find(f"{qn('w:pPr')}/{qn('w:pBdr')}")
         if borders is None:
@@ -825,7 +870,7 @@ def _table_roles(analysis: Analysis, table_number: int) -> list[list[list[str]]]
 def _table_columns(table: Table) -> list[float]:
     grid = table._tbl.tblGrid
     widths = [
-        int(column.get(qn("w:w")) or 0)
+        _xml_int(column.get(qn("w:w")) or 0, "độ rộng cột")
         for column in (grid.findall(qn("w:gridCol")) if grid is not None else [])
     ]
     total = sum(widths)
@@ -876,19 +921,25 @@ def _number_style(analysis: Analysis, evidence: dict[str, Any]) -> dict[str, str
 
 def _page_rules(document: Any, analysis: Analysis, evidence: dict[str, Any]) -> dict[str, Any]:
     section = document.sections[0]
-    for paragraph in section.header.paragraphs:
+    located = [("header", p) for p in section.header.paragraphs] + [
+        ("footer", p) for p in section.footer.paragraphs
+    ]
+    for where, paragraph in located:
         xml = paragraph._p.xml
         if "PAGE" not in xml or ("instrText" not in xml and "fldSimple" not in xml):
             continue
         alignment = _alignment_name(_alignment_value(paragraph))
         start = section._sectPr.find(qn("w:pgNumType"))
         first = (
-            int(start.get(qn("w:start"))) if start is not None and start.get(qn("w:start")) else 1
+            _xml_int(start.get(qn("w:start")), "số trang bắt đầu")
+            if start is not None and start.get(qn("w:start"))
+            else 1
         )
-        evidence["advanced.page_rules"] = _doc_evidence("Số trang trong đầu trang", 0.9, "header")
+        label = "đầu trang" if where == "header" else "chân trang"
+        evidence["advanced.page_rules"] = _doc_evidence(f"Số trang trong {label}", 0.9, where)
         return {
             "page_number": {
-                "position": f"header_{'center' if alignment == 'justify' else alignment}",
+                "position": f"{where}_{'center' if alignment == 'justify' else alignment}",
                 "start_at": first,
                 "show_on_first_page": not section.different_first_page_header_footer,
             }

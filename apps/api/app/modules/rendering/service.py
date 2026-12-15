@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
 import subprocess
 import tempfile
 import threading
-import zlib
 from collections.abc import Callable
 from io import BytesIO
 from pathlib import Path
@@ -22,6 +20,7 @@ from app.contracts.validation import ValidationResult
 from app.core.config import Settings
 from app.core.models import FileArtifact, RenderSnapshot, TemplateField
 from app.modules.drafts.service import resolve_accessible_draft
+from app.modules.rendering.pdf_check import pdf_is_blank
 from app.modules.rendering.schemas import ExportRequest, PreviewRequest, RenderSnapshotView
 from app.modules.templates.lifecycle import (
     TemplatePublishError,
@@ -112,6 +111,18 @@ def read_snapshot_content(storage: Path | ObjectStore, artifact: FileArtifact | 
         return coerce_object_store(storage).get_bytes(storage_key)
     except FileNotFoundError as exc:
         raise RenderError("Rendered artifact is no longer available") from exc
+
+
+def artifact_is_usable(store: ObjectStore, artifact: FileArtifact) -> bool:
+    """A stored render is reusable only if it exists and, for PDFs, is not blank."""
+    if not store.exists(artifact.storage_key):
+        return False
+    if artifact.mime_type != PDF_MEDIA_TYPE:
+        return True
+    try:
+        return not pdf_is_blank(store.get_bytes(artifact.storage_key))
+    except FileNotFoundError:
+        return False
 
 
 def export_filename(template_name: str, purpose: str, format_name: str) -> str:
@@ -213,15 +224,13 @@ def render_draft(
     stale_artifact_ids: set[int] = set()
     if existing is not None:
         existing_snap, existing_art = existing
-        if is_usable_cached_artifact(store, existing_art, format_name):
+        if artifact_is_usable(store, existing_art):
             return snapshot_view(existing_snap, existing_art, filename=requested_filename)
         stale_artifact_ids.add(existing_art.id)
 
     if canonical is not None:
         canon_snap, canon_art = canonical
-        if canon_art.id not in stale_artifact_ids and is_usable_cached_artifact(
-            store, canon_art, format_name
-        ):
+        if canon_art.id not in stale_artifact_ids and artifact_is_usable(store, canon_art):
             if canon_snap.purpose == purpose:
                 return snapshot_view(canon_snap, canon_art, filename=requested_filename)
             with db.begin():
@@ -447,47 +456,9 @@ def convert_to_pdf(
         if still_wanted is not None:
             still_wanted()  # the queue wait may have outlived the requested version
         render = _run_render_service if settings.render_service_url else _run_libreoffice
-        pdf = render(docx, settings)
-        if _is_blank_pdf(pdf):
-            raise RenderError("The PDF renderer produced a blank document. Please try again.")
-        return pdf
+        return render(docx, settings)
     finally:
         _conversion_slots.release()
-
-
-_PDF_STREAM_RE = re.compile(rb"stream\r?\n(.*?)\r?\nendstream", re.S)
-_PDF_VISIBLE_OP_RE = re.compile(
-    rb"(?:^|[\s\])>])(?:Tj|TJ|Do|BI|f\*|B\*|b\*|[SsfFBb])(?:\s|$)|(?:^|\s)[\'\"](?:\s|$)"
-)
-
-
-def is_usable_cached_artifact(
-    store: ObjectStore, artifact: FileArtifact, format_name: str
-) -> bool:
-    """Reject missing files and legacy blank PDFs saved before _is_blank_pdf existed."""
-    if not store.exists(artifact.storage_key):
-        return False
-    if format_name != "pdf":
-        return True
-    try:
-        return not _is_blank_pdf(store.get_bytes(artifact.storage_key))
-    except FileNotFoundError:
-        return False
-
-
-def _is_blank_pdf(pdf: bytes) -> bool:
-    if b"/Page" not in pdf or b"endobj" not in pdf:
-        return False
-    for raw in _PDF_STREAM_RE.findall(pdf):
-        try:
-            decoded = zlib.decompress(raw)
-        except zlib.error:
-            decoded = raw
-        if decoded.lstrip().startswith((b"<?xpacket", b"<x:xmpmeta")):
-            continue
-        if _PDF_VISIBLE_OP_RE.search(decoded):
-            return False
-    return True
 
 
 def _run_render_service(docx: bytes, settings: Settings) -> bytes:
@@ -502,6 +473,11 @@ def _run_render_service(docx: bytes, settings: Settings) -> bytes:
         raise RenderError(f"The PDF render service failed with status {response.status_code}")
     if not response.content.startswith(b"%PDF"):
         raise RenderError("The PDF render service did not produce a valid PDF artifact")
+    if pdf_is_blank(response.content):
+        raise RenderError(
+            "The PDF render service returned a blank PDF. Check the renderer fonts and "
+            "configuration (docker logs docfill-renderer)."
+        )
     return response.content
 
 
@@ -552,6 +528,8 @@ def _run_libreoffice(docx: bytes, settings: Settings) -> bytes:
         content = pdf.read_bytes()
         if not content.startswith(b"%PDF"):
             raise RenderError("LibreOffice did not produce a valid PDF artifact")
+        if pdf_is_blank(content):
+            raise RenderError("LibreOffice produced a blank PDF")
         return content
 
 

@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.models import FormattingPreset
+from app.modules.templates.composition import PresetTemplateComposition
 from app.modules.templates.preset_skeletons import default_document_types
 
 ALIGNMENTS = {"left", "center", "right", "justify"}
@@ -41,6 +42,7 @@ class DraftPreviewRequest(StrictModel):
     advanced: dict[str, Any] = Field(default_factory=dict)
     document_type_key: str = Field(min_length=1, max_length=255)
     org_constants: dict[str, str] = Field(default_factory=dict)
+    composition: PresetTemplateComposition | None = None
 
 
 class PresetIssue(StrictModel):
@@ -99,12 +101,24 @@ def validate_blocks(core: dict[str, Any], advanced: dict[str, Any]) -> list[Pres
     styles = _mapping(core.get("styles"))
     if not isinstance(styles.get("body"), dict):
         bad("core.styles.body", "Thiếu kiểu chữ nội dung (body).")
-    for role, style in {**styles, **_mapping(advanced.get("styles"))}.items():
+    for role, style in styles.items():
         if not isinstance(style, dict):
             bad(f"core.styles.{role}", "Kiểu chữ phải là một nhóm giá trị.")
             continue
         _validate_style(role, style, bad)
+    for role, style in _mapping(advanced.get("styles")).items():
+        if not isinstance(style, dict):
+            bad(f"advanced.styles.{role}", "Kiểu chữ phải là một nhóm giá trị.")
+            continue
+        _validate_style(role, style, bad, "advanced.styles")
     for role, decoration in _mapping(advanced.get("decorations")).items():
+        symbol = _mapping(decoration).get("symbol_below")
+        if symbol is not None and not (
+            isinstance(symbol, dict)
+            and isinstance(symbol.get("text"), str)
+            and symbol["text"].strip()
+        ):
+            bad(f"advanced.decorations.{role}.symbol_below", "Ký hiệu phải có văn bản.")
         for edge in ("rule_below", "rule_above"):
             rule = _mapping(decoration).get(edge)
             length = _mapping(rule).get("length")
@@ -117,8 +131,10 @@ def validate_blocks(core: dict[str, Any], advanced: dict[str, Any]) -> list[Pres
     return issues
 
 
-def _validate_style(role: str, style: dict[str, Any], bad: Any) -> None:
-    path = f"core.styles.{role}"
+def _validate_style(
+    role: str, style: dict[str, Any], bad: Any, prefix: str = "core.styles"
+) -> None:
+    path = f"{prefix}.{role}"
     size = style.get("size")
     if not _is_number(size) or not 4 <= size <= 96:
         bad(f"{path}.size", "Cỡ chữ phải là số từ 4 đến 96 pt.")
@@ -163,16 +179,23 @@ def merge_blocks(
         "margin": {**_mapping(base_page.get("margin")), **_mapping(page.get("margin"))},
     }
     merged_core["font"] = {**_mapping(base_core.get("font")), **_mapping(core.get("font"))}
-    merged_core["styles"] = {**_mapping(base_core.get("styles")), **_mapping(core.get("styles"))}
+    merged_core["styles"] = _merge_roles(
+        _mapping(base_core.get("styles")), _mapping(core.get("styles"))
+    )
 
     merged_advanced = dict(base_advanced)
     for key, value in advanced.items():
         existing = merged_advanced.get(key)
-        merged_advanced[key] = (
-            {**existing, **value}
-            if isinstance(existing, dict) and isinstance(value, dict)
-            else value
-        )
+        if key == "styles" and isinstance(existing, dict) and isinstance(value, dict):
+            merged_advanced[key] = _merge_roles(existing, value)
+        elif key == "layout" and isinstance(existing, dict) and isinstance(value, dict):
+            merged_advanced[key] = _merge_layout(existing, value)
+        else:
+            merged_advanced[key] = (
+                {**existing, **value}
+                if isinstance(existing, dict) and isinstance(value, dict)
+                else value
+            )
     if base is None and "layout" not in merged_advanced:
         merged_advanced["layout"] = copy.deepcopy(DEFAULT_LAYOUT)
     return Blocks(
@@ -182,6 +205,51 @@ def merge_blocks(
         unruled=copy.deepcopy(base.unruled or {}) if base else {},
         evidence={**(copy.deepcopy(base.evidence or {}) if base else {}), **(evidence or {})},
     )
+
+
+def _merge_roles(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
+    """Per-role, per-attribute merge so base attributes (size_allowed, ...) survive."""
+    merged = copy.deepcopy(base)
+    for role, style in over.items():
+        current = merged.get(role)
+        if isinstance(current, dict) and isinstance(style, dict):
+            merged[role] = {**current, **style}
+        else:
+            merged[role] = style
+    return merged
+
+
+def _row_roles(rows: object) -> set[str]:
+    found: set[str] = set()
+
+    def walk(node: object) -> None:
+        if isinstance(node, str):
+            found.add(node)
+        elif isinstance(node, (list, tuple)):
+            for child in node:
+                walk(child)
+
+    walk(rows)
+    return found
+
+
+def _merge_layout(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
+    """Keep the base header rows when the imported rows are only a partial subset."""
+    merged = {**base, **over}
+    for section in ("header", "footer"):
+        base_section, over_section = base.get(section), over.get(section)
+        if not (isinstance(base_section, dict) and isinstance(over_section, dict)):
+            continue
+        combined = {**base_section, **over_section}
+        base_rows, over_rows = base_section.get("rows"), over_section.get("rows")
+        if (
+            base_rows
+            and over_rows is not None
+            and _row_roles(over_rows) < _row_roles(base_rows)
+        ):
+            combined["rows"] = copy.deepcopy(base_rows)
+        merged[section] = combined
+    return merged
 
 
 def slugify(name: str) -> str:
@@ -217,6 +285,12 @@ def create_preset(
             | (FormattingPreset.slug == slug),
         )
     )
+    if taken is None:
+        taken = db.scalar(
+            select(FormattingPreset.id).where(
+                FormattingPreset.slug == slug, FormattingPreset.version == 1
+            )
+        )
     if taken is not None:
         raise PresetRequestError(
             [PresetIssue(path="name", message="Tên preset đã được dùng; hãy chọn tên khác.")],

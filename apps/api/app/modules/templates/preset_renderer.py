@@ -7,6 +7,7 @@ All numbers (page, fonts, sizes, indents, rule lengths) come from the preset's
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from io import BytesIO
 from typing import Any, cast
 
@@ -74,18 +75,76 @@ def render_plan(plan: Plan, core: dict[str, Any], advanced: dict[str, Any]) -> b
     context = _Context(document, core, advanced)
     _apply_default_font(document, context.default_font)
     layout = _as_mapping(advanced.get("layout"))
+    page_rules = _as_mapping(advanced.get("page_rules"))
+    first_page_only = page_rules.get("first_page_only")
+    address_blocks: list[ParaBlock] = []
     for block in plan.blocks:
-        if isinstance(block, HeaderBlock):
+        if (
+            isinstance(block, ParaBlock)
+            and block.items
+            and all(item.role == "dia_chi_co_quan" for item in block.items)
+            and isinstance(first_page_only, list)
+            and "dia_chi_co_quan" in first_page_only
+        ):
+            address_blocks.append(block)
+        elif isinstance(block, HeaderBlock):
             _draw_header(context, block, as_table=_is_table(layout.get("header")))
         elif isinstance(block, FooterBlock):
             _draw_footer(context, block, as_table=_is_table(layout.get("footer")))
         else:
             _draw_paragraphs(context, block)
+    if address_blocks:
+        _draw_first_page_address(context, address_blocks)
     if plan.page_number:
-        _apply_page_number(document, context, _as_mapping(advanced.get("page_rules")))
+        _apply_page_number(document, context, page_rules)
+    _apply_page_number_start(document)
+    _apply_header_distance(document, context)
     stream = BytesIO()
     document.save(stream)
     return stream.getvalue()
+
+
+def _draw_first_page_address(context: _Context, blocks: list[ParaBlock]) -> None:
+    """Render the address footer into the first-page footer only (ND30 PL I, III.4)."""
+    section = context.document.sections[0]
+    section.different_first_page_header_footer = True
+    footer = section.first_page_footer
+    footer.is_linked_to_previous = False
+    drew_rule = False
+    for block in blocks:
+        for item in block.items:
+            paragraph = (
+                footer.paragraphs[0]
+                if not footer.paragraphs[0].text and not footer.paragraphs[0].runs
+                else footer.add_paragraph()
+            )
+            _write_item(context, paragraph, item, width_emu=context.text_width_emu)
+            if not drew_rule:
+                if not _has_border(paragraph, "top"):
+                    _set_border(paragraph, "top")
+                drew_rule = True
+
+
+def _apply_page_number_start(document: WordDocument) -> None:
+    sect_pr = document.sections[0]._sectPr
+    if sect_pr.find(qn("w:pgNumType")) is not None:
+        return
+    element = OxmlElement("w:pgNumType")
+    element.set(qn("w:start"), "1")
+    cols = sect_pr.find(qn("w:cols"))
+    if cols is not None:
+        cols.addprevious(element)
+    else:
+        sect_pr.append(element)
+
+
+def _apply_header_distance(document: WordDocument, context: _Context) -> None:
+    """Centre the page-number line vertically inside the top margin."""
+    section = document.sections[0]
+    size = _number(context.style("so_trang").get("size")) or 13
+    top = int(section.top_margin or 0)
+    distance = max(0, round(top / 2 - Pt(size * 1.2 / 2)))
+    section.header_distance = Emu(distance)
 
 
 def _is_table(layout: object) -> bool:
@@ -107,14 +166,16 @@ def _draw_header(context: _Context, block: HeaderBlock, *, as_table: bool) -> No
     for row_index, row in enumerate(block.rows):
         for cell_index, items in enumerate(row[: len(widths)]):
             cell = table.cell(row_index, cell_index)
+            cell_width = widths[cell_index]
+            fit_national = _needs_national_fit(context, items, cell_width)
             for item in items:
                 paragraph = _cell_paragraph(cell)
                 _write_item(
                     context,
                     paragraph,
                     item,
-                    width_emu=widths[cell_index],
-                    fit_national=True,
+                    width_emu=cell_width,
+                    fit_national=fit_national,
                     in_cell=cell,
                 )
 
@@ -143,7 +204,7 @@ def _write_footer_item(
 ) -> None:
     if item.role == "ho_ten":
         size = _number(context.style("ho_ten").get("size")) or 14
-        item.space_before_pt = block.signature_lines * size * 1.2
+        item = replace(item, space_before_pt=block.signature_lines * size * 1.2)
     _write_item(context, paragraph, item, width_emu=width_emu or context.text_width_emu)
 
 
@@ -151,7 +212,7 @@ def _draw_paragraphs(context: _Context, block: ParaBlock) -> None:
     for index, item in enumerate(block.items):
         if index == 0 and block.space_before_one_line:
             size = _number(context.style(item.role).get("size")) or 14
-            item.space_before_pt = max(item.space_before_pt or 0, size * 1.2)
+            item = replace(item, space_before_pt=max(item.space_before_pt or 0, size * 1.2))
         _write_item(
             context,
             context.document.add_paragraph(),
@@ -198,6 +259,9 @@ def _write_item(
     rule = _as_mapping(decoration.get("rule_below"))
     if rule:
         _add_rule_below(context, item, style, rule, width_emu, in_cell)
+    symbol = _as_mapping(decoration.get("symbol_below"))
+    if symbol:
+        _add_symbol_below(context, symbol, style, in_cell)
 
 
 def _add_rule_below(
@@ -210,7 +274,10 @@ def _add_rule_below(
 ) -> None:
     """Draw a short rule as its own thin paragraph so wrapping text is never narrowed."""
     ratio = _number(rule.get("length")) or 1.0
-    if MARKER_RE.search(item.text):
+    has_marker = bool(MARKER_RE.search(item.text))
+    if has_marker:
+        ratio = min(max(ratio, 1 / 3), 1 / 2)
+    if has_marker:
         text_width = width_emu * 0.6  # the Field's text is unknown until it is filled
     else:
         size = _number(style.get("size")) or 13
@@ -231,6 +298,34 @@ def _add_rule_below(
     spacer_format.space_after = Pt(0)
     spacer_format.line_spacing = Pt(3)
     _set_border(spacer, "bottom")
+    if has_marker:
+        # The filler re-measures the filled line and resizes this rule (see DocxFiller).
+        size = _number(style.get("size")) or 13
+        extra = (
+            f"_w{round(width_emu / 635)}_s{size:g}_b{int(bool(style.get('bold')))}"
+            f"_u{int(style.get('case') == 'upper')}_r{round(ratio * 1000)}"
+        )
+        _add_bookmark(context, spacer, "docfill_rule", extra)
+
+
+def _add_symbol_below(
+    context: _Context, symbol: dict[str, Any], style: dict[str, Any], in_cell: Any
+) -> None:
+    text = symbol.get("text")
+    if not isinstance(text, str) or not text.strip():
+        return
+    paragraph = in_cell.add_paragraph() if in_cell is not None else context.document.add_paragraph()
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    paragraph.paragraph_format.space_before = Pt(0)
+    paragraph.paragraph_format.space_after = Pt(0)
+    run = paragraph.add_run(text)
+    symbol_style = {**style, "size": _number(symbol.get("size")) or _number(style.get("size"))}
+    if isinstance(symbol.get("bold"), bool):
+        symbol_style["bold"] = symbol["bold"]
+    symbol_style["italic"] = False
+    _apply_run_style(run, symbol_style, context.default_font)
+
+NARROW_CAPITALS = frozenset("IÌÍỈĨỊJ")
 
 
 def _estimate_text_width_pt(text: str, size: float, bold: bool, upper: bool) -> float:
@@ -242,10 +337,23 @@ def _estimate_text_width_pt(text: str, size: float, bold: bool, upper: bool) -> 
             total += 0.5
         elif char.isalpha():
             capital = char.isupper() or upper
-            total += (0.74 if bold else 0.69) if capital else (0.52 if bold else 0.48)
+            if capital and char.upper() in NARROW_CAPITALS:
+                total += 0.40 if bold else 0.36
+            elif capital:
+                total += 0.72 if bold else 0.67
+            else:
+                total += 0.52 if bold else 0.48
         else:
             total += 0.33
     return total * size
+
+
+def _has_border(paragraph: Paragraph, edge: str) -> bool:
+    properties = paragraph._p.pPr
+    if properties is None:
+        return False
+    borders = properties.find(qn("w:pBdr"))
+    return borders is not None and borders.find(qn(f"w:{edge}")) is not None
 
 
 def _set_border(paragraph: Paragraph, edge: str) -> None:
@@ -262,11 +370,11 @@ def _set_border(paragraph: Paragraph, edge: str) -> None:
     borders.append(border)
 
 
-def _add_bookmark(context: _Context, paragraph: Paragraph, name: str) -> None:
+def _add_bookmark(context: _Context, paragraph: Paragraph, name: str, extra: str = "") -> None:
     context.bookmark_id += 1
     start = OxmlElement("w:bookmarkStart")
     start.set(qn("w:id"), str(context.bookmark_id))
-    start.set(qn("w:name"), name)
+    start.set(qn("w:name"), f"{name}_{context.bookmark_id}{extra}")
     end = OxmlElement("w:bookmarkEnd")
     end.set(qn("w:id"), str(context.bookmark_id))
     element = paragraph._p
@@ -290,7 +398,17 @@ def _apply_page_number(document: WordDocument, context: _Context, rules: dict[st
     section = document.sections[0]
     if page_number.get("show_on_first_page") is False:
         section.different_first_page_header_footer = True
-    paragraph = section.header.paragraphs[0]
+    paragraphs = [section.header.paragraphs[0]]
+    show_first = page_number.get("show_on_first_page") is not False
+    if section.different_first_page_header_footer and show_first:
+        paragraphs.append(section.first_page_header.paragraphs[0])
+    for paragraph in paragraphs:
+        _write_page_number(paragraph, context, page_number)
+
+
+def _write_page_number(
+    paragraph: Paragraph, context: _Context, page_number: dict[str, Any]
+) -> None:
     style = context.style("so_trang")
     _apply_paragraph_style(paragraph, style)
     paragraph.alignment = {
@@ -312,6 +430,24 @@ def _apply_page_number(document: WordDocument, context: _Context, rules: dict[st
 
 def _font_settings(core: dict[str, Any]) -> dict[str, Any]:
     return _as_mapping(core.get("font"))
+
+
+def _needs_national_fit(context: _Context, items: list[ParaItem], width_emu: int) -> bool:
+    """Step down national header sizes only when the configured font size would wrap."""
+    for item in items:
+        if item.role not in {"quoc_hieu", "tieu_ngu"} or MARKER_RE.search(item.text):
+            continue
+        style = context.style(item.role, fit_national=False)
+        size = _number(style.get("size")) or 13
+        estimated_emu = (
+            _estimate_text_width_pt(
+                item.text, size, bool(style.get("bold")), style.get("case") == "upper"
+            )
+            * 12700
+        )
+        if estimated_emu > width_emu:
+            return True
+    return False
 
 
 def _fit_national_header(core: dict[str, Any]) -> dict[str, Any]:
@@ -380,14 +516,63 @@ def _add_borderless_table(
         border.set(qn("w:val"), "nil")
         borders.append(border)
     table_properties.append(borders)
+    margins = OxmlElement("w:tblCellMar")
+    for edge in ("left", "right"):
+        margin = OxmlElement(f"w:{edge}")
+        margin.set(qn("w:w"), "0")
+        margin.set(qn("w:type"), "dxa")
+        margins.append(margin)
+    table_properties.append(margins)
     return table, widths
 
 
+def _reset_doc_defaults(document: WordDocument, family: object) -> None:
+    """Remove python-docx template defaults (after=8pt, 1.08 spacing, theme fonts)."""
+    defaults = document.styles.element.find(qn("w:docDefaults"))
+    if defaults is None:
+        return
+    paragraph_defaults = defaults.find(qn("w:pPrDefault"))
+    if paragraph_defaults is not None:
+        defaults.remove(paragraph_defaults)
+    paragraph_defaults = OxmlElement("w:pPrDefault")
+    properties = OxmlElement("w:pPr")
+    spacing = OxmlElement("w:spacing")
+    spacing.set(qn("w:after"), "0")
+    spacing.set(qn("w:line"), "240")
+    spacing.set(qn("w:lineRule"), "auto")
+    properties.append(spacing)
+    paragraph_defaults.append(properties)
+    defaults.append(paragraph_defaults)
+    fonts = defaults.find(qn("w:rPrDefault") + "/" + qn("w:rPr") + "/" + qn("w:rFonts"))
+    if fonts is not None:
+        for attribute in list(fonts.attrib):
+            if "Theme" in attribute:
+                del fonts.attrib[attribute]
+        if isinstance(family, str) and family:
+            for name in ("ascii", "hAnsi", "cs", "eastAsia"):
+                fonts.set(qn(f"w:{name}"), family)
+
+
+def _set_rfonts(r_pr: Any, family: str) -> None:
+    fonts = r_pr.find(qn("w:rFonts"))
+    if fonts is None:
+        fonts = OxmlElement("w:rFonts")
+        r_pr.insert(0, fonts)
+    for attribute in list(fonts.attrib):
+        if "Theme" in attribute:
+            del fonts.attrib[attribute]
+    for slot in ("ascii", "hAnsi", "cs", "eastAsia"):
+        fonts.set(qn(f"w:{slot}"), family)
+
+
 def _apply_default_font(document: WordDocument, settings: dict[str, Any]) -> None:
-    normal = cast(Any, document.styles["Normal"]).font
+    _reset_doc_defaults(document, settings.get("family"))
+    normal_style = cast(Any, document.styles["Normal"])
+    normal = normal_style.font
     family = settings.get("family")
     if isinstance(family, str) and family:
         normal.name = family
+        _set_rfonts(normal_style.element.get_or_add_rPr(), family)
     color = settings.get("color")
     if isinstance(color, str) and len(color) == 6:
         try:
@@ -441,6 +626,7 @@ def _apply_run_style(run: Run, style: dict[str, Any], default_font: dict[str, An
     family = style.get("family", default_font.get("family"))
     if isinstance(family, str) and family:
         font.name = family
+        _set_rfonts(run._r.get_or_add_rPr(), family)
     size = _number(style.get("size"))
     if size is not None:
         font.size = Pt(size)

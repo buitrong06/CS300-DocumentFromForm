@@ -7,6 +7,12 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.models import FormattingPreset
+from app.modules.templates.composition import (
+    BodySectionSpec,
+    PresetTemplateComposition,
+    parse_body_sections,
+    starter_heading_style,
+)
 from app.modules.templates.preset_skeletons import (
     ORG_CONSTANTS,
     ROLE_LABELS,
@@ -15,6 +21,7 @@ from app.modules.templates.preset_skeletons import (
     OrgConstantSpec,
     ParaItem,
     Plan,
+    authority_prefixes,
     build_plan,
     preset_type_keys,
 )
@@ -60,6 +67,7 @@ class OrgConstantView(StrictModel):
     required: bool
     placeholder: str
     help: str
+    allowed_prefixes: list[str] = Field(default_factory=list)
 
 
 class DocumentTypeView(StrictModel):
@@ -73,6 +81,8 @@ class DocumentTypeView(StrictModel):
     org_constants: list[OrgConstantView]
     noi_nhan_defaults: list[str]
     supports_no_parent_agency: bool
+    default_heading_style: str = "default"
+    default_body_sections: list[BodySectionSpec] = Field(default_factory=list)
 
 
 class SemanticCriterionView(StrictModel):
@@ -106,6 +116,7 @@ class PresetDetailView(StrictModel):
 class PresetPreviewRequest(StrictModel):
     document_type_key: str = Field(min_length=1, max_length=255)
     org_constants: dict[str, str] = Field(default_factory=dict)
+    composition: PresetTemplateComposition | None = None
 
 
 class PresetPreviewView(StrictModel):
@@ -202,6 +213,10 @@ def _decoration_views(advanced: dict[str, Any]) -> list[DescribedRuleView]:
             parts.append("khung viền")
         if data.get("color"):
             parts.append(f"màu {data['color']}")
+        symbol = _mapping(data.get("symbol_below"))
+        symbol_text = symbol.get("text")
+        if isinstance(symbol_text, str) and symbol_text.strip():
+            parts.append(f"ký hiệu dưới “{symbol_text.strip()}”")
         if parts:
             views.append(
                 DescribedRuleView(role=role, label=_role_label(role), description="; ".join(parts))
@@ -264,8 +279,17 @@ def _outline(plan: Plan) -> list[OutlineItemView]:
     ]
 
 
-def _org_constants(kind: str) -> list[OrgConstantView]:
-    return [_constant_view(spec) for spec in ORG_CONSTANTS if kind in spec.kinds]
+def _org_constants(kind: str, advanced: dict[str, Any]) -> list[OrgConstantView]:
+    prefixes = authority_prefixes(advanced)
+    views: list[OrgConstantView] = []
+    for spec in ORG_CONSTANTS:
+        if kind not in spec.kinds:
+            continue
+        view = _constant_view(spec)
+        if spec.key == "signer_authority":
+            view = view.model_copy(update={"allowed_prefixes": prefixes})
+        views.append(view)
+    return views
 
 
 def _constant_view(spec: OrgConstantSpec) -> OrgConstantView:
@@ -276,6 +300,18 @@ def _constant_view(spec: OrgConstantSpec) -> OrgConstantView:
         placeholder=spec.placeholder,
         help=spec.help,
     )
+
+
+def _type_entry(document_types: dict[str, Any], key: str) -> dict[str, Any]:
+    for candidate_key, value in document_types.items():
+        data = _mapping(value)
+        variants = _mapping(data.get("variants"))
+        if key in variants:
+            shared = {item_key: item for item_key, item in data.items() if item_key != "variants"}
+            return {**shared, **_mapping(variants[key])}
+        if candidate_key == key:
+            return data
+    return {}
 
 
 def document_type_view(preset: FormattingPreset, key: str) -> DocumentTypeView:
@@ -296,9 +332,13 @@ def document_type_view(preset: FormattingPreset, key: str) -> DocumentTypeView:
         kind=resolved.kind,
         outline=_outline(plan),
         fields=field_views(plan),
-        org_constants=_org_constants(resolved.kind) if has_header else [],
+        org_constants=_org_constants(resolved.kind, preset.advanced) if has_header else [],
         noi_nhan_defaults=resolved.noi_nhan_defaults,
         supports_no_parent_agency=has_header,
+        default_heading_style=starter_heading_style(key),
+        default_body_sections=parse_body_sections(
+            _type_entry(preset.document_types, key).get("default_body_sections")
+        ),
     )
 
 
