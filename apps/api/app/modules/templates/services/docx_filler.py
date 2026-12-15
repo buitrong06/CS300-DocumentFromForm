@@ -547,14 +547,18 @@ class DocxFiller:
     ) -> None:
         nodes, text_length = self._text_nodes(paragraph)
         if not nodes:
-            if any(start != 0 or end != 0 for start, end, _ in spans):
-                raise DocxFillError("The field range cannot be mapped to an empty Word paragraph")
-            for _, _, value in spans:
+            for start, end, value in sorted(spans, key=lambda span: span[0]):
+                if start < 0 or end < start or end > text_length:
+                    raise DocxFillError(
+                        "The field range cannot be mapped to an empty Word paragraph"
+                    )
+                template_run = self._empty_paragraph_template_run(paragraph)
                 if isinstance(value, list):
-                    raise DocxFillError("Rich text needs a Word text run in the source template")
-                run = etree.SubElement(paragraph, f"{{{W}}}r")
-                text = etree.SubElement(run, f"{{{W}}}t")
-                self._set_text(text, value)
+                    justified = self._is_justified_paragraph(paragraph)
+                    for run in self._rich_text_runs(template_run, value, justified=justified):
+                        paragraph.append(run)
+                else:
+                    paragraph.append(self._plain_text_run(template_run, value))
             return
         prior_start = text_length + 1
         for start, end, value in sorted(spans, key=lambda span: span[0], reverse=True):
@@ -564,6 +568,40 @@ class DocxFiller:
                 )
             self._replace_range(nodes, start, end, value)
             prior_start = start
+
+    def _empty_paragraph_template_run(self, paragraph: etree._Element) -> etree._Element:
+        existing_run = paragraph.find("w:r", NS)
+        if existing_run is not None:
+            return existing_run
+        run = etree.Element(f"{{{W}}}r")
+        para_rpr = paragraph.find("w:pPr/w:rPr", NS)
+        if para_rpr is not None:
+            run.append(deepcopy(para_rpr))
+        return run
+
+    def _fallback_target(
+        self, nodes: list[tuple[etree._Element, int, int]], start: int, end: int
+    ) -> tuple[etree._Element, int]:
+        if start == end:
+            for node, node_start, node_end in nodes:
+                if node_start <= start <= node_end:
+                    return node, start - node_start
+        previous = next(
+            (
+                (node, len(node.text or ""))
+                for node, _, node_end in reversed(nodes)
+                if node_end <= start
+            ),
+            None,
+        )
+        if previous is not None:
+            return previous
+        following = next(
+            ((node, 0) for node, node_start, _ in nodes if node_start >= end), None
+        )
+        if following is not None:
+            return following
+        raise DocxFillError("The field range cannot be mapped to Word text runs")
 
     def _text_nodes(
         self, paragraph: etree._Element
@@ -595,36 +633,16 @@ class DocxFiller:
             self._replace_rich_text_range(nodes, start, end, value)
             return
         value = self._pad_adjacent_spacing(nodes, start, end, value)
-        if start == end:
-            for node, node_start, node_end in nodes:
-                if node_start <= start <= node_end:
-                    source = node.text or ""
-                    offset = start - node_start
-                    self._set_text(node, source[:offset] + value + source[offset:])
-                    return
-            raise DocxFillError("An empty field cannot be placed in this Word paragraph")
         touched = [
             (node, node_start, node_end)
             for node, node_start, node_end in nodes
             if node_start < end and node_end > start
         ]
-        if not touched:
-            previous = next(
-                ((node, node_end) for node, _, node_end in reversed(nodes) if node_end <= start),
-                None,
-            )
-            following = next(
-                ((node, node_start) for node, node_start, _ in nodes if node_start >= end), None
-            )
-            if previous:
-                node, _ = previous
-                self._set_text(node, (node.text or "") + value)
-                return
-            if following:
-                node, _ = following
-                self._set_text(node, value + (node.text or ""))
-                return
-            raise DocxFillError("The field range cannot be mapped to Word text runs")
+        if start == end or not touched:
+            target, offset = self._fallback_target(nodes, start, end)
+            source = target.text or ""
+            self._set_text(target, source[:offset] + value + source[offset:])
+            return
         first, first_start, _ = touched[0]
         last, _, last_end = touched[-1]
         first_text = first.text or ""
@@ -648,25 +666,27 @@ class DocxFiller:
         end: int,
         value: list[RichTextRun],
     ) -> None:
-        if start == end:
-            raise DocxFillError("Rich text cannot replace an empty Word field range")
         touched = [
             (node, node_start, node_end)
             for node, node_start, node_end in nodes
             if node_start < end and node_end > start
         ]
-        if not touched:
-            raise DocxFillError("The field range cannot be mapped to Word text runs")
-        first, first_start, _ = touched[0]
-        last, _, last_end = touched[-1]
-        first_text = first.text or ""
-        last_text = last.text or ""
-        prefix = first_text[: max(0, start - first_start)]
-        suffix = (
-            last_text[max(0, end - (last_end - len(last_text))) :]
-            if last is not first
-            else first_text[end - first_start :]
-        )
+        if start == end or not touched:
+            first, offset = self._fallback_target(nodes, start, end)
+            last = first
+            text = first.text or ""
+            prefix, suffix = text[:offset], text[offset:]
+        else:
+            first, first_start, _ = touched[0]
+            last, _, last_end = touched[-1]
+            first_text = first.text or ""
+            last_text = last.text or ""
+            prefix = first_text[: max(0, start - first_start)]
+            suffix = (
+                last_text[max(0, end - (last_end - len(last_text))) :]
+                if last is not first
+                else first_text[end - first_start :]
+            )
         first_run = first.getparent()
         if first_run is None:
             raise DocxFillError("The field range cannot be mapped to a Word run")
@@ -689,8 +709,9 @@ class DocxFiller:
 
     def _is_justified(self, run: etree._Element) -> bool:
         paragraph = next(run.iterancestors(f"{{{W}}}p"), None)
-        if paragraph is None:
-            return False
+        return self._is_justified_paragraph(paragraph) if paragraph is not None else False
+
+    def _is_justified_paragraph(self, paragraph: etree._Element) -> bool:
         alignment = paragraph.find("w:pPr/w:jc", NS)
         return alignment is not None and alignment.get(f"{{{W}}}val") == "both"
 

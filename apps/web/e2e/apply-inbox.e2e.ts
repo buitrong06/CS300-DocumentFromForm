@@ -152,7 +152,7 @@ test.describe("Apply — Root Assigner and outsiders", () => {
 
   test("an outsider gets an error and no data", async ({ browser }) => {
     const page = await openAs(browser, "ws-outsider", "/app/tasks/1?tab=apply");
-    await expect(page.getByText("Bạn không có quyền tích hợp kết quả")).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("Không tìm thấy công việc.");
     await expect(page.getByText("Giá trị hiện tại")).toHaveCount(0);
     await expect(page.getByText("15000000")).toHaveCount(0);
     await page.context().close();

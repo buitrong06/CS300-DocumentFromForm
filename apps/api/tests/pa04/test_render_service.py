@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import zlib
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -89,3 +90,31 @@ def test_bad_service_responses_are_render_errors(
 def test_unreachable_service_is_a_render_error() -> None:
     with pytest.raises(RenderError, match="unavailable"):
         convert_to_pdf(b"PK", settings_for("http://127.0.0.1:9"))
+
+
+def _minimal_pdf(stream_content: bytes) -> bytes:
+    compressed = zlib.compress(stream_content)
+    return (
+        b"%PDF-1.4\n"
+        b"1 0 obj\n<</Type/Page/Contents 2 0 R>>\nendobj\n"
+        b"2 0 obj\n<</Length "
+        + str(len(compressed)).encode()
+        + b"/Filter/FlateDecode>>\nstream\n"
+        + compressed
+        + b"\nendstream\nendobj\n%%EOF"
+    )
+
+
+def test_blank_gotenberg_pdf_with_only_clipping_paths_is_rejected(renderer: StubRenderer) -> None:
+    renderer.body = _minimal_pdf(b"0.1 w\nq 0 0.028 595.276 841.861 re\nW* n\nQ ")
+
+    with pytest.raises(RenderError, match="blank"):
+        convert_to_pdf(b"PK", settings_for(f"http://127.0.0.1:{renderer.server_port}"))
+
+
+def test_real_pdf_with_text_operator_is_accepted(renderer: StubRenderer) -> None:
+    valid_pdf = _minimal_pdf(b"BT /F1 12 Tf 72 720 Td (Xin chao) Tj ET")
+    renderer.body = valid_pdf
+
+    rendered = convert_to_pdf(b"PK", settings_for(f"http://127.0.0.1:{renderer.server_port}"))
+    assert rendered == valid_pdf

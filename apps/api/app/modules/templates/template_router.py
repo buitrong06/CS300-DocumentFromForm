@@ -244,10 +244,12 @@ def test_check_template(
 
 @router.post("/{template_id}/publish", response_model=TemplateDraftView)
 def publish_template_draft(
-    template_id: int, owner_id: CurrentUserId, db: Database
+    template_id: int, owner_id: CurrentUserId, db: Database, settings: AppSettings
 ) -> TemplateDraftView:
     try:
-        published = publish_template(db, owner_id, template_id)
+        published = publish_template(
+            db, owner_id, template_id, storage=get_object_store(settings)
+        )
     except TemplatePublishError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if published is None:
@@ -265,9 +267,12 @@ def create_one_off_personal_draft(
     request: CreateDraftRequest,
     owner_id: CurrentUserId,
     db: Database,
+    settings: AppSettings,
 ) -> DraftEditorView:
     try:
-        draft_id = finalize_one_off_personal_draft(db, owner_id, template_id, request.title)
+        draft_id = finalize_one_off_personal_draft(
+            db, owner_id, template_id, request.title, storage=get_object_store(settings)
+        )
     except TemplatePublishError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if draft_id is None:

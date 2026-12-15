@@ -228,10 +228,19 @@ def rule_failure_message(
             numeric = Decimal(value)
         except InvalidOperation:
             return None
-        if rule_type == "minimum" and numeric < Decimal(str(expected)):
-            return f"{field.label} phải lớn hơn hoặc bằng {expected}."
-        if rule_type == "maximum" and numeric > Decimal(str(expected)):
-            return f"{field.label} phải nhỏ hơn hoặc bằng {expected}."
+        if not numeric.is_finite():
+            return None
+        if rule_type in {"minimum", "maximum"}:
+            try:
+                threshold = Decimal(str(expected))
+            except InvalidOperation:
+                return None
+            if not threshold.is_finite():
+                return None
+            if rule_type == "minimum" and numeric < threshold:
+                return f"{field.label} phải lớn hơn hoặc bằng {expected}."
+            if rule_type == "maximum" and numeric > threshold:
+                return f"{field.label} phải nhỏ hơn hoặc bằng {expected}."
         if rule_type == "decimal_places" and isinstance(expected, int):
             exponent = numeric.as_tuple().exponent
             decimal_places = max(0, -exponent) if isinstance(exponent, int) else 0

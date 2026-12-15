@@ -36,7 +36,7 @@ from app.modules.templates.lifecycle import (
 from app.modules.templates.schemas import CandidateStatus, FillRequest
 from app.modules.templates.services.docx_filler import DocxFiller, DocxFillError
 from app.shared.errors import raise_api_error
-from app.shared.storage import ObjectStore, get_object_store
+from app.shared.storage import get_object_store, safe_delete_object
 
 
 @dataclass(frozen=True)
@@ -180,13 +180,6 @@ def _require_still_authorized(
         _verify_submission_render_access(
             db, user_id, submission_id, require_assigner=require_assigner
         )
-
-
-def _safe_delete_submission_object(store: ObjectStore, storage_key: str) -> None:
-    try:
-        store.delete(storage_key)
-    except Exception:
-        pass
 
 
 def render_submission(
@@ -391,10 +384,10 @@ def render_submission(
                 db.flush()
                 result = (snapshot.id, filename, artifact)
     except Exception:
-        _safe_delete_submission_object(store, artifact.storage_key)
+        safe_delete_object(store, artifact.storage_key)
         raise
     if cleanup_uploaded:
-        _safe_delete_submission_object(store, artifact.storage_key)
+        safe_delete_object(store, artifact.storage_key)
     return result
 
 

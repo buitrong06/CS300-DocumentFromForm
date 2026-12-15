@@ -190,3 +190,99 @@ def test_formats_money_values_with_vietnamese_separators_and_avoids_duplicate_un
     assert "Kinh phí dự kiến: 10.000.000 VND" in xml
     assert "Hỗ trợ thêm: 1.250.000,5 đồng" in xml
     assert "VND đồng" not in xml
+
+
+def test_fills_rich_text_on_tab_span_after_ppr_tab_stop() -> None:
+    source = docx_with_body(
+        '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9480"/></w:tabs></w:pPr>'
+        '<w:r><w:t xml:space="preserve">7. Địa chỉ: </w:t><w:tab/></w:r></w:p>'
+    )
+    generation = DocxAnalyzer().analyze(source, "tab-span.docx")
+    # pPr tab adds 1 offset + "7. Địa chỉ: " (12) => trailing w:tab is detected at [13, 14]
+    tab_field = generation.candidates[0].model_copy(
+        update={"status": CandidateStatus.ACCEPTED, "type": FieldType.LONG_TEXT}
+    )
+    generation.candidates = [tab_field]
+    tiptap = (
+        '{"type":"doc","content":[{"type":"paragraph",'
+        ' "content":[{"type":"text","text":"123 Lê Lợi"}]}]}'
+    )
+
+    output = DocxFiller().fill(source, generation, FillRequest(values={tab_field.id: tiptap}))
+    xml = word_document_text(output)
+    assert "7. Địa chỉ: " in xml
+    assert "123 Lê Lợi" in xml
+
+
+def test_fills_empty_table_cell_when_ppr_tab_shifts_text_node_offset() -> None:
+    source = docx_with_body(
+        "<w:tbl><w:tr>"
+        "<w:tc><w:p><w:r><w:t>STT</w:t></w:r></w:p></w:tc>"
+        '<w:tc><w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9480"/></w:tabs></w:pPr>'
+        "<w:r><w:t/></w:r></w:p></w:tc>"
+        "</w:tr></w:tbl>"
+    )
+    generation = DocxAnalyzer().analyze(source, "cell-tab-offset.docx")
+    field = generation.candidates[0].model_copy(update={"status": CandidateStatus.ACCEPTED})
+    generation.candidates = [field]
+
+    output = DocxFiller().fill(source, generation, FillRequest(values={field.id: "500000"}))
+    assert "500000" in word_document_text(output)
+
+    rich_field = field.model_copy(update={"type": FieldType.LONG_TEXT})
+    generation.candidates = [rich_field]
+    tiptap = (
+        '{"type":"doc","content":[{"type":"paragraph",'
+        ' "content":[{"type":"text","text":"Ghi chú mới"}]}]}'
+    )
+    rich_output = DocxFiller().fill(source, generation, FillRequest(values={rich_field.id: tiptap}))
+    assert "Ghi chú mới" in word_document_text(rich_output)
+
+
+def test_fills_rich_text_into_empty_or_tab_only_paragraph_without_text_runs() -> None:
+    source = docx_with_body(
+        "<w:tbl><w:tr>"
+        "<w:tc><w:p><w:r><w:t>Nội dung</w:t></w:r></w:p></w:tc>"
+        '<w:tc><w:p><w:pPr><w:rPr><w:sz w:val="26"/></w:rPr></w:pPr>'
+        "<w:r><w:rPr/></w:r></w:p></w:tc>"
+        "</w:tr></w:tbl>"
+        "<w:p><w:r><w:tab/></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "empty-cell-rich.docx")
+    cell_field = generation.candidates[0].model_copy(
+        update={"status": CandidateStatus.ACCEPTED, "type": FieldType.LONG_TEXT}
+    )
+    from app.modules.templates.schemas import DetectionMethod, FieldCandidate, SourceLocation
+
+    tab_only_block = generation.blocks[-1]
+    tab_field = FieldCandidate(
+        id="tab_only",
+        label="Tab only",
+        type=FieldType.LONG_TEXT,
+        status=CandidateStatus.ACCEPTED,
+        occurrences=[
+            SourceLocation(
+                block_id=tab_only_block.id,
+                start=0,
+                end=len(tab_only_block.text),
+                path=tab_only_block.path,
+                excerpt=tab_only_block.text,
+            )
+        ],
+        methods=[DetectionMethod.MANUAL],
+        confidence=1.0,
+    )
+    generation.candidates = [cell_field, tab_field]
+    tiptap = (
+        '{"type":"doc","content":[{"type":"paragraph",'
+        ' "content":[{"type":"text","text":"Nội dung cell"}]}]}'
+    )
+
+    output = DocxFiller().fill(
+        source,
+        generation,
+        FillRequest(values={cell_field.id: tiptap, tab_field.id: tiptap}),
+    )
+    xml = word_document_text(output)
+    assert xml.count("Nội dung cell") == 2
+

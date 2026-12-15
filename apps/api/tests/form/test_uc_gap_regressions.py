@@ -18,12 +18,14 @@ from docx.shared import Pt
 from fastapi.testclient import TestClient
 from lxml import etree
 
+from app.core.config import Settings, get_settings
 from app.core.models import TemplateField
 from app.modules.drafts.rich_text import (
     RichTextError,
     rich_text_to_word_runs,
     validate_rich_text,
 )
+from app.modules.rendering import service as rendering_service
 from app.modules.templates.lifecycle import build_supported_preset_docx
 from app.modules.templates.schemas import CandidateStatus, FieldType, FillRequest
 from app.modules.templates.services.docx_analyzer import NS, DocxAnalyzer
@@ -415,3 +417,478 @@ def test_an_ellipsis_inside_prose_is_not_a_blank() -> None:
     document.save(stream)
 
     assert DocxAnalyzer().analyze(stream.getvalue(), "t.docx").candidates == []
+
+
+@pytest.mark.parametrize(
+    ("rule_type", "expected"),
+    [("minimum", "not-a-number"), ("maximum", ""), ("minimum", None)],
+)
+def test_invalid_numeric_rule_threshold_does_not_crash_validation(
+    rule_type: str, expected: Any
+) -> None:
+    findings = validate_field(field("number", [{"rule_type": rule_type, "value": expected}]), "10")
+
+    assert findings == []
+
+
+def test_create_subtask_rejects_naive_due_at_instead_of_500(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import nullcontext
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from app.modules.tasks import subtasks_service
+
+    monkeypatch.setattr(subtasks_service, "_tx", lambda _db: nullcontext())
+    parent_access = SimpleNamespace(
+        assignment=SimpleNamespace(id=1, status="assigned", assignee_id=10, draft_id=5),
+        task=SimpleNamespace(id=2, template_id=3, due_at=None, workspace_id=1),
+        workspace=SimpleNamespace(id=1, name="WS"),
+        viewer_role="member",
+    )
+    monkeypatch.setattr(
+        subtasks_service, "_require_parent_access", lambda *_args, **_kwargs: parent_access
+    )
+    monkeypatch.setattr(subtasks_service, "require_can_assign", lambda *_args, **_kwargs: None)
+
+    req = subtasks_service.CreateSubtaskRequest(
+        workspace_id=1,
+        title="Subtask naive due date",
+        assignee_ids=[11],
+        editable_template_field_ids=[1],
+        readonly_template_field_ids=[],
+        due_at=datetime(2099, 12, 31, 12, 0),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        subtasks_service.create_subtask(
+            cast(Any, object()), user_id=10, parent_assignment_id=1, request=req
+        )
+
+    assert exc_info.value.status_code == 422
+
+
+def test_export_document_returns_422_when_snapshot_artifact_is_missing(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import nullcontext
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.core.db import get_db
+    from app.main import app
+    from app.modules.auth.dependencies import get_current_user_id
+    from app.modules.rendering import router as rendering_router
+    from app.modules.rendering.schemas import RenderSnapshotView
+
+    class FakeDb:
+        def begin(self) -> Any:
+            return nullcontext()
+
+    view = RenderSnapshotView(
+        id=99,
+        draft_id=1,
+        source_draft_version=1,
+        format="pdf",
+        purpose="final_export",
+        artifact_id=10,
+        sha256="0" * 64,
+        filename="out.pdf",
+        rendered_at=datetime.now(UTC),
+        content_url="/api/render-snapshots/99/content",
+    )
+    artifact = SimpleNamespace(
+        storage_key="render-snapshots/missing.pdf",
+        mime_type="application/pdf",
+        sha256="0" * 64,
+    )
+
+    monkeypatch.setattr(rendering_router, "export_draft", lambda *_args, **_kwargs: view)
+    monkeypatch.setattr(
+        rendering_router,
+        "get_owned_snapshot",
+        lambda *_args, **_kwargs: (SimpleNamespace(), artifact),
+    )
+    overrides: dict[Any, Any] = app.dependency_overrides
+    monkeypatch.setitem(overrides, get_db, lambda: FakeDb())
+    monkeypatch.setitem(overrides, get_current_user_id, lambda: 1)
+    monkeypatch.setitem(
+        overrides,
+        get_settings,
+        lambda: Settings(storage_local_dir=str(tmp_path)),
+    )
+
+    try:
+        with TestClient(app) as http:
+            resp = http.post(
+                "/api/drafts/1/exports",
+                json={"expected_version": 1, "format": "pdf", "purpose": "final_export"},
+            )
+        assert resp.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_publish_template_rejects_unfillable_bindings_with_422(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import nullcontext
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.core.db import get_db
+    from app.main import app
+    from app.modules.auth.dependencies import get_current_user_id
+    from app.modules.templates import lifecycle
+    from app.shared.storage import LocalObjectStore
+    from tests.templates.test_docx_analyzer import docx_with_body
+
+    source = docx_with_body(
+        '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9480"/></w:tabs></w:pPr>'
+        "<w:r><w:t/></w:r></w:p>"
+    )
+    store = LocalObjectStore(tmp_path)
+    store.put_bytes("template-sources/broken.docx", source, content_type=DOCX_MEDIA_TYPE)
+
+    template = SimpleNamespace(
+        id=47,
+        slug="broken-47",
+        name="Broken",
+        version=1,
+        status="draft",
+        source_type="uploaded_docx",
+        preset_id=None,
+        document_type_key=None,
+        source_artifact_id=1,
+        org_constants={},
+        is_one_off=False,
+        published_at=None,
+        created_at=datetime.now(UTC),
+        extraction_state={
+            "filename": "broken.docx",
+            "status": "ready",
+            "revision": 1,
+            "blocks": [
+                {
+                    "id": "body/p:0",
+                    "kind": "paragraph",
+                    "path": "body/p:0",
+                    "text": "\t",
+                }
+            ],
+            "candidates": [
+                {
+                    "id": "missing_block_field",
+                    "label": "Broken",
+                    "type": "short_text",
+                    "status": "accepted",
+                    "occurrences": [
+                        {
+                            "block_id": "body/p:0",
+                            "start": 0,
+                            "end": 1,
+                            "path": "body/p:0",
+                            "excerpt": "\t",
+                        }
+                    ],
+                    "methods": ["manual"],
+                    "confidence": 1.0,
+                }
+            ],
+        },
+    )
+    # Remove paragraph from the underlying DOCX so DocxFiller rejects fillability on publish.
+    stripped_source = docx_with_body("<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>")
+    store.put_bytes("template-sources/broken.docx", stripped_source, content_type=DOCX_MEDIA_TYPE)
+    artifact = SimpleNamespace(
+        original_filename="broken.docx",
+        sha256="a" * 64,
+        storage_key="template-sources/broken.docx",
+    )
+
+    class FakeDb:
+        def begin(self) -> Any:
+            return nullcontext()
+
+    monkeypatch.setattr(lifecycle, "owned_template", lambda *_args, **_kwargs: (template, artifact))
+    monkeypatch.setattr(lifecycle, "fields_for_template", lambda *_args, **_kwargs: [])
+    overrides: dict[Any, Any] = app.dependency_overrides
+    monkeypatch.setitem(overrides, get_db, lambda: FakeDb())
+    monkeypatch.setitem(overrides, get_current_user_id, lambda: 1)
+    monkeypatch.setitem(
+        overrides,
+        get_settings,
+        lambda: Settings(storage_local_dir=str(tmp_path)),
+    )
+
+    try:
+        with TestClient(app) as http:
+            resp = http.post("/api/templates/47/publish")
+        assert resp.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_export_draft_avoids_redundant_transaction_when_returning_snapshot(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import contextmanager
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.contracts.validation import GateDecision, ValidationResult
+    from app.modules.rendering.schemas import ExportRequest
+    from app.modules.rendering.service import export_draft
+    from app.shared.storage import LocalObjectStore
+
+    class CountingDb:
+        def __init__(self) -> None:
+            self.begin_calls = 0
+
+        @contextmanager
+        def begin(self) -> Any:
+            self.begin_calls += 1
+            yield
+
+        def get(self, *_args: Any, **_kwargs: Any) -> Any:
+            return SimpleNamespace(
+                id=1,
+                storage_key="template-sources/src.docx",
+                original_filename="Mau.docx",
+                sha256="a" * 64,
+            )
+
+    store = LocalObjectStore(tmp_path)
+    store.put_bytes(
+        "render-snapshots/canon.pdf", b"%PDF-cached", content_type="application/pdf"
+    )
+    snap = SimpleNamespace(
+        id=10,
+        draft_id=5,
+        source_draft_version=2,
+        format="pdf",
+        purpose="final_export",
+        rendered_at=datetime.now(UTC),
+    )
+    art = SimpleNamespace(
+        id=20,
+        storage_key="render-snapshots/canon.pdf",
+        original_filename="Mau-preview.pdf",
+        mime_type="application/pdf",
+        sha256="b" * 64,
+    )
+    accessible = SimpleNamespace(
+        draft=SimpleNamespace(id=5, version=2, field_values={}),
+        template=SimpleNamespace(
+            id=3, name="Mau", source_artifact_id=1, slug="mau", created_at=datetime.now(UTC)
+        ),
+        scope=None,
+    )
+    validation = ValidationResult(
+        draft_id=5,
+        draft_version=2,
+        checked_field_keys=[],
+        findings=[],
+        gate=GateDecision(
+            final_export_allowed=True, submit_allowed=True, blocking_codes=[], warning_codes=[]
+        ),
+    )
+
+    monkeypatch.setattr(rendering_service, "get_object_store", lambda _s: store)
+    monkeypatch.setattr(rendering_service, "resolve_accessible_draft", lambda *_a, **_k: accessible)
+    monkeypatch.setattr(rendering_service, "fields_for_template", lambda *_a, **_k: [])
+    monkeypatch.setattr(rendering_service, "validate_draft", lambda *_a, **_k: validation)
+    monkeypatch.setattr(rendering_service, "existing_snapshot", lambda *_a, **_k: (snap, art))
+    monkeypatch.setattr(rendering_service, "canonical_pdf_snapshot", lambda *_a, **_k: None)
+    monkeypatch.setattr(rendering_service, "generation_from_template", lambda *_a, **_k: object())
+
+    db = CountingDb()
+    view = export_draft(
+        cast(Any, db),
+        owner_id=1,
+        draft_id=5,
+        request=ExportRequest(expected_version=2, format="pdf", purpose="final_export"),
+        settings=Settings(storage_local_dir=str(tmp_path)),
+    )
+
+    assert view is not None
+    assert view.filename == "Mau-final.pdf"
+    assert db.begin_calls == 1
+
+
+def test_get_task_progress_batches_subtask_assignments_in_one_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import nullcontext
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.modules.tasks import service as task_service
+
+    now = datetime.now(UTC)
+    parent_task = SimpleNamespace(id=1, status="active", due_at=None, assigner_id=1)
+    access = SimpleNamespace(
+        task=parent_task,
+        capabilities=SimpleNamespace(can_view_progress=True),
+    )
+    parent_assignment = SimpleNamespace(
+        id=10,
+        task_id=1,
+        assignee_id=2,
+        status="assigned",
+        updated_at=now,
+        draft_id=100,
+        latest_submission_id=None,
+    )
+    subtasks = [
+        SimpleNamespace(id=101, status="active", due_at=None),
+        SimpleNamespace(id=102, status="active", due_at=None),
+        SimpleNamespace(id=103, status="active", due_at=None),
+    ]
+    sub_assignments = [
+        SimpleNamespace(task_id=101, status="submitted"),
+        SimpleNamespace(task_id=101, status="approved"),
+        SimpleNamespace(task_id=102, status="in_progress"),
+    ]
+
+    class BatchCheckDb:
+        def __init__(self) -> None:
+            self.scalar_queries = 0
+
+        def execute(self, *_args: Any, **_kwargs: Any) -> Any:
+            return SimpleNamespace(all=lambda: [(parent_assignment, "Assignee 2")])
+
+        def scalars(self, *_args: Any, **_kwargs: Any) -> list[Any]:
+            self.scalar_queries += 1
+            if self.scalar_queries == 1:
+                return subtasks
+            if self.scalar_queries == 2:
+                return sub_assignments
+            raise AssertionError(f"Expected 2 scalar queries, got {self.scalar_queries}")
+
+    monkeypatch.setattr(task_service, "_tx", lambda _db: nullcontext())
+    monkeypatch.setattr(task_service, "get_task_access", lambda *_a, **_k: access)
+
+    db = BatchCheckDb()
+    progress = task_service.get_task_progress(cast(Any, db), user_id=1, task_id=1)
+
+    assert db.scalar_queries == 2
+    assert [s.task_id for s in progress.subtasks] == [101, 102, 103]
+    assert progress.subtasks[0].counts_by_status["submitted"] == 1
+    assert progress.subtasks[0].counts_by_status["approved"] == 1
+    assert progress.subtasks[1].counts_by_status["in_progress"] == 1
+    assert sum(progress.subtasks[2].counts_by_status.values()) == 0
+
+
+def test_render_draft_ignores_cached_blank_pdf_and_rerenders(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import zlib
+    from contextlib import contextmanager
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.contracts.validation import GateDecision, ValidationResult
+    from app.modules.rendering.schemas import PreviewRequest
+    from app.modules.rendering.service import PDF_MEDIA_TYPE, RenderError, preview_draft
+    from app.shared.storage import LocalObjectStore
+    from tests.templates.test_docx_analyzer import docx_with_body
+
+    source_docx = docx_with_body("<w:p><w:r><w:t>{{f}}</w:t></w:r></w:p>")
+    gen = DocxAnalyzer().analyze(source_docx, "Mau.docx")
+    gen.candidates[0] = gen.candidates[0].model_copy(update={"status": CandidateStatus.ACCEPTED})
+    field_key = gen.candidates[0].id
+
+    compressed = zlib.compress(b"0.1 w\nq 0 0.028 595.276 841.861 re\nW* n\nQ ")
+    blank_pdf = (
+        b"%PDF-1.4\n1 0 obj\n<</Type/Page/Contents 2 0 R>>\nendobj\n"
+        b"2 0 obj\n<</Length "
+        + str(len(compressed)).encode()
+        + b"/Filter/FlateDecode>>\nstream\n"
+        + compressed
+        + b"\nendstream\nendobj\n%%EOF"
+    )
+    store = LocalObjectStore(tmp_path)
+    store.put_bytes("render-snapshots/old-blank.pdf", blank_pdf, content_type=PDF_MEDIA_TYPE)
+    store.put_bytes(
+        "template-sources/src.docx",
+        docx_with_body("<w:p><w:r><w:t>{{f}}</w:t></w:r></w:p>"),
+        content_type=DOCX_MEDIA_TYPE,
+    )
+
+    old_snap = SimpleNamespace(
+        id=10,
+        draft_id=5,
+        source_draft_version=2,
+        format="pdf",
+        purpose="preview",
+        rendered_at=datetime.now(UTC),
+    )
+    old_art = SimpleNamespace(
+        id=20,
+        storage_key="render-snapshots/old-blank.pdf",
+        original_filename="Mau-preview.pdf",
+        mime_type="application/pdf",
+        sha256="b" * 64,
+    )
+    accessible = SimpleNamespace(
+        draft=SimpleNamespace(id=5, version=2, field_values={field_key: "abc"}),
+        template=SimpleNamespace(
+            id=3, name="Mau", source_artifact_id=1, slug="mau", created_at=datetime.now(UTC)
+        ),
+        scope=None,
+    )
+    validation = ValidationResult(
+        draft_id=5,
+        draft_version=2,
+        checked_field_keys=[],
+        findings=[],
+        gate=GateDecision(
+            final_export_allowed=True, submit_allowed=True, blocking_codes=[], warning_codes=[]
+        ),
+    )
+
+    class FakeDb:
+        @contextmanager
+        def begin(self) -> Any:
+            yield
+
+        def get(self, *_args: Any, **_kwargs: Any) -> Any:
+            return SimpleNamespace(
+                id=1,
+                storage_key="template-sources/src.docx",
+                original_filename="Mau.docx",
+                sha256="a" * 64,
+            )
+
+    monkeypatch.setattr(rendering_service, "get_object_store", lambda _s: store)
+    monkeypatch.setattr(rendering_service, "resolve_accessible_draft", lambda *_a, **_k: accessible)
+    monkeypatch.setattr(rendering_service, "fields_for_template", lambda *_a, **_k: [])
+    monkeypatch.setattr(rendering_service, "validate_draft", lambda *_a, **_k: validation)
+    monkeypatch.setattr(
+        rendering_service, "existing_snapshot", lambda *_a, **_k: (old_snap, old_art)
+    )
+    monkeypatch.setattr(rendering_service, "canonical_pdf_snapshot", lambda *_a, **_k: None)
+    monkeypatch.setattr(rendering_service, "generation_from_template", lambda *_a, **_k: gen)
+
+    called_convert = False
+
+    def fail_if_converted(*_args: Any, **_kwargs: Any) -> bytes:
+        nonlocal called_convert
+        called_convert = True
+        raise RenderError("re-render triggered")
+
+    monkeypatch.setattr(rendering_service, "convert_to_pdf", fail_if_converted)
+
+    with pytest.raises(RenderError, match="re-render triggered"):
+        preview_draft(
+            cast(Any, FakeDb()),
+            owner_id=1,
+            draft_id=5,
+            request=PreviewRequest(expected_version=2),
+            settings=Settings(storage_local_dir=str(tmp_path)),
+        )
+    assert called_convert is True
