@@ -27,13 +27,17 @@ export function WorkspaceTasksList({ workspace }: WorkspaceTasksListProps) {
   // A new loader identity (workspace or any filter) restarts the prefetch feed.
   const load = useCallback(
     (cursor: string | null, signal: AbortSignal) =>
-      listWorkspaceTasks(workspace.id, {
-        status: statusFilter || undefined,
-        assignment_status: assignmentStatus || undefined,
-        overdue: overdueOnly ? true : undefined,
-        cursor,
-        limit: PAGE_ITEMS,
-      }, signal),
+      listWorkspaceTasks(
+        workspace.id,
+        {
+          status: statusFilter || undefined,
+          assignment_status: assignmentStatus || undefined,
+          overdue: overdueOnly ? true : undefined,
+          cursor,
+          limit: PAGE_ITEMS,
+        },
+        signal,
+      ),
     [workspace.id, statusFilter, assignmentStatus, overdueOnly],
   );
   // The demo feed pages through the same engine: /mock honours `limit` and `cursor`.
@@ -53,9 +57,14 @@ export function WorkspaceTasksList({ workspace }: WorkspaceTasksListProps) {
           </h2>
           {demoMode && <MockBadge />}
         </div>
-        <Link className="fapp-btn fapp-btn-primary" to={`/app/workspaces/${workspace.id}/tasks/new`}>
-          Giao việc mới
-        </Link>
+        {workspace.capabilities.can_assign && (
+          <Link
+            className="fapp-btn fapp-btn-primary"
+            to={`/app/workspaces/${workspace.id}/tasks/new`}
+          >
+            Giao việc mới
+          </Link>
+        )}
       </div>
 
       <div className="tsk-controls">
