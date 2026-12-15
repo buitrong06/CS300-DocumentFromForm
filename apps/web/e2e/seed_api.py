@@ -24,25 +24,26 @@ PLAIN_URL = os.environ.get(
 )
 DATABASE_URL = PLAIN_URL.replace("postgresql://", "postgresql+psycopg://", 1)
 if not DATABASE_URL.rsplit("/", 1)[-1].endswith("e2e"):
-    sys.exit(f"Refusing to wipe a database whose name does not end with 'e2e': {PLAIN_URL}")
+    sys.exit(
+        f"Refusing to wipe a database whose name does not end with 'e2e': {PLAIN_URL}"
+    )
 
 os.environ["DATABASE_URL"] = DATABASE_URL
 os.environ["AUTH_DEV_BYPASS"] = "true"
 os.environ.setdefault("APP_ENV", "test")
 
-import uvicorn  # noqa: E402
-from sqlalchemy import create_engine  # noqa: E402
-from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
-
-from app.core.db import Base  # noqa: E402
-from app.core.models import Submission, SubmissionReview  # noqa: E402
-from app.main import app  # noqa: E402
-from app.modules.notifications.events import emit_task_comment_created  # noqa: E402
-from app.modules.submissions import apply_service  # noqa: E402
-from app.modules.tasks import scope as scope_module  # noqa: E402
-from tests.apply_inbox.conftest import _field_scope_double, _is_unimplemented  # noqa: E402
-from tests.apply_inbox.test_inbox import seed_all_event_types  # noqa: E402
-from tests.fixtures.workspace_workflow import seed_workflow_scenario  # noqa: E402
+import uvicorn
+from app.core.db import Base
+from app.core.models import Submission, SubmissionReview
+from app.main import app
+from app.modules.notifications.events import emit_task_comment_created
+from app.modules.submissions import apply_service
+from app.modules.tasks import scope as scope_module
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+from tests.apply_inbox.conftest import _field_scope_double, _is_unimplemented
+from tests.apply_inbox.test_inbox import seed_all_event_types
+from tests.fixtures.workspace_workflow import seed_workflow_scenario
 
 
 def seed(sessions: sessionmaker[Session]) -> None:
@@ -93,7 +94,9 @@ def main() -> None:
     Base.metadata.create_all(engine)
     seed(sessionmaker(engine, autoflush=False, expire_on_commit=False))
 
-    if _is_unimplemented(cast(Callable[..., object], scope_module.resolve_task_field_scope)):
+    if _is_unimplemented(
+        cast(Callable[..., object], scope_module.resolve_task_field_scope)
+    ):
         scope_module.resolve_task_field_scope = _field_scope_double
         apply_service.resolve_task_field_scope = _field_scope_double
 

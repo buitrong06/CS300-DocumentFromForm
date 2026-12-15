@@ -8,7 +8,6 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-import app.core.model_registry  # noqa: F401
 from app.core.config import get_settings
 from app.core.db import Base
 from app.core.models import User
@@ -20,7 +19,9 @@ def build_schema_database_url(base_url: str, schema: str = E2E_SCHEMA) -> str:
     parts = urlsplit(base_url)
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
     query["options"] = f"-csearch_path={schema}"
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+    return urlunsplit(
+        (parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)
+    )
 
 
 def main(argv: list[str]) -> int:

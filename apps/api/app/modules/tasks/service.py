@@ -5,6 +5,10 @@ from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime
 from typing import Any, cast
 
+from pydantic import Field
+from sqlalchemy import and_, exists, or_, select
+from sqlalchemy.orm import Session, aliased
+
 from app.contracts._base import ContractModel, EntityId
 from app.contracts.workspace_workflow import (
     AssignmentStatus,
@@ -40,9 +44,6 @@ from app.shared.pagination import (
     build_page,
     decode_cursor,
 )
-from pydantic import Field
-from sqlalchemy import and_, exists, or_, select
-from sqlalchemy.orm import Session, aliased
 
 ALL_ASSIGNMENT_STATUSES: tuple[AssignmentStatus, ...] = (
     "assigned",
