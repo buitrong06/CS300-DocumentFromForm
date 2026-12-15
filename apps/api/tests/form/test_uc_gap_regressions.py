@@ -18,7 +18,7 @@ from docx.shared import Pt
 from fastapi.testclient import TestClient
 from lxml import etree
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 from app.core.models import TemplateField
 from app.modules.drafts.rich_text import (
     RichTextError,
@@ -512,11 +512,12 @@ def test_export_document_returns_422_when_snapshot_artifact_is_missing(
         "get_owned_snapshot",
         lambda *_args, **_kwargs: (SimpleNamespace(), artifact),
     )
-    monkeypatch.setitem(app.dependency_overrides, get_db, lambda: FakeDb())
-    monkeypatch.setitem(app.dependency_overrides, get_current_user_id, lambda: 1)
+    overrides: dict[Any, Any] = app.dependency_overrides
+    monkeypatch.setitem(overrides, get_db, lambda: FakeDb())
+    monkeypatch.setitem(overrides, get_current_user_id, lambda: 1)
     monkeypatch.setitem(
-        app.dependency_overrides,
-        rendering_router.get_settings,
+        overrides,
+        get_settings,
         lambda: Settings(storage_local_dir=str(tmp_path)),
     )
 
@@ -541,7 +542,7 @@ def test_publish_template_rejects_unfillable_bindings_with_422(
     from app.core.db import get_db
     from app.main import app
     from app.modules.auth.dependencies import get_current_user_id
-    from app.modules.templates import lifecycle, template_router
+    from app.modules.templates import lifecycle
     from app.shared.storage import LocalObjectStore
     from tests.templates.test_docx_analyzer import docx_with_body
 
@@ -614,11 +615,12 @@ def test_publish_template_rejects_unfillable_bindings_with_422(
 
     monkeypatch.setattr(lifecycle, "owned_template", lambda *_args, **_kwargs: (template, artifact))
     monkeypatch.setattr(lifecycle, "fields_for_template", lambda *_args, **_kwargs: [])
-    monkeypatch.setitem(app.dependency_overrides, get_db, lambda: FakeDb())
-    monkeypatch.setitem(app.dependency_overrides, get_current_user_id, lambda: 1)
+    overrides: dict[Any, Any] = app.dependency_overrides
+    monkeypatch.setitem(overrides, get_db, lambda: FakeDb())
+    monkeypatch.setitem(overrides, get_current_user_id, lambda: 1)
     monkeypatch.setitem(
-        app.dependency_overrides,
-        template_router.get_settings,
+        overrides,
+        get_settings,
         lambda: Settings(storage_local_dir=str(tmp_path)),
     )
 
