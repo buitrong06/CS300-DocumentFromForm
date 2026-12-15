@@ -237,3 +237,25 @@ def test_gcs_object_store_and_settings_validation(monkeypatch: pytest.MonkeyPatc
         assert get_object_store(gcs_settings) is get_object_store(gcs_settings)
     finally:
         storage_module._cached_gcs_store.cache_clear()
+
+
+def test_safe_delete_object_logs_warning_and_does_not_raise(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class FailingStore:
+        def put_bytes(self, storage_key: str, data: bytes, *, content_type: str) -> None:
+            raise NotImplementedError
+
+        def get_bytes(self, storage_key: str) -> bytes:
+            raise NotImplementedError
+
+        def exists(self, storage_key: str) -> bool:
+            return False
+
+        def delete(self, storage_key: str) -> None:
+            raise RuntimeError(f"cannot delete {storage_key}")
+
+    with caplog.at_level("WARNING"):
+        storage_module.safe_delete_object(FailingStore(), "render-snapshots/orphan.pdf")
+
+    assert "render-snapshots/orphan.pdf" in caplog.text

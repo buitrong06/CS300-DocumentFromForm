@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -749,12 +750,15 @@ def get_task_progress(
                     .order_by(Task.id.asc())
                 )
             )
+            subtask_ids = [subtask.id for subtask in visible_subtasks]
+            sub_assignments_by_task: dict[int, list[TaskAssignment]] = defaultdict(list)
+            if subtask_ids:
+                for sub_a in db.scalars(
+                    select(TaskAssignment).where(TaskAssignment.task_id.in_(subtask_ids))
+                ):
+                    sub_assignments_by_task[sub_a.task_id].append(sub_a)
             for subtask in visible_subtasks:
-                sub_assignments = list(
-                    db.scalars(
-                        select(TaskAssignment).where(TaskAssignment.task_id == subtask.id)
-                    )
-                )
+                sub_assignments = sub_assignments_by_task[subtask.id]
                 sub_counts = _empty_counts()
                 sub_overdue = 0
                 for sub_a in sub_assignments:

@@ -33,6 +33,7 @@ from app.core.models import (
 from app.modules.notifications.events import emit_assignment_created, emit_task_assigned
 from app.modules.tasks.access import AssignmentAccess, get_assignment_access
 from app.modules.tasks.scope import resolve_task_field_scope
+from app.modules.tasks.service import _validate_due_at
 from app.modules.workspaces.policy import require_can_assign
 from app.shared.errors import FieldError, raise_api_error
 from app.shared.pagination import (
@@ -321,6 +322,7 @@ def create_subtask(
                 )
             ],
         )
+    _validate_due_at(request.due_at, datetime.now(UTC))
 
     with _tx(db):
         access = _require_parent_access(db, user_id, parent_assignment_id, require_assignee=True)

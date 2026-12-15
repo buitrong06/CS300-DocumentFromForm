@@ -5,7 +5,11 @@ import { defineConfig } from "@playwright/test";
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? "postgresql://docfill:docfill@127.0.0.1:55432/docfill_e2e";
 const API_DIR = path.resolve(import.meta.dirname, "../api");
-const PYTHON = process.env.E2E_PYTHON ?? path.join(API_DIR, ".venv/bin/python");
+const PYTHON =
+  process.env.E2E_PYTHON ??
+  (process.platform === "win32"
+    ? path.join(API_DIR, ".venv/Scripts/python.exe")
+    : path.join(API_DIR, ".venv/bin/python"));
 
 /**
  * Browser E2E for the Group B Apply tab and Inbox (TV5).
@@ -42,7 +46,7 @@ export default defineConfig({
       url: "http://localhost:5173",
       timeout: 60_000,
       reuseExistingServer: !process.env.CI,
-      env: { VITE_API_BASE: "http://localhost:8000" },
+      env: { VITE_API_BASE: "http://localhost:8000", VITE_AUTH_MODE: "dev" },
     },
   ],
 });

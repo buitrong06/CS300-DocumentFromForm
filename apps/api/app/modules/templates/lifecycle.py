@@ -28,12 +28,14 @@ from app.modules.templates.schemas import (
     FieldCandidate,
     FieldRules,
     FieldType,
+    FillRequest,
     FormGeneration,
     GenerationPatch,
     Instruction,
     SourceLocation,
 )
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
+from app.modules.templates.services.docx_filler import DocxFiller, DocxFillError
 from app.modules.templates.store import FormGenerationStore, RevisionConflict
 from app.shared.storage import ObjectStore, coerce_object_store
 
@@ -304,7 +306,50 @@ def test_fill(
     return generation, source
 
 
-def _validate_reviewed_fields(template: DocumentTemplate, artifact: FileArtifact) -> None:
+def _sample_fill_values(accepted: list[FieldCandidate]) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for field in accepted:
+        if DetectionMethod.CHECKBOX in field.methods:
+            values[field.id] = "checked"
+        elif field.type is FieldType.DATE:
+            values[field.id] = "2026-01-15"
+        elif field.type in {FieldType.NUMBER, FieldType.MONEY}:
+            values[field.id] = "1000"
+        elif field.type is FieldType.CHOICE and field.options:
+            values[field.id] = field.options[0].value
+        elif field.type is FieldType.LONG_TEXT:
+            values[field.id] = (
+                '{"type":"doc","content":[{"type":"paragraph",'
+                '"content":[{"type":"text","text":"x"}]}]}'
+            )
+        else:
+            values[field.id] = "x"
+    return values
+
+
+def _validate_docx_fillability(
+    storage: Path | ObjectStore, storage_key: str, generation: FormGeneration
+) -> None:
+    source = load_source(storage, storage_key)
+    accepted = [
+        candidate
+        for candidate in generation.candidates
+        if candidate.status is CandidateStatus.ACCEPTED
+    ]
+    try:
+        DocxFiller().fill(
+            source,
+            generation,
+            FillRequest(values=_sample_fill_values(accepted)),
+            allow_missing_required=True,
+        )
+    except DocxFillError as exc:
+        raise TemplatePublishError(str(exc)) from exc
+
+
+def _validate_reviewed_fields(
+    template: DocumentTemplate, artifact: FileArtifact
+) -> FormGeneration:
     generation = generation_from_template(template, artifact)
     if generation is None:
         raise TemplatePublishError("The Template has no reviewed field configuration")
@@ -325,11 +370,31 @@ def _validate_reviewed_fields(template: DocumentTemplate, artifact: FileArtifact
         validate_accepted_bindings(generation.blocks, accepted)
     except BindingError as exc:
         raise TemplatePublishError(str(exc)) from exc
+    return generation
 
 
 def publish_template(
-    db: Session, owner_id: int, template_id: int
+    db: Session,
+    owner_id: int,
+    template_id: int,
+    *,
+    storage: Path | ObjectStore | None = None,
 ) -> TemplateDraftView | None:
+    with db.begin():
+        row = owned_template(db, owner_id, template_id)
+        if row is None:
+            return None
+        template, artifact = row
+        if template.is_one_off:
+            raise TemplatePublishError(
+                "One-off personal documents cannot be published to the template library"
+            )
+        if template.status == "published":
+            return template_view(db, template, artifact)
+        generation = _validate_reviewed_fields(template, artifact)
+        storage_key = artifact.storage_key
+    if storage is not None:
+        _validate_docx_fillability(storage, storage_key, generation)
     with db.begin():
         row = owned_template(db, owner_id, template_id, for_update=True)
         if row is None:
@@ -348,11 +413,38 @@ def publish_template(
 
 
 def finalize_one_off_personal_draft(
-    db: Session, owner_id: int, template_id: int, title: str
+    db: Session,
+    owner_id: int,
+    template_id: int,
+    title: str,
+    *,
+    storage: Path | ObjectStore | None = None,
 ) -> int | None:
     trimmed_title = title.strip()
     if not trimmed_title:
         raise TemplatePublishError("Personal document title must not be empty")
+    with db.begin():
+        row = owned_template(db, owner_id, template_id)
+        if row is None:
+            return None
+        template, artifact = row
+        if not template.is_one_off:
+            raise TemplatePublishError(
+                "Only one-off personal documents can create a one-off personal Draft"
+            )
+        existing_draft_id = db.scalar(
+            select(DocumentDraft.id)
+            .where(DocumentDraft.template_id == template.id)
+            .limit(1)
+        )
+        if existing_draft_id is not None:
+            raise TemplatePublishError(
+                "A Draft has already been created for this one-off personal document"
+            )
+        generation = _validate_reviewed_fields(template, artifact)
+        storage_key = artifact.storage_key
+    if storage is not None:
+        _validate_docx_fillability(storage, storage_key, generation)
     with db.begin():
         row = owned_template(db, owner_id, template_id, for_update=True)
         if row is None:

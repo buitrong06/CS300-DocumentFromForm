@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import subprocess
 import tempfile
 import threading
+import zlib
 from collections.abc import Callable
 from io import BytesIO
 from pathlib import Path
@@ -29,7 +31,12 @@ from app.modules.templates.lifecycle import (
 from app.modules.templates.schemas import FillRequest
 from app.modules.templates.services.docx_filler import DocxFiller, DocxFillError
 from app.modules.validation.service import validate_draft
-from app.shared.storage import ObjectStore, coerce_object_store, get_object_store
+from app.shared.storage import (
+    ObjectStore,
+    coerce_object_store,
+    get_object_store,
+    safe_delete_object,
+)
 
 DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 PDF_MEDIA_TYPE = "application/pdf"
@@ -64,7 +71,9 @@ def fields_for_template(db: Session, template_id: int) -> list[TemplateField]:
     )
 
 
-def snapshot_view(snapshot: RenderSnapshot, artifact: FileArtifact) -> RenderSnapshotView:
+def snapshot_view(
+    snapshot: RenderSnapshot, artifact: FileArtifact, *, filename: str | None = None
+) -> RenderSnapshotView:
     return RenderSnapshotView(
         id=snapshot.id,
         draft_id=snapshot.draft_id or 0,
@@ -73,7 +82,7 @@ def snapshot_view(snapshot: RenderSnapshot, artifact: FileArtifact) -> RenderSna
         purpose=snapshot.purpose,
         artifact_id=artifact.id,
         sha256=artifact.sha256,
-        filename=artifact.original_filename,
+        filename=filename or artifact.original_filename,
         rendered_at=snapshot.rendered_at,
         content_url=f"/api/render-snapshots/{snapshot.id}/content",
     )
@@ -135,7 +144,7 @@ def export_draft(
     request: ExportRequest,
     settings: Settings,
 ) -> RenderSnapshotView | None:
-    view = render_draft(
+    return render_draft(
         db,
         owner_id,
         draft_id,
@@ -143,16 +152,6 @@ def export_draft(
         format_name=request.format,
         purpose=request.purpose,
         settings=settings,
-    )
-    if view is None:
-        return None
-    with db.begin():
-        accessible = resolve_accessible_draft(db, owner_id, draft_id)
-        if accessible is None:
-            return None
-        template = accessible.template
-    return view.model_copy(
-        update={"filename": export_filename(template.name, request.purpose, request.format)}
     )
 
 
@@ -210,18 +209,19 @@ def render_draft(
         template_name = template.name
         draft_version = draft.version
 
+    requested_filename = export_filename(template_name, purpose, format_name)
     stale_artifact_ids: set[int] = set()
     if existing is not None:
         existing_snap, existing_art = existing
         if store.exists(existing_art.storage_key):
-            return snapshot_view(existing_snap, existing_art)
+            return snapshot_view(existing_snap, existing_art, filename=requested_filename)
         stale_artifact_ids.add(existing_art.id)
 
     if canonical is not None:
         canon_snap, canon_art = canonical
         if canon_art.id not in stale_artifact_ids and store.exists(canon_art.storage_key):
             if canon_snap.purpose == purpose:
-                return snapshot_view(canon_snap, canon_art)
+                return snapshot_view(canon_snap, canon_art, filename=requested_filename)
             with db.begin():
                 locked_check = resolve_accessible_draft(db, owner_id, draft_id, for_update=True)
                 if locked_check is None:
@@ -232,7 +232,7 @@ def render_draft(
                     )
                 already = existing_snapshot(db, draft_id, draft_version, format_name, purpose)
                 if already is not None and already[1].id not in stale_artifact_ids:
-                    return snapshot_view(*already)
+                    return snapshot_view(*already, filename=requested_filename)
                 reference = RenderSnapshot(
                     draft_id=draft_id,
                     source_draft_version=draft_version,
@@ -242,7 +242,7 @@ def render_draft(
                 )
                 db.add(reference)
                 db.flush()
-                return snapshot_view(reference, canon_art)
+                return snapshot_view(reference, canon_art, filename=requested_filename)
         stale_artifact_ids.add(canon_art.id)
 
     try:
@@ -294,7 +294,12 @@ def render_draft(
             else:
                 shared = (
                     reuse_canonical_pdf(
-                        db, draft_id, draft_version, purpose, ignore_artifact_ids=stale_artifact_ids
+                        db,
+                        draft_id,
+                        draft_version,
+                        purpose,
+                        ignore_artifact_ids=stale_artifact_ids,
+                        filename=requested_filename,
                     )
                     if format_name == "pdf" and purpose != "draft_export"
                     else None
@@ -316,10 +321,10 @@ def render_draft(
                     db.flush()
                     result = snapshot_view(snapshot, artifact)
     except Exception:
-        _safe_delete_object(store, artifact.storage_key)
+        safe_delete_object(store, artifact.storage_key)
         raise
     if cleanup_uploaded:
-        _safe_delete_object(store, artifact.storage_key)
+        safe_delete_object(store, artifact.storage_key)
     return result
 
 
@@ -339,6 +344,7 @@ def reuse_canonical_pdf(
     purpose: str,
     *,
     ignore_artifact_ids: set[int] | None = None,
+    filename: str | None = None,
 ) -> RenderSnapshotView | None:
     """Point this purpose at a freshly committed preview/final PDF row, if any."""
     canonical = canonical_pdf_snapshot(db, draft_id, version)
@@ -348,7 +354,7 @@ def reuse_canonical_pdf(
     if ignore_artifact_ids and artifact.id in ignore_artifact_ids:
         return None
     if snapshot.purpose == purpose:
-        return snapshot_view(snapshot, artifact)
+        return snapshot_view(snapshot, artifact, filename=filename)
     reference = RenderSnapshot(
         draft_id=draft_id,
         source_draft_version=version,
@@ -358,7 +364,7 @@ def reuse_canonical_pdf(
     )
     db.add(reference)
     db.flush()
-    return snapshot_view(reference, artifact)
+    return snapshot_view(reference, artifact, filename=filename)
 
 
 def existing_snapshot(
@@ -392,13 +398,6 @@ def canonical_pdf_snapshot(
         )
         .order_by(RenderSnapshot.id.desc())
     ).first()
-
-
-def _safe_delete_object(store: ObjectStore, storage_key: str) -> None:
-    try:
-        store.delete(storage_key)
-    except Exception:
-        pass
 
 
 def write_artifact(
@@ -446,9 +445,33 @@ def convert_to_pdf(
         if still_wanted is not None:
             still_wanted()  # the queue wait may have outlived the requested version
         render = _run_render_service if settings.render_service_url else _run_libreoffice
-        return render(docx, settings)
+        pdf = render(docx, settings)
+        if _is_blank_pdf(pdf):
+            raise RenderError("The PDF renderer produced a blank document. Please try again.")
+        return pdf
     finally:
         _conversion_slots.release()
+
+
+_PDF_STREAM_RE = re.compile(rb"stream\r?\n(.*?)\r?\nendstream", re.S)
+_PDF_VISIBLE_OP_RE = re.compile(
+    rb"(?:^|[\s\])>])(?:Tj|TJ|Do|BI|f\*|B\*|b\*|[SsfFBb])(?:\s|$)|(?:^|\s)[\'\"](?:\s|$)"
+)
+
+
+def _is_blank_pdf(pdf: bytes) -> bool:
+    if b"/Page" not in pdf or b"endobj" not in pdf:
+        return False
+    for raw in _PDF_STREAM_RE.findall(pdf):
+        try:
+            decoded = zlib.decompress(raw)
+        except zlib.error:
+            decoded = raw
+        if decoded.lstrip().startswith((b"<?xpacket", b"<x:xmpmeta")):
+            continue
+        if _PDF_VISIBLE_OP_RE.search(decoded):
+            return False
+    return True
 
 
 def _run_render_service(docx: bytes, settings: Settings) -> bytes:

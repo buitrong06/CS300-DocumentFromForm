@@ -68,23 +68,23 @@ def export_document(
 ) -> Response:
     try:
         snapshot = export_draft(db, owner_id, draft_id, request, settings)
+        if snapshot is None:
+            raise HTTPException(status_code=404, detail="Draft not found")
+        with db.begin():
+            row = get_owned_snapshot(db, owner_id, snapshot.id)
+            if row is None:
+                raise HTTPException(status_code=404, detail="Rendered artifact not found")
+            _, artifact = row
+            storage_key = artifact.storage_key
+            mime_type = artifact.mime_type
+            sha256 = artifact.sha256
+        content = read_snapshot_content(get_object_store(settings), storage_key)
     except RenderConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except FinalExportBlockedError as exc:
         raise HTTPException(status_code=422, detail=exc.validation.model_dump()) from exc
     except RenderError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if snapshot is None:
-        raise HTTPException(status_code=404, detail="Draft not found")
-    with db.begin():
-        row = get_owned_snapshot(db, owner_id, snapshot.id)
-        if row is None:
-            raise HTTPException(status_code=404, detail="Rendered artifact not found")
-        _, artifact = row
-        storage_key = artifact.storage_key
-        mime_type = artifact.mime_type
-        sha256 = artifact.sha256
-    content = read_snapshot_content(get_object_store(settings), storage_key)
     filename = quote(snapshot.filename, safe="")
     return Response(
         content=content,
