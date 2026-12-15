@@ -1,0 +1,15 @@
+# Preset mẫu 4 - Khổ giấy ngang (quy ước để kiểm thử renderer và import, không phải thể thức chính thức).
+# ND30 chỉ cho phép khổ ngang với phần bảng biểu (page_rules.landscape_allowed_for: table_sections).
+meta:
+  id: kiem-thu-kho-ngang
+  name: "Kiểm thử - khổ giấy ngang"
+  extends: nd30-2020
+  authored_by: sample
+  provenance: { kind: convention, note: "Chỉ để kiểm thử; ND30 chỉ cho phép khổ ngang với bảng biểu." }
+
+core:
+  page:
+    orientation: landscape
+    margin: { top: 15, bottom: 15, left: 20, right: 15 }
+  styles:
+    body: { size: 13, size_allowed: [13, 13] }

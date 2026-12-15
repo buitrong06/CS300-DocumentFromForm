@@ -54,6 +54,12 @@ Thumbs.db
 # Playwright
 test-results/
 playwright-report/
+<<<<<<< HEAD
 .agents/
 skills-lock.json
 /reports
+=======
+.agents
+skills-lock.json
+reports
+>>>>>>> main

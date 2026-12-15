@@ -42,6 +42,7 @@ export interface FieldRules {
   maximum?: number | null;
   decimal_places?: number | null;
   currency?: string | null;
+  format?: string | null;
 }
 
 export interface FieldCandidate {
@@ -116,6 +117,53 @@ export interface TemplateFieldView {
   semantic_criteria: Record<string, unknown>[];
 }
 
+export type ComposerFieldType = "long_text" | "short_text" | "money" | "date" | "number" | "choice";
+export type HeadingStyle = "default" | "none" | "muc_la_ma" | "dieu" | "khoan";
+export type ToggleMode = "default" | "absent" | "fixed" | "optional_field" | "required_field";
+
+export interface BlockToggleSpec {
+  mode: ToggleMode;
+  fixed_lines: string[];
+}
+
+export interface BodyFieldItem {
+  kind: "field";
+  key: string;
+  label: string;
+  field_type: ComposerFieldType;
+  required: boolean;
+  prefix?: string | null;
+  drop_if_empty?: boolean;
+  currency?: string | null;
+  instruction?: string | null;
+  options?: string[];
+  min_length?: number | null;
+  max_length?: number | null;
+}
+
+export interface BodyFixedItem {
+  kind: "fixed";
+  text: string;
+}
+
+export interface BodySectionSpec {
+  id: string;
+  title: string;
+  items: Array<BodyFieldItem | BodyFixedItem>;
+}
+
+export interface PresetTemplateComposition {
+  can_cu: BlockToggleSpec;
+  kinh_gui: BlockToggleSpec;
+  tham_quyen_ban_hanh: BlockToggleSpec;
+  theo_de_nghi: BlockToggleSpec;
+  noi_nhan_fixed: string[];
+  noi_nhan_fillable: boolean;
+  ho_ten_fixed: string | null;
+  heading_style: HeadingStyle;
+  body_sections: BodySectionSpec[];
+}
+
 export interface TemplateDraft {
   id: number;
   slug: string;
@@ -127,6 +175,7 @@ export interface TemplateDraft {
   document_type_key: string | null;
   source_artifact_id: number | null;
   org_constants: Record<string, unknown>;
+  preset_composition?: PresetTemplateComposition | null;
   is_one_off?: boolean;
   published_at: string | null;
   review: FormGeneration | null;
@@ -141,11 +190,104 @@ export interface FormattingPresetOption {
   document_type_keys: string[];
 }
 
+export interface PresetFieldView {
+  key: string;
+  label: string;
+  type: FieldType;
+  required: boolean;
+  min_length: number | null;
+  format_description: string | null;
+  instruction: string | null;
+}
+
+export interface PresetOrgConstant {
+  key: string;
+  label: string;
+  required: boolean;
+  placeholder: string;
+  help: string;
+  allowed_prefixes?: string[];
+}
+
+export interface PresetOutlineItem {
+  role: string;
+  label: string;
+  text: string;
+}
+
+export interface PresetDocumentType {
+  key: string;
+  name: string;
+  ten_loai: string | null;
+  abbr: string | null;
+  kind: string;
+  outline: PresetOutlineItem[];
+  fields: PresetFieldView[];
+  org_constants: PresetOrgConstant[];
+  noi_nhan_defaults: string[];
+  supports_no_parent_agency: boolean;
+  default_heading_style?: HeadingStyle;
+  default_body_sections?: BodySectionSpec[];
+}
+
+export interface PresetStyleView {
+  role: string;
+  label: string;
+  tier: "core" | "advanced";
+  properties: Record<string, unknown>;
+}
+
+export interface PresetRuleView {
+  role: string;
+  label: string;
+  description: string;
+}
+
+export interface PresetSemanticCriterion {
+  id: string;
+  applies_to: string[];
+  check_at: string;
+  criterion: string;
+}
+
+export interface PresetManualCheck {
+  id: string;
+  note: string;
+}
+
+export interface PresetDetail {
+  id: number;
+  slug: string;
+  name: string;
+  version: number;
+  is_builtin: boolean;
+  page: {
+    size?: string;
+    orientation?: string;
+    margin?: Record<string, number>;
+    margin_allowed?: Record<string, number[]>;
+  };
+  font: { family?: string; encoding?: string; color?: string };
+  styles: PresetStyleView[];
+  decorations: PresetRuleView[];
+  format_rules: PresetRuleView[];
+  document_types: PresetDocumentType[];
+  semantic_criteria: PresetSemanticCriterion[];
+  manual_checks: PresetManualCheck[];
+}
+
+export interface PresetPreview {
+  document_type_key: string;
+  html: string;
+  fields: PresetFieldView[];
+}
+
 export interface CreatePresetTemplateRequest {
   preset_id: number;
   document_type_key: string;
   name: string;
   org_constants: Record<string, string>;
+  composition?: PresetTemplateComposition;
 }
 
 export interface SampleTemplate {
@@ -154,4 +296,77 @@ export interface SampleTemplate {
   title: string;
   description: string;
   kind: string;
+}
+
+export interface PresetStyleValues {
+  size?: number;
+  case?: string;
+  bold?: boolean;
+  italic?: boolean;
+  align?: string;
+  first_line_indent?: number;
+  space_before_pt?: number;
+  space_after_pt?: number;
+  line_spacing?: number;
+  fixed_text?: string;
+  optional?: boolean;
+}
+
+export interface PresetCoreValues {
+  page: {
+    size?: string;
+    orientation?: string;
+    margin: Record<string, number | null | undefined>;
+  };
+  font: { family?: string; color?: string };
+  styles: Record<string, PresetStyleValues>;
+}
+
+export interface PresetEvidenceEntry {
+  kind: string;
+  quote?: string;
+  locator?: string;
+  confidence?: number;
+  review?: string;
+  [key: string]: unknown;
+}
+
+export interface PresetImportFlag {
+  path: string;
+  level: "missing" | "uncertain" | "info";
+  message: string;
+}
+
+export interface PresetImport {
+  filename: string;
+  sha256: string;
+  suggested_name: string;
+  core: PresetCoreValues;
+  advanced: Record<string, unknown>;
+  evidence: Record<string, PresetEvidenceEntry>;
+  flags: PresetImportFlag[];
+  unsupported: string[];
+  detected_roles: string[];
+  missing_roles: string[];
+}
+
+export interface CreatePresetRequest {
+  name: string;
+  base_preset_id: number | null;
+  core: PresetCoreValues;
+  advanced: Record<string, unknown>;
+  evidence: Record<string, PresetEvidenceEntry>;
+}
+
+export interface DraftPresetPreviewRequest {
+  base_preset_id: number | null;
+  core: PresetCoreValues;
+  advanced: Record<string, unknown>;
+  document_type_key: string;
+  org_constants: Record<string, string>;
+}
+
+export interface PresetIssue {
+  path: string;
+  message: string;
 }

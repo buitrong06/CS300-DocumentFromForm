@@ -20,6 +20,7 @@ from app.modules.rendering.service import (
     DOCX_MEDIA_TYPE,
     PDF_MEDIA_TYPE,
     RenderError,
+    artifact_is_usable,
     convert_to_pdf,
     output_filename,
     read_snapshot_content,
@@ -35,7 +36,7 @@ from app.modules.templates.lifecycle import (
 from app.modules.templates.schemas import CandidateStatus, FillRequest
 from app.modules.templates.services.docx_filler import DocxFiller, DocxFillError
 from app.shared.errors import raise_api_error
-from app.shared.storage import ObjectStore, get_object_store
+from app.shared.storage import get_object_store, safe_delete_object
 
 
 @dataclass(frozen=True)
@@ -181,13 +182,6 @@ def _require_still_authorized(
         )
 
 
-def _safe_delete_submission_object(store: ObjectStore, storage_key: str) -> None:
-    try:
-        store.delete(storage_key)
-    except Exception:
-        pass
-
-
 def render_submission(
     db: Session,
     user_id: int,
@@ -254,13 +248,13 @@ def render_submission(
     stale_artifact_ids: set[int] = set()
     if cached is not None:
         cached_snap, cached_art = cached
-        if store.exists(cached_art.storage_key):
+        if artifact_is_usable(store, cached_art):
             return cached_snap.id, filename, cached_art
         stale_artifact_ids.add(cached_art.id)
 
     if canonical is not None:
         canon_snap, canon_art = canonical
-        if canon_art.id not in stale_artifact_ids and store.exists(canon_art.storage_key):
+        if canon_art.id not in stale_artifact_ids and artifact_is_usable(store, canon_art):
             if canon_snap.purpose == purpose:
                 return canon_snap.id, filename, canon_art
             with db.begin():
@@ -390,10 +384,10 @@ def render_submission(
                 db.flush()
                 result = (snapshot.id, filename, artifact)
     except Exception:
-        _safe_delete_submission_object(store, artifact.storage_key)
+        safe_delete_object(store, artifact.storage_key)
         raise
     if cleanup_uploaded:
-        _safe_delete_submission_object(store, artifact.storage_key)
+        safe_delete_object(store, artifact.storage_key)
     return result
 
 

@@ -313,6 +313,46 @@
   flex-shrink: 0;
 }
 
+.preset-composer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.preset-composer-grid > .pa04-review-panel > .pa04-review-scroll {
+  padding: 20px 22px 28px;
+}
+
+.pa04-shell.is-composer .pa04-page-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin-bottom: 16px;
+  padding: 8px 0 12px;
+  background: #f6f7fb;
+}
+
+@media (min-width: 981px) {
+  .preset-composer-grid > .pa04-source-preview {
+    position: sticky;
+    top: 128px;
+    max-height: calc(100dvh - 144px);
+    overflow: hidden;
+  }
+
+  .preset-composer-grid > .pa04-source-preview .pa04-preview-scroll {
+    overflow: auto;
+    max-height: calc(100dvh - 224px);
+  }
+}
+
+@media (max-width: 980px) {
+  .preset-composer-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Two equal columns that fill the row in both authoring states:
    State 1 (is-selecting) = field selection + form preview;
    State 2 (is-configuring) = form preview (left) + field configuration (right). */
@@ -1299,4 +1339,28 @@
   .fapp-source-options {
     grid-template-columns: 1fr;
   }
+}
+
+.pa04-hint {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: #5b6b7b;
+}
+
+.pa04-hint a,
+.pa04-link-button {
+  color: #4f38c7;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pa04-link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  width: auto !important;
+  min-height: 0 !important;
 }

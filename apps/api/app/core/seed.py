@@ -32,11 +32,22 @@ from app.shared.storage import ObjectStore, coerce_object_store, get_object_stor
 
 PRESET_EXAMPLE_PATH = REPO_ROOT / "docs" / "analysis-and-design" / "preset_example.yaml"
 SEED_TEMPLATE_FIELD_KEYS = frozenset(
-    {"trich_yeu", "kinh_gui", "noi_dung_de_xuat", "kinh_phi_du_kien", "noi_nhan"}
+    {
+        "so_ky_hieu",
+        "dia_danh",
+        "ngay_ban_hanh",
+        "trich_yeu",
+        "kinh_gui",
+        "noi_dung_de_xuat",
+        "kinh_phi_du_kien",
+        "noi_nhan",
+        "ho_ten",
+    }
 )
 SEED_TEMPLATE_ORG_CONSTANTS = {
     "governing_org": "ĐẠI HỌC QUỐC GIA TP. HCM",
     "issuing_org": "TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN",
+    "signer_title": "HIỆU TRƯỞNG",
 }
 
 
@@ -231,9 +242,14 @@ def seed_baseline_data(session: Session) -> dict[str, int]:
             SEED_TEMPLATE_ORG_CONSTANTS,
             core=preset.core,
             advanced=preset.advanced,
+            document_types=preset.document_types,
         )
         generation = apply_preset_field_defaults(
-            DocxAnalyzer().analyze(source, "to-trinh-nd30-sample.docx"), "to_trinh"
+            DocxAnalyzer().analyze(source, "to-trinh-nd30-sample.docx"),
+            "to_trinh",
+            org_constants=SEED_TEMPLATE_ORG_CONSTANTS,
+            advanced=preset.advanced,
+            document_types=preset.document_types,
         )
         generation.id = template_slug
         generation.status = "ready"
@@ -280,7 +296,7 @@ def seed_baseline_data(session: Session) -> dict[str, int]:
             title="Tờ trình đề xuất kế hoạch hoạt động học kỳ 1",
             is_personal=True,
             field_values={
-                "trich_yeu": "Về việc phê duyệt kế hoạch hoạt động học thuật học kỳ 1",
+                "trich_yeu": "phê duyệt kế hoạch hoạt động học thuật học kỳ 1",
                 "noi_dung_de_xuat": "",
                 "kinh_phi_du_kien": "5000000",
             },

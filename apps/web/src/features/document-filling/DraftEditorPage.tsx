@@ -276,8 +276,10 @@ export function DraftEditorPage() {
         createdUrl = URL.createObjectURL(result.blob);
         setPreviewBlobUrl(createdUrl);
       })
-      .catch(() => {
-        if (!cancelled) setPreviewBlobUrl(null);
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setPreviewBlobUrl(null);
+        setPreviewError(`Không tải được bản xem trước PDF: ${errorMessage(error)}`);
       });
     return () => {
       cancelled = true;

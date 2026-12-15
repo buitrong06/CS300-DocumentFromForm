@@ -90,10 +90,18 @@ def test_preset_generator_applies_selected_core_and_role_styles() -> None:
     assert document.paragraphs[0].runs[0].font.size == Pt(15)
     assert document.paragraphs[0].runs[0].font.bold is True
     assert document.paragraphs[0].runs[0].font.italic is True
-    assert document.paragraphs[0]._p.pPr is not None
-    borders = document.paragraphs[0]._p.pPr.find(qn("w:pBdr"))
+    # The rule is its own thin paragraph so shortening it never wraps the title text.
+    title_ppr = document.paragraphs[0]._p.pPr
+    assert title_ppr is None or title_ppr.find(qn("w:pBdr")) is None
+    rule = document.paragraphs[1]
+    assert rule.text == ""
+    rule_ppr = rule._p.pPr
+    assert rule_ppr is not None
+    borders = rule_ppr.find(qn("w:pBdr"))
     assert borders is not None
     assert borders.find(qn("w:bottom")) is not None
+    assert rule.paragraph_format.left_indent is not None
+    assert rule.paragraph_format.left_indent > 0  # length 0.4 < the text line
 
 
 def test_preset_template_uses_typed_review_defaults_for_known_slots(
@@ -121,7 +129,7 @@ def test_preset_template_uses_typed_review_defaults_for_known_slots(
             "preset_id": preset_id,
             "document_type_key": "to_trinh",
             "name": "Tờ trình có Field chuẩn",
-            "org_constants": {},
+            "org_constants": {"issuing_org": "TRƯỜNG X", "signer_title": "HIỆU TRƯỞNG"},
         },
     )
 

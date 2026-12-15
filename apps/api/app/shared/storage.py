@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Mapping
 from functools import lru_cache
@@ -18,6 +19,17 @@ from app.core.config import Settings
 
 class ObjectNotFoundError(FileNotFoundError):
     """Raised when a storage_key does not exist in the configured ObjectStore."""
+
+
+logger = logging.getLogger(__name__)
+
+
+def safe_delete_object(store: ObjectStore, storage_key: str) -> None:
+    """Delete a stale or orphaned storage object without masking the primary error."""
+    try:
+        store.delete(storage_key)
+    except Exception:
+        logger.warning("Failed to delete storage object %s", storage_key, exc_info=True)
 
 
 class S3BodyProtocol(Protocol):

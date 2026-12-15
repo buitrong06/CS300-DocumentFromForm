@@ -3,13 +3,33 @@ import { Link, matchPath, Navigate, Route, Routes, useLocation, useParams } from
 import { Sidebar } from './components/Sidebar';
 import { OverviewScreen } from './screens/OverviewScreen';
 import { AssignTaskScreen } from './screens/AssignTaskScreen';
+<<<<<<< HEAD
 import { PresetsScreen } from './screens/PresetsScreen';
 import { ProfileScreen } from './screens/AccountScreens';
+=======
+import { TeamScreen } from './screens/TeamScreen';
+import { ProfileScreen, WorkspaceScreen } from './screens/AccountScreens';
+>>>>>>> main
 import { useAuth, userInitials } from '../features/auth/useAuth';
 
 const TemplateImportPage = lazy(async () => {
   const module = await import('../features/template-authoring/TemplateImportPage');
   return { default: module.TemplateImportPage };
+});
+
+const PresetsPage = lazy(async () => {
+  const module = await import('../features/presets/PresetsPage');
+  return { default: module.PresetsPage };
+});
+
+const PresetImportPage = lazy(async () => {
+  const module = await import('../features/presets/PresetImportPage');
+  return { default: module.PresetImportPage };
+});
+
+const PresetDetailPage = lazy(async () => {
+  const module = await import('../features/presets/PresetDetailPage');
+  return { default: module.PresetDetailPage };
 });
 
 const LibraryPage = lazy(async () => {
@@ -89,7 +109,12 @@ const META_BY_PATH: Record<string, PageMeta> = {
   '/app/overview': { breadcrumb: 'Workspace / Tổng quan', title: 'Tổng quan' },
   '/app/workspaces': { breadcrumb: 'Không gian làm việc', title: 'Không gian làm việc', sub: 'Quản lý Workspace, thành viên và công việc được giao.' },
   '/app/tasks': { breadcrumb: 'Công việc / Việc của tôi', title: 'Việc của tôi', sub: 'Theo dõi các công việc được giao và tiến độ nộp bài.' },
+<<<<<<< HEAD
   '/app/tasks/assign': { breadcrumb: 'Công việc / Giao việc', title: 'Giao việc' },
+=======
+  '/app/tasks/assign': { breadcrumb: 'Công việc / Giao việc', title: 'Giao việc', sub: 'Gửi biểu mẫu kèm bộ tài liệu cho người nhận.' },
+  '/app/presets/import': { breadcrumb: 'Workspace / Preset / Import', title: 'Import preset', sub: 'Đọc định dạng từ DOCX mẫu, kiểm tra từng giá trị rồi lưu vào thư viện.' },
+>>>>>>> main
   '/app/presets': { breadcrumb: 'Workspace / Preset', title: 'Thư viện preset', sub: 'Quy chuẩn định dạng để tạo mẫu và dựng file xuất.' },
   '/app/inbox': { breadcrumb: 'Thông báo', title: 'Thông báo', sub: 'Cập nhật giao việc, bài nộp, duyệt, hủy việc và thảo luận.' },
   '/app/profile': { breadcrumb: 'Tài khoản / Hồ sơ', title: 'Hồ sơ cá nhân', sub: 'Quản lý thông tin tài khoản và workspace.' },
@@ -97,6 +122,13 @@ const META_BY_PATH: Record<string, PageMeta> = {
 
 function resolvePageMeta(pathname: string): PageMeta {
   if (META_BY_PATH[pathname]) return META_BY_PATH[pathname];
+  if (matchPath('/app/presets/:presetId', pathname)) {
+    return {
+      breadcrumb: 'Workspace / Preset / Chi tiết',
+      title: 'Chi tiết preset',
+      sub: 'Quy cách trang, kiểu chữ, loại văn bản và bản xem trước trước khi tạo mẫu.',
+    };
+  }
   if (matchPath('/app/workspaces/:workspaceId/tasks/new', pathname)) {
     return { breadcrumb: 'Không gian làm việc / Giao việc', title: 'Giao việc mới' };
   }
@@ -166,10 +198,18 @@ export function FigmaApp() {
               <Route path="tasks/check" element={<Navigate to="/app/tasks" replace />} />
               <Route path="tasks/export" element={<Navigate to="/app/tasks" replace />} />
               <Route path="tasks/:taskId/submissions/:submissionId" element={<SubmissionDetailPage />} />
+<<<<<<< HEAD
               <Route path="tasks/:taskId" element={<TaskPage />} />
               <Route path="presets" element={<PresetsScreen />} />
               {/* The group screen now lives inside each Workspace: keep old bookmarks working. */}
               <Route path="team" element={<Navigate to="/app/workspaces" replace />} />
+=======
+              <Route path="tasks/:taskId" element={<TaskDetailPage />} />
+              <Route path="presets" element={<PresetsPage />} />
+              <Route path="presets/import" element={<PresetImportPage />} />
+              <Route path="presets/:presetId" element={<PresetDetailPage />} />
+              <Route path="team" element={<TeamScreen onNotify={notify} />} />
+>>>>>>> main
               <Route path="inbox" element={<InboxPage />} />
               <Route path="workspace" element={<Navigate to="/app/workspaces" replace />} />
               <Route path="profile" element={<ProfileScreen />} />

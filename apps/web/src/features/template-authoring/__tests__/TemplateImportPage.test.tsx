@@ -5,21 +5,42 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+<<<<<<< HEAD
 import { click, createTestView } from "../../workspaces/__tests__/dom";
 import { createOneOffDraft, getTemplate, getTemplateSourcePreview, listAvailablePresets } from "../api";
+=======
+import { presetDetailFixture } from "../../presets/__tests__/fixtures";
+import { click, createTestView, typeText } from "../../workspaces/__tests__/dom";
+import {
+  createOneOffDraft,
+  createPresetTemplate,
+  downloadTemplateSource,
+  getPresetDetail,
+  getTemplate,
+  getTemplateSourcePreview,
+  listAvailablePresets,
+  previewPresetDocumentType,
+  publishTemplate,
+  updatePresetComposition,
+} from "../api";
+>>>>>>> main
 import type { TemplateDraft } from "../formGeneration";
 import { TemplateImportPage } from "../TemplateImportPage";
 
 vi.mock("../api", () => ({
   createOneOffDraft: vi.fn(),
   createPresetTemplate: vi.fn(),
+  downloadTemplateSource: vi.fn(),
+  getPresetDetail: vi.fn(),
   getTemplate: vi.fn(),
   getTemplateSourcePreview: vi.fn(),
   listAvailablePresets: vi.fn(),
+  previewPresetDocumentType: vi.fn(),
   publishTemplate: vi.fn(),
   saveTemplateReview: vi.fn(),
   testCheckTemplate: vi.fn(),
   testFillTemplate: vi.fn(),
+  updatePresetComposition: vi.fn(),
   uploadTemplate: vi.fn(),
 }));
 
@@ -202,8 +223,195 @@ describe("TemplateImportPage", () => {
     expect(view.container.textContent).toContain("Opened Draft 42");
   });
 
+<<<<<<< HEAD
   it("shows field list + preview in State 1 and swaps in the configuration panel in State 2", async () => {
     vi.mocked(getTemplate).mockResolvedValue(makeDraftTemplate("accepted"));
+=======
+  it("builds a Template from any preset document type with its own organisation constants", async () => {
+    vi.mocked(listAvailablePresets).mockResolvedValue([
+      {
+        id: 3,
+        slug: "nd30-2020",
+        name: presetDetailFixture.name,
+        version: 1,
+        document_type_keys: ["quyet_dinh", "cong_van"],
+      },
+    ]);
+    vi.mocked(getPresetDetail).mockResolvedValue(presetDetailFixture);
+    vi.mocked(previewPresetDocumentType).mockResolvedValue({
+      document_type_key: "quyet_dinh",
+      html: "<div>preview</div>",
+      fields: [],
+    });
+    vi.mocked(createPresetTemplate).mockResolvedValue(makeDraftTemplate("accepted"));
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/new?preset=3&type=quyet_dinh"]}>
+        <TemplateImportPage />
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const typeSelect = view.element<HTMLSelectElement>('select[aria-label="Loại văn bản"]');
+    expect(typeSelect.value).toBe("quyet_dinh");
+    expect([...typeSelect.options].map((option) => option.value)).toEqual([
+      "quyet_dinh",
+      "cong_van",
+    ]);
+    expect(view.container.textContent).toContain("Các trường sẽ có trong mẫu (1)");
+
+    const inputs = [...view.container.querySelectorAll<HTMLInputElement>("input")];
+    const byPlaceholder = (placeholder: string) =>
+      inputs.find((input) => input.placeholder === placeholder) as HTMLInputElement;
+    await typeText(
+      view.element<HTMLInputElement>("input[required]"),
+      "Quyết định bổ nhiệm",
+    );
+    await typeText(byPlaceholder("TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN"), "TRƯỜNG X");
+    await click(view.element<HTMLInputElement>('input[type="checkbox"]'));
+    expect(byPlaceholder("ĐẠI HỌC QUỐC GIA TP. HCM").disabled).toBe(true);
+
+    await act(async () => {
+      view.element<HTMLFormElement>("form").requestSubmit();
+    });
+
+    expect(createPresetTemplate).toHaveBeenCalledWith({
+      preset_id: 3,
+      document_type_key: "quyet_dinh",
+      name: "Quyết định bổ nhiệm",
+      org_constants: { issuing_org: "TRƯỜNG X", no_parent_agency: "true" },
+    });
+  });
+
+  it("sends a signing prefix plus an optional unit as signer_authority", async () => {
+    const detail = {
+      ...presetDetailFixture,
+      document_types: presetDetailFixture.document_types.map((type) =>
+        type.key === "quyet_dinh"
+          ? {
+              ...type,
+              org_constants: [
+                ...type.org_constants,
+                {
+                  key: "signer_authority",
+                  label: "Quyền hạn người ký",
+                  required: false,
+                  placeholder: "KT.",
+                  help: "Tiền tố và đơn vị.",
+                  allowed_prefixes: ["TM.", "KT."],
+                },
+              ],
+            }
+          : type,
+      ),
+    };
+    vi.mocked(listAvailablePresets).mockResolvedValue([
+      {
+        id: 3,
+        slug: "nd30-2020",
+        name: presetDetailFixture.name,
+        version: 1,
+        document_type_keys: ["quyet_dinh", "cong_van"],
+      },
+    ]);
+    vi.mocked(getPresetDetail).mockResolvedValue(detail);
+    vi.mocked(previewPresetDocumentType).mockResolvedValue({
+      document_type_key: "quyet_dinh",
+      html: "<div>preview</div>",
+      fields: [],
+    });
+    vi.mocked(createPresetTemplate).mockResolvedValue(makeDraftTemplate("accepted"));
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/new?preset=3&type=quyet_dinh"]}>
+        <TemplateImportPage />
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const prefix = view.element<HTMLSelectElement>('select[aria-label="Tiền tố quyền hạn"]');
+    expect([...prefix.options].map((option) => option.value)).toEqual(["", "TM.", "KT."]);
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+    await act(async () => {
+      setter?.call(prefix, "TM.");
+      prefix.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await typeText(
+      view.element<HTMLInputElement>('input[aria-label="Đơn vị hoặc cấp trên"]'),
+      "BAN THƯỜNG VỤ",
+    );
+    await typeText(view.element<HTMLInputElement>("input[required]"), "Quyết định ký thay");
+    await typeText(
+      view.element<HTMLInputElement>('input[placeholder="TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN"]'),
+      "TRƯỜNG X",
+    );
+
+    await act(async () => {
+      view.element<HTMLFormElement>("form").requestSubmit();
+    });
+
+    expect(createPresetTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        org_constants: expect.objectContaining({ signer_authority: "TM. BAN THƯỜNG VỤ" }),
+      }),
+    );
+  });
+
+  it("edits a preset template in the composer and downloads the blank frame", async () => {
+    const presetTemplate = {
+      ...makeDraftTemplate("accepted"),
+      source_type: "preset" as const,
+      preset_id: 3,
+      document_type_key: "quyet_dinh",
+      org_constants: { issuing_org: "TRƯỜNG X" },
+      preset_composition: null,
+    };
+    vi.mocked(getTemplate).mockResolvedValue(presetTemplate);
+    vi.mocked(getPresetDetail).mockResolvedValue({
+      ...presetDetailFixture,
+      document_types: presetDetailFixture.document_types.map((type) =>
+        type.key === "quyet_dinh"
+          ? {
+              ...type,
+              default_heading_style: "none",
+              default_body_sections: [
+                {
+                  id: "noi_dung",
+                  title: "Nội dung",
+                  items: [
+                    {
+                      kind: "field" as const,
+                      key: "noi_dung",
+                      label: "Nội dung quyết định",
+                      field_type: "long_text" as const,
+                      required: true,
+                      prefix: "",
+                      drop_if_empty: false,
+                      currency: null,
+                      instruction: "",
+                      options: [],
+                      min_length: null,
+                      max_length: null,
+                    },
+                  ],
+                },
+              ],
+            }
+          : type,
+      ),
+    });
+    vi.mocked(downloadTemplateSource).mockResolvedValue({
+      blob: new Blob(["docx"]),
+      filename: "khung.docx",
+      headers: new Headers(),
+    });
+    const saved = { ...presetTemplate, preset_composition: null };
+    vi.mocked(updatePresetComposition).mockResolvedValue(saved);
+>>>>>>> main
 
     await view.render(
       <MemoryRouter initialEntries={["/app/forms/7"]}>
@@ -214,6 +422,7 @@ describe("TemplateImportPage", () => {
     );
     await act(async () => {
       await Promise.resolve();
+<<<<<<< HEAD
     });
 
     // State 1: field list + preview, no configuration, no highlight.
@@ -244,4 +453,177 @@ describe("TemplateImportPage", () => {
       view.container.querySelector('.pa04-field-row[aria-pressed="true"]'),
     ).not.toBeNull();
   });
+=======
+      await Promise.resolve();
+    });
+
+    expect(view.container.textContent).toContain("Thông tin cơ quan và người ký");
+    expect(view.element<HTMLInputElement>("input[aria-label='Nhãn trường']").value).toBe(
+      "Nội dung quyết định",
+    );
+    expect(view.container.textContent).not.toContain("Đánh dấu vị trí thủ công");
+    expect(view.container.querySelectorAll(".preset-composer-grid article")).toHaveLength(1);
+
+    await click(view.button("Áp dụng khung"));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(updatePresetComposition).toHaveBeenCalledWith(
+      7,
+      { issuing_org: "TRƯỜNG X" },
+      expect.objectContaining({
+        body_sections: [
+          expect.objectContaining({
+            id: "noi_dung",
+            items: [expect.objectContaining({ kind: "field", key: "noi_dung", label: "Nội dung quyết định" })],
+          }),
+        ],
+      }),
+    );
+
+    await click(view.button("Tải khung .docx"));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(downloadTemplateSource).toHaveBeenCalledWith(7);
+  });
+
+  it("sends starter composition on creation and auto-applies dirty composer edits before publish", async () => {
+    const starterDetail = {
+      ...presetDetailFixture,
+      document_types: presetDetailFixture.document_types.map((type) =>
+        type.key === "quyet_dinh"
+          ? {
+              ...type,
+              default_heading_style: "dieu" as const,
+              default_body_sections: [
+                {
+                  id: "dieu_1",
+                  title: "Phê duyệt",
+                  items: [
+                    {
+                      kind: "field" as const,
+                      key: "noi_dung_1",
+                      label: "Nội dung điều 1",
+                      field_type: "long_text" as const,
+                      required: true,
+                      prefix: "",
+                      drop_if_empty: false,
+                      currency: null,
+                      instruction: "",
+                      options: [],
+                      min_length: null,
+                      max_length: null,
+                    },
+                  ],
+                },
+              ],
+            }
+          : type,
+      ),
+    };
+    vi.mocked(listAvailablePresets).mockResolvedValue([
+      {
+        id: 3,
+        slug: "nd30-2020",
+        name: starterDetail.name,
+        version: 1,
+        document_type_keys: ["quyet_dinh", "cong_van"],
+      },
+    ]);
+    vi.mocked(getPresetDetail).mockResolvedValue(starterDetail);
+    vi.mocked(previewPresetDocumentType).mockResolvedValue({
+      document_type_key: "quyet_dinh",
+      html: "<div>preview</div>",
+      fields: [],
+    });
+    const createdTemplate: TemplateDraft = {
+      ...makeDraftTemplate("accepted"),
+      source_type: "preset",
+      preset_id: 3,
+      document_type_key: "quyet_dinh",
+      org_constants: { issuing_org: "TRƯỜNG X" },
+      preset_composition: {
+        can_cu: { mode: "default", fixed_lines: [] },
+        kinh_gui: { mode: "default", fixed_lines: [] },
+        tham_quyen_ban_hanh: { mode: "default", fixed_lines: [] },
+        theo_de_nghi: { mode: "default", fixed_lines: [] },
+        noi_nhan_fixed: [],
+        noi_nhan_fillable: true,
+        ho_ten_fixed: null,
+        heading_style: "dieu",
+        body_sections: starterDetail.document_types[0]!.default_body_sections!,
+      },
+    };
+    vi.mocked(createPresetTemplate).mockResolvedValue(createdTemplate);
+    vi.mocked(getTemplate).mockResolvedValue(createdTemplate);
+    vi.mocked(updatePresetComposition).mockResolvedValue(createdTemplate);
+    vi.mocked(publishTemplate).mockResolvedValue({ ...createdTemplate, status: "published" });
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/new?preset=3&type=quyet_dinh"]}>
+        <Routes>
+          <Route path="/app/forms/new" element={<TemplateImportPage />} />
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await typeText(view.element<HTMLInputElement>("input[required]"), "Quyết định mới");
+    await typeText(
+      view.element<HTMLInputElement>('input[placeholder="TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN"]'),
+      "TRƯỜNG X",
+    );
+    await act(async () => {
+      view.element<HTMLFormElement>("form").requestSubmit();
+      await Promise.resolve();
+    });
+
+    expect(createPresetTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        composition: expect.objectContaining({
+          heading_style: "dieu",
+          body_sections: [expect.objectContaining({ id: "dieu_1" })],
+        }),
+      }),
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(view.container.textContent).toContain("cuối mỗi dòng “;”; dòng cuối “.”");
+
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    await typeText(
+      view.element<HTMLInputElement>("input[aria-label='Nhãn trường']"),
+      "Nội dung đã sửa",
+    );
+    expect(view.container.textContent).toContain("Chưa áp dụng khung");
+
+    await click(view.button("Xuất bản Mẫu biểu"));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(updatePresetComposition).toHaveBeenCalledWith(
+      7,
+      { issuing_org: "TRƯỜNG X" },
+      expect.objectContaining({
+        body_sections: [
+          expect.objectContaining({
+            items: [expect.objectContaining({ label: "Nội dung đã sửa" })],
+          }),
+        ],
+      }),
+    );
+    expect(publishTemplate).toHaveBeenCalledWith(7);
+    confirmSpy.mockRestore();
+  });
+
+>>>>>>> main
 });

@@ -1,0 +1,46 @@
+# Preset mẫu 1 - ND30, hồ sơ cỡ chữ nhỏ.
+# Nguồn: `advanced.constraints.size_consistency.profiles.small` trong preset_example.yaml
+# (nhóm A 12 pt, nhóm B 13 pt).
+# Chỉ ghi phần khác với preset gốc; phần còn lại kế thừa từ nd30-2020.
+meta:
+  id: nd30-co-nho
+  name: "ND30 - cỡ chữ nhỏ (12/13 pt)"
+  extends: nd30-2020
+  authored_by: sample
+  provenance: { kind: regulation, note: "advanced.constraints.size_consistency.profiles.small trong preset_example.yaml." }
+
+core:
+  styles:
+    quoc_hieu:          { size: 12 }
+    co_quan_chu_quan:   { size: 12 }
+    co_quan_ban_hanh:   { size: 12 }
+    trich_yeu_cong_van: { size: 12 }
+    tieu_ngu:           { size: 13 }
+    dia_danh_ngay:      { size: 13 }
+    ten_loai:           { size: 13 }
+    trich_yeu:          { size: 13 }
+    can_cu:             { size: 13 }
+    body:               { size: 13 }
+    kinh_gui:           { size: 13 }
+    quyen_han:          { size: 13 }
+    chuc_vu:            { size: 13 }
+    ho_ten:             { size: 13 }
+    so_trang:           { size: 13 }
+    dieu:               { size: 13 }
+    khoan:              { size: 13 }
+    khoan_co_tieu_de:   { size: 13 }
+    diem:               { size: 13 }
+    phan_label:         { size: 13 }
+    phan_title:         { size: 13 }
+    chuong_label:       { size: 13 }
+    chuong_title:       { size: 13 }
+    muc_label:          { size: 13 }
+    muc_title:          { size: 13 }
+    tieu_muc_label:     { size: 13 }
+    tieu_muc_title:     { size: 13 }
+    muc_la_ma:          { size: 13 }
+
+advanced:
+  styles:
+    phu_luc_title: { size: 13 }
+    phu_luc_chi_dan: { size: 13 }

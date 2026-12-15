@@ -2,16 +2,67 @@ import { apiDownload, apiJson, apiText } from "../../shared/api/http";
 import type { DraftEditor } from "../document-filling/types";
 import type {
   ContentCheck,
+  CreatePresetRequest,
   CreatePresetTemplateRequest,
+  DraftPresetPreviewRequest,
   FieldCandidate,
   FormGeneration,
   FormattingPresetOption,
+  PresetDetail,
+  PresetImport,
+  PresetPreview,
+  PresetTemplateComposition,
   TemplateDraft,
   TemplateSummary,
 } from "./formGeneration";
 
 export async function listAvailablePresets(): Promise<FormattingPresetOption[]> {
   return apiJson<FormattingPresetOption[]>("/api/presets");
+}
+
+export async function getPresetDetail(presetId: number): Promise<PresetDetail> {
+  return apiJson<PresetDetail>(`/api/presets/${presetId}`);
+}
+
+export async function previewPresetDocumentType(
+  presetId: number,
+  documentTypeKey: string,
+  orgConstants: Record<string, string>,
+): Promise<PresetPreview> {
+  return apiJson<PresetPreview>(`/api/presets/${presetId}/preview`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ document_type_key: documentTypeKey, org_constants: orgConstants }),
+  });
+}
+
+export async function importPresetDocx(file: File): Promise<PresetImport> {
+  return apiJson<PresetImport>("/api/presets/import", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "X-Filename": encodeURIComponent(file.name),
+    },
+    body: file,
+  });
+}
+
+export async function savePreset(request: CreatePresetRequest): Promise<PresetDetail> {
+  return apiJson<PresetDetail>("/api/presets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+}
+
+export async function previewDraftPreset(
+  request: DraftPresetPreviewRequest,
+): Promise<PresetPreview> {
+  return apiJson<PresetPreview>("/api/presets/draft-preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
 }
 
 export async function getTemplate(templateId: number): Promise<TemplateDraft> {
@@ -66,6 +117,22 @@ export async function saveTemplateReview(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ revision, candidates }),
   });
+}
+
+export async function updatePresetComposition(
+  templateId: number,
+  orgConstants: Record<string, string>,
+  composition: PresetTemplateComposition,
+): Promise<TemplateDraft> {
+  return apiJson<TemplateDraft>(`/api/templates/${templateId}/preset-composition`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ org_constants: orgConstants, composition }),
+  });
+}
+
+export async function downloadTemplateSource(templateId: number) {
+  return apiDownload(`/api/templates/${templateId}/source-docx`);
 }
 
 export async function publishTemplate(templateId: number): Promise<TemplateDraft> {

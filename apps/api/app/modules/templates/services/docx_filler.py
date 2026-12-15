@@ -19,6 +19,7 @@ from app.modules.drafts.rich_text import (
     rich_text_to_word_runs,
     validate_rich_text,
 )
+from app.modules.templates.preset_renderer import _estimate_text_width_pt
 from app.modules.templates.schemas import (
     CandidateStatus,
     DetectionMethod,
@@ -29,6 +30,29 @@ from app.modules.templates.schemas import (
 )
 from app.modules.templates.services.docx_analyzer import NS, W
 
+LINE_MODE_BOOKMARKS = {"docfill_each": "each", "docfill_label": "label", "docfill_drop": "drop"}
+RULE_BOOKMARK_RE = re.compile(
+    r"^docfill_rule_\d+_w(\d+)_s([0-9.]+)_b([01])_u([01])_r(\d+)$"
+)
+BULLET_NORM_PREFIXES = ("• ", "– ", "— ", "· ", "* ")
+IND_SUCCESSORS = {
+    f"{{{W}}}{tag}"
+    for tag in (
+        "contextualSpacing",
+        "mirrorIndents",
+        "suppressOverlap",
+        "jc",
+        "textDirection",
+        "textAlignment",
+        "textboxTightWrap",
+        "outlineLvl",
+        "divId",
+        "cnfStyle",
+        "rPr",
+        "sectPr",
+        "pPrChange",
+    )
+}
 SAFE_XML_PARSER = etree.XMLParser(resolve_entities=False, no_network=True)
 ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 PURE_DOTTED_PARAGRAPH_RE = re.compile(r"[\s.…·]{8,}")
@@ -51,6 +75,39 @@ def format_date_value(value: str) -> str:
         return date.fromisoformat(value).strftime("%d/%m/%Y")
     except ValueError:
         return value
+
+
+def _months_to_pad(month_pad: str) -> set[int]:
+    """`all` pads every month; a list such as `1,2` pads those months; blank is ND30."""
+    if month_pad == "all":
+        return set(range(1, 13))
+    if not month_pad:
+        return {1, 2}
+    months: set[int] = set()
+    for part in month_pad.split(","):
+        token = part.strip()
+        if token.isdigit():
+            month = int(token)
+            if 1 <= month <= 12:
+                months.add(month)
+    return months or {1, 2}
+
+
+def format_vn_long_date(value: str, month_pad: str = "") -> str:
+    """Write an ISO date as "ngày 05 tháng 3 năm 2026" (Decree 30 PL I, II.4.b).
+
+    `month_pad` comes from `advanced.patterns.dia_danh_ngay` (`all` or `1,2,3`).
+    An empty argument keeps the ND30 rule: zero-pad months 1 and 2 only.
+    """
+    if not ISO_DATE_RE.fullmatch(value):
+        return value
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        return value
+    padded = _months_to_pad(month_pad)
+    month = f"{parsed.month:02d}" if parsed.month in padded else str(parsed.month)
+    return f"ngày {parsed.day:02d} tháng {month} năm {parsed.year}"
 
 
 def format_money_value(value: str, currency: str | None) -> str:
@@ -133,7 +190,12 @@ class DocxFiller:
                 value = "☒" if selected else "☐"
             elif field.type is FieldType.DATE:
                 assert isinstance(value, str)
-                value = format_date_value(value)
+                kind, _, argument = (field.rules.format or "").partition(":")
+                value = (
+                    format_vn_long_date(value, argument)
+                    if kind == "vn_long_date"
+                    else format_date_value(value)
+                )
             elif field.type is FieldType.MONEY:
                 assert isinstance(value, str)
                 for occurrence in field.occurrences:
@@ -175,6 +237,12 @@ class DocxFiller:
                     f"Field source {block_id} is no longer available in the template"
                 )
             replaced_paragraphs.add(paragraph)
+            line_mode = self._line_mode(paragraph)
+            if line_mode is not None and len(spans) == 1:
+                self._fill_by_lines(
+                    paragraph, line_mode, spans[0], raw_long_text_by_block.get(block_id)
+                )
+                continue
             original_text = self._plain_paragraph_text(paragraph)
             bullet_match = (
                 BULLETED_DOTTED_PARAGRAPH_RE.match(original_text)
@@ -201,10 +269,209 @@ class DocxFiller:
             self._remove_trailing_dotted_continuations(paragraph, replaced_paragraphs, pattern)
 
         for name, root in roots.items():
+            self._resize_dynamic_rules(root)
+            self._strip_docfill_bookmarks(root)
             parts[name] = etree.tostring(
                 root, xml_declaration=True, encoding="UTF-8", standalone=True
             )
         return self._archive(parts)
+
+    def _line_mode(self, paragraph: etree._Element) -> str | None:
+        for mark in paragraph.findall("w:bookmarkStart", NS):
+            name = mark.get(f"{{{W}}}name", "")
+            # Generated names are unique: docfill_<mode>_<n> (legacy: docfill_<mode>).
+            base = re.sub(r"_\d+$", "", name)
+            mode = LINE_MODE_BOOKMARKS.get(base)
+            if mode is not None:
+                return mode
+        return None
+
+    def _resize_dynamic_rules(self, root: etree._Element) -> None:
+        """Recompute short rule_below indents after {{trich_yeu}} / {{chi_dan}} is filled."""
+        for mark in list(root.iter(f"{{{W}}}bookmarkStart")):
+            match = RULE_BOOKMARK_RE.match(mark.get(f"{{{W}}}name", ""))
+            if match is None:
+                continue
+            spacer = next(mark.iterancestors(f"{{{W}}}p"), None)
+            if spacer is None:
+                continue
+            prev = spacer.getprevious()
+            while prev is not None and prev.tag != f"{{{W}}}p":
+                prev = prev.getprevious()
+            spacer_parent = spacer.getparent()
+            if prev is None:
+                if spacer_parent is not None:
+                    spacer_parent.remove(spacer)
+                continue
+            filled_text = self._plain_paragraph_text(prev).strip()
+            if not filled_text:
+                if spacer_parent is not None:
+                    spacer_parent.remove(spacer)
+                continue
+            width_dxa = int(match.group(1))
+            size_pt = float(match.group(2))
+            bold = match.group(3) == "1"
+            upper = match.group(4) == "1"
+            ratio = int(match.group(5)) / 1000.0
+            est_dxa = min(
+                float(width_dxa),
+                _estimate_text_width_pt(filled_text, size_pt, bold, upper) * 20.0,
+            )
+            line_dxa = min(float(width_dxa), max(240.0, est_dxa * ratio))
+            indent_dxa = str(max(0, round((width_dxa - line_dxa) / 2)))
+            ind = spacer.find("w:pPr/w:ind", NS)
+            if ind is not None:
+                ind.set(f"{{{W}}}left", indent_dxa)
+                ind.set(f"{{{W}}}right", indent_dxa)
+
+    @staticmethod
+    def _strip_docfill_bookmarks(root: etree._Element) -> None:
+        """Remove leftover generated line-mode bookmarks (and their ends) from the output."""
+        ids = set()
+        for mark in root.iter(f"{{{W}}}bookmarkStart"):
+            if mark.get(f"{{{W}}}name", "").startswith("docfill_"):
+                ids.add(mark.get(f"{{{W}}}id"))
+                parent = mark.getparent()
+                if parent is not None:
+                    parent.remove(mark)
+        for end in list(root.iter(f"{{{W}}}bookmarkEnd")):
+            if end.get(f"{{{W}}}id") in ids:
+                parent = end.getparent()
+                if parent is not None:
+                    parent.remove(end)
+
+    def _value_lines(
+        self, value: str | list[RichTextRun], raw_long_text: str | None
+    ) -> list[list[RichTextRun]]:
+        if raw_long_text is not None:
+            document = validate_rich_text(raw_long_text)
+            return [
+                self._trim_line(list(line))
+                for line in document.lines
+                if "".join(run.text for run in line).strip()
+            ]
+        text = value if isinstance(value, str) else "".join(run.text for run in value)
+        return [[RichTextRun(text.strip())]] if text.strip() else []
+
+    def _trim_line(self, line: list[RichTextRun]) -> list[RichTextRun]:
+        runs = list(line)
+        while runs:
+            stripped = runs[0].text.lstrip()
+            if stripped:
+                runs[0] = RichTextRun(stripped, runs[0].bold, runs[0].italic)
+                break
+            runs.pop(0)
+        while runs:
+            stripped = runs[-1].text.rstrip()
+            if stripped:
+                runs[-1] = RichTextRun(stripped, runs[-1].bold, runs[-1].italic)
+                break
+            runs.pop()
+        return runs
+
+    @staticmethod
+    def _normalize_admin_dash(line: list[RichTextRun]) -> list[RichTextRun]:
+        if not line:
+            return line
+        first = line[0]
+        for marker in BULLET_NORM_PREFIXES:
+            if first.text.startswith(marker):
+                rest = first.text[len(marker) :].lstrip()
+                return [RichTextRun(f"- {rest}", first.bold, first.italic), *line[1:]]
+        return line
+
+    def _colon_indent_offset_dxa(self, paragraph: etree._Element, label_prefix: str) -> int:
+        colon_at = label_prefix.find(":")
+        before_colon = label_prefix[:colon_at] if colon_at >= 0 else label_prefix.rstrip()
+        if not before_colon:
+            return 0
+        size_el = paragraph.find(".//w:rPr/w:sz", NS)
+        raw_sz = size_el.get(f"{{{W}}}val") if size_el is not None else None
+        try:
+            size_pt = float(raw_sz) / 2.0 if raw_sz else 14.0
+        except ValueError:
+            size_pt = 14.0
+        bold = paragraph.find(".//w:rPr/w:b", NS) is not None
+        upper = paragraph.find(".//w:rPr/w:caps", NS) is not None
+        return max(0, round(_estimate_text_width_pt(before_colon, size_pt, bold, upper) * 20))
+
+    @staticmethod
+    def _add_left_indent_dxa(paragraph: etree._Element, extra_dxa: int) -> None:
+        if extra_dxa <= 0:
+            return
+        ppr = paragraph.find("w:pPr", NS)
+        if ppr is None:
+            ppr = etree.Element(f"{{{W}}}pPr")
+            paragraph.insert(0, ppr)
+        ind = ppr.find("w:ind", NS)
+        if ind is None:
+            ind = etree.Element(f"{{{W}}}ind")
+            pos = len(ppr)
+            for idx, child in enumerate(ppr):
+                if child.tag in IND_SUCCESSORS:
+                    pos = idx
+                    break
+            ppr.insert(pos, ind)
+        raw_left = ind.get(f"{{{W}}}left") or ind.get(f"{{{W}}}start") or "0"
+        try:
+            base_left = round(float(raw_left))
+        except ValueError:
+            base_left = 0
+        if f"{{{W}}}start" in ind.attrib:
+            del ind.attrib[f"{{{W}}}start"]
+        ind.set(f"{{{W}}}left", str(base_left + extra_dxa))
+        ind.set(f"{{{W}}}firstLine", "0")
+
+    def _fill_by_lines(
+        self,
+        paragraph: etree._Element,
+        mode: str,
+        span: tuple[int, int, str | list[RichTextRun]],
+        raw_long_text: str | None,
+    ) -> None:
+        """Expand one generated marker paragraph into one paragraph per value line.
+
+        each:  the whole paragraph (prefix included) repeats for every line.
+        label: one line stays on the label's line; several lines become a list below it.
+        drop:  the paragraph disappears when the value is empty.
+        """
+        start, end, value = span
+        lines = [line for line in self._value_lines(value, raw_long_text) if line]
+        parent = paragraph.getparent()
+        for mark in (
+            *paragraph.findall("w:bookmarkStart", NS),
+            *paragraph.findall("w:bookmarkEnd", NS),
+        ):
+            paragraph.remove(mark)
+        if not lines:
+            if parent is not None:
+                parent.remove(paragraph)
+            return
+        original_text = self._plain_paragraph_text(paragraph)
+        if (mode == "each" and start == 0) or (mode == "label" and len(lines) > 1):
+            lines = [self._normalize_admin_dash(line) for line in lines]
+        template = deepcopy(paragraph)
+        targets: list[tuple[etree._Element, int, int, list[RichTextRun]]] = []
+        if mode == "label" and len(lines) > 1:
+            label_prefix = original_text[:start]
+            colon_offset_dxa = self._colon_indent_offset_dxa(paragraph, label_prefix)
+            trim_start = len(label_prefix.rstrip(" "))
+            self._apply_replacements(paragraph, [(trim_start, len(original_text), "")])
+            for index, line in enumerate(lines):
+                item_para = deepcopy(template)
+                self._add_left_indent_dxa(item_para, colon_offset_dxa)
+                replace_end = end if index == len(lines) - 1 else len(original_text)
+                targets.append((item_para, 0, replace_end, line))
+        else:
+            targets.append((paragraph, start, end, lines[0]))
+            for line in lines[1:]:
+                targets.append((deepcopy(template), start, end, line))
+        insert_at = parent.index(paragraph) + 1 if parent is not None else 0
+        for target, replace_from, replace_to, line in targets:
+            if target is not paragraph and parent is not None:
+                parent.insert(insert_at, target)
+                insert_at += 1
+            self._apply_replacements(target, [(replace_from, replace_to, line)])
 
     def output_filename(self, filename: str) -> str:
         return f"{Path(filename).stem or 'document'}-filled.docx"
@@ -280,14 +547,18 @@ class DocxFiller:
     ) -> None:
         nodes, text_length = self._text_nodes(paragraph)
         if not nodes:
-            if any(start != 0 or end != 0 for start, end, _ in spans):
-                raise DocxFillError("The field range cannot be mapped to an empty Word paragraph")
-            for _, _, value in spans:
+            for start, end, value in sorted(spans, key=lambda span: span[0]):
+                if start < 0 or end < start or end > text_length:
+                    raise DocxFillError(
+                        "The field range cannot be mapped to an empty Word paragraph"
+                    )
+                template_run = self._empty_paragraph_template_run(paragraph)
                 if isinstance(value, list):
-                    raise DocxFillError("Rich text needs a Word text run in the source template")
-                run = etree.SubElement(paragraph, f"{{{W}}}r")
-                text = etree.SubElement(run, f"{{{W}}}t")
-                self._set_text(text, value)
+                    justified = self._is_justified_paragraph(paragraph)
+                    for run in self._rich_text_runs(template_run, value, justified=justified):
+                        paragraph.append(run)
+                else:
+                    paragraph.append(self._plain_text_run(template_run, value))
             return
         prior_start = text_length + 1
         for start, end, value in sorted(spans, key=lambda span: span[0], reverse=True):
@@ -297,6 +568,40 @@ class DocxFiller:
                 )
             self._replace_range(nodes, start, end, value)
             prior_start = start
+
+    def _empty_paragraph_template_run(self, paragraph: etree._Element) -> etree._Element:
+        existing_run = paragraph.find("w:r", NS)
+        if existing_run is not None:
+            return existing_run
+        run = etree.Element(f"{{{W}}}r")
+        para_rpr = paragraph.find("w:pPr/w:rPr", NS)
+        if para_rpr is not None:
+            run.append(deepcopy(para_rpr))
+        return run
+
+    def _fallback_target(
+        self, nodes: list[tuple[etree._Element, int, int]], start: int, end: int
+    ) -> tuple[etree._Element, int]:
+        if start == end:
+            for node, node_start, node_end in nodes:
+                if node_start <= start <= node_end:
+                    return node, start - node_start
+        previous = next(
+            (
+                (node, len(node.text or ""))
+                for node, _, node_end in reversed(nodes)
+                if node_end <= start
+            ),
+            None,
+        )
+        if previous is not None:
+            return previous
+        following = next(
+            ((node, 0) for node, node_start, _ in nodes if node_start >= end), None
+        )
+        if following is not None:
+            return following
+        raise DocxFillError("The field range cannot be mapped to Word text runs")
 
     def _text_nodes(
         self, paragraph: etree._Element
@@ -328,36 +633,16 @@ class DocxFiller:
             self._replace_rich_text_range(nodes, start, end, value)
             return
         value = self._pad_adjacent_spacing(nodes, start, end, value)
-        if start == end:
-            for node, node_start, node_end in nodes:
-                if node_start <= start <= node_end:
-                    source = node.text or ""
-                    offset = start - node_start
-                    self._set_text(node, source[:offset] + value + source[offset:])
-                    return
-            raise DocxFillError("An empty field cannot be placed in this Word paragraph")
         touched = [
             (node, node_start, node_end)
             for node, node_start, node_end in nodes
             if node_start < end and node_end > start
         ]
-        if not touched:
-            previous = next(
-                ((node, node_end) for node, _, node_end in reversed(nodes) if node_end <= start),
-                None,
-            )
-            following = next(
-                ((node, node_start) for node, node_start, _ in nodes if node_start >= end), None
-            )
-            if previous:
-                node, _ = previous
-                self._set_text(node, (node.text or "") + value)
-                return
-            if following:
-                node, _ = following
-                self._set_text(node, value + (node.text or ""))
-                return
-            raise DocxFillError("The field range cannot be mapped to Word text runs")
+        if start == end or not touched:
+            target, offset = self._fallback_target(nodes, start, end)
+            source = target.text or ""
+            self._set_text(target, source[:offset] + value + source[offset:])
+            return
         first, first_start, _ = touched[0]
         last, _, last_end = touched[-1]
         first_text = first.text or ""
@@ -381,25 +666,27 @@ class DocxFiller:
         end: int,
         value: list[RichTextRun],
     ) -> None:
-        if start == end:
-            raise DocxFillError("Rich text cannot replace an empty Word field range")
         touched = [
             (node, node_start, node_end)
             for node, node_start, node_end in nodes
             if node_start < end and node_end > start
         ]
-        if not touched:
-            raise DocxFillError("The field range cannot be mapped to Word text runs")
-        first, first_start, _ = touched[0]
-        last, _, last_end = touched[-1]
-        first_text = first.text or ""
-        last_text = last.text or ""
-        prefix = first_text[: max(0, start - first_start)]
-        suffix = (
-            last_text[max(0, end - (last_end - len(last_text))) :]
-            if last is not first
-            else first_text[end - first_start :]
-        )
+        if start == end or not touched:
+            first, offset = self._fallback_target(nodes, start, end)
+            last = first
+            text = first.text or ""
+            prefix, suffix = text[:offset], text[offset:]
+        else:
+            first, first_start, _ = touched[0]
+            last, _, last_end = touched[-1]
+            first_text = first.text or ""
+            last_text = last.text or ""
+            prefix = first_text[: max(0, start - first_start)]
+            suffix = (
+                last_text[max(0, end - (last_end - len(last_text))) :]
+                if last is not first
+                else first_text[end - first_start :]
+            )
         first_run = first.getparent()
         if first_run is None:
             raise DocxFillError("The field range cannot be mapped to a Word run")
@@ -422,8 +709,9 @@ class DocxFiller:
 
     def _is_justified(self, run: etree._Element) -> bool:
         paragraph = next(run.iterancestors(f"{{{W}}}p"), None)
-        if paragraph is None:
-            return False
+        return self._is_justified_paragraph(paragraph) if paragraph is not None else False
+
+    def _is_justified_paragraph(self, paragraph: etree._Element) -> bool:
         alignment = paragraph.find("w:pPr/w:jc", NS)
         return alignment is not None and alignment.get(f"{{{W}}}val") == "both"
 

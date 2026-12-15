@@ -359,6 +359,17 @@ class DocxPreviewRenderer:
                 paragraph_style += f";margin-left:{left / 15:.2f}px"
             if first is not None:
                 paragraph_style += f";text-indent:{first / 15:.2f}px"
+            right = _parse_optional_ooxml_int(
+                indent.get(f"{{{W}}}right") or indent.get(f"{{{W}}}end")
+            )
+            if right is not None:
+                paragraph_style += f";margin-right:{right / 15:.2f}px"
+        borders = ppr.find("w:pBdr", NS) if ppr is not None else None
+        if borders is not None:
+            for edge in ("top", "bottom"):
+                border = borders.find(f"w:{edge}", NS)
+                if border is not None and border.get(f"{{{W}}}val") not in {None, "nil", "none"}:
+                    paragraph_style += f";border-{edge}:1px solid #000"
         text_offset = 0
         runs: list[str] = []
         floating: list[str] = []
@@ -503,6 +514,9 @@ class DocxPreviewRenderer:
             raw_color = color.get(f"{{{W}}}val") if color is not None else None
             if isinstance(raw_color, str) and re.fullmatch(r"[0-9a-fA-F]{6}", raw_color):
                 styles.append(f"color:#{raw_color}")
+            caps = properties.find("w:caps", NS)
+            if caps is not None and caps.get(f"{{{W}}}val") not in {"0", "false", "off"}:
+                styles.append("text-transform:uppercase")
         values: list[str] = []
         for node in run.iter():
             if node.tag == f"{{{W}}}t":

@@ -1,12 +1,9 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime
 from typing import Any, cast
-
-from pydantic import Field
-from sqlalchemy import and_, exists, or_, select
-from sqlalchemy.orm import Session, aliased
 
 from app.contracts._base import ContractModel, EntityId
 from app.contracts.workspace_workflow import (
@@ -43,6 +40,9 @@ from app.shared.pagination import (
     build_page,
     decode_cursor,
 )
+from pydantic import Field
+from sqlalchemy import and_, exists, or_, select
+from sqlalchemy.orm import Session, aliased
 
 ALL_ASSIGNMENT_STATUSES: tuple[AssignmentStatus, ...] = (
     "assigned",
@@ -809,14 +809,17 @@ def get_task_progress(
                     .order_by(Task.id.asc())
                 )
             )
-            for subtask in visible_subtasks:
-                sub_assignments = list(
-                    db.scalars(
-                        select(TaskAssignment).where(
-                            TaskAssignment.task_id == subtask.id
-                        )
+            subtask_ids = [subtask.id for subtask in visible_subtasks]
+            sub_assignments_by_task: dict[int, list[TaskAssignment]] = defaultdict(list)
+            if subtask_ids:
+                for sub_a in db.scalars(
+                    select(TaskAssignment).where(
+                        TaskAssignment.task_id.in_(subtask_ids)
                     )
-                )
+                ):
+                    sub_assignments_by_task[sub_a.task_id].append(sub_a)
+            for subtask in visible_subtasks:
+                sub_assignments = sub_assignments_by_task[subtask.id]
                 sub_counts = _empty_counts()
                 sub_overdue = 0
                 for sub_a in sub_assignments:

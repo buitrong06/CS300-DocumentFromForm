@@ -5,14 +5,11 @@ import { defineConfig } from "@playwright/test";
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? "postgresql://docfill:docfill@127.0.0.1:55432/docfill_e2e";
 const API_DIR = path.resolve(import.meta.dirname, "../api");
-const PYTHON = process.env.E2E_PYTHON ?? path.join(
-  API_DIR,
-  process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python",
-);
-const API_PORT = process.env.E2E_API_PORT ?? "8000";
-const WEB_PORT = process.env.E2E_WEB_PORT ?? "5173";
-const API_BASE = `http://127.0.0.1:${API_PORT}`;
-const WEB_BASE = `http://127.0.0.1:${WEB_PORT}`;
+const PYTHON =
+  process.env.E2E_PYTHON ??
+  (process.platform === "win32"
+    ? path.join(API_DIR, ".venv/Scripts/python.exe")
+    : path.join(API_DIR, ".venv/bin/python"));
 
 /**
  * Browser E2E for the Group B Apply tab and Inbox (TV5).
@@ -48,8 +45,8 @@ export default defineConfig({
       command: `npm run dev -- --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
       url: WEB_BASE,
       timeout: 60_000,
-      reuseExistingServer: false,
-      env: { VITE_API_BASE: API_BASE, VITE_AUTH_MODE: "dev" },
+      reuseExistingServer: !process.env.CI,
+      env: { VITE_API_BASE: "http://localhost:8000", VITE_AUTH_MODE: "dev" },
     },
   ],
 });
