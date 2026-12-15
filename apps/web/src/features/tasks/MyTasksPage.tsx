@@ -6,7 +6,7 @@ import { MockBadge } from "../../shared/demo/MockBadge";
 import { listMyAssignments } from "./api";
 import { TaskCard } from "./TaskCard";
 import type { MyAssignmentItem } from "./types";
-import { usePrefetchList, columnsOf, PAGE_ITEMS } from "./prefetchList";
+import { usePrefetchList, PAGE_ITEMS } from "./prefetchList";
 import { ListPager, ListLoading, TwoColumnList } from "./twoColumnList";
 import "./taskScreens.css";
 
@@ -87,9 +87,13 @@ export function MyTasksPage() {
     });
   }, [items, searchText, sortField, sortOrder, overdueOnly]);
 
-  // One page window over the searched/sorted feed: column-wise, 5 per column.
-  const columns = columnsOf(displayedItems, list.page);
-  const hasRows = columns.some((column) => column.length > 0);
+  // Current page slice rendered in row-major two-column CSS grid (2..10 items).
+  const pageItems = displayedItems.slice(list.page.start, list.page.end);
+  const columns = useMemo<MyAssignmentItem[][]>(
+    () => (pageItems.length > 0 ? [pageItems, []] : [[], []]),
+    [pageItems],
+  );
+  const hasRows = pageItems.length > 0;
   const pageIndex = Math.floor(list.page.start / PAGE_ITEMS);
   const pageCount = list.pageCount;
 

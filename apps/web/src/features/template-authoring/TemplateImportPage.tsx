@@ -327,6 +327,7 @@ export function TemplateImportPage() {
   }, [fieldFilter, review]);
 
   const effectivePreviewScale = manualPreviewZoom ?? previewFitScale;
+  const isComposerView = template?.source_type === "preset" && Boolean(composition);
 
   useEffect(() => {
     const viewport = sourcePreviewScroll.current;
@@ -357,7 +358,7 @@ export function TemplateImportPage() {
     const page = paper.querySelector<HTMLElement>(".docx-preview-page");
     if (page) observer.observe(page);
     return () => observer.disconnect();
-  }, [previewHtml]);
+  }, [previewHtml, isComposerView]);
 
   useEffect(() => {
     if (sourcePreviewScroll.current && previewHtml) {
@@ -426,6 +427,83 @@ export function TemplateImportPage() {
     if (clickedId) {
       selectField(clickedId);
     }
+  }
+
+  function renderPreviewZoomControls(ariaLabel: string) {
+    if (!previewHtml) return null;
+    return (
+      <div className="pa04-zoom-controls" aria-label={ariaLabel}>
+        <button
+          type="button"
+          className="pa04-zoom-btn"
+          title="Thu nhỏ tài liệu"
+          onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale - 0.1))}
+        >
+          −
+        </button>
+        <span className="pa04-zoom-value">{Math.round(effectivePreviewScale * 100)}%</span>
+        <button
+          type="button"
+          className="pa04-zoom-btn"
+          title="Phóng to tài liệu"
+          onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale + 0.1))}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          className={manualPreviewZoom === null ? "pa04-zoom-btn active" : "pa04-zoom-btn"}
+          title="Tự vừa chiều rộng khung xem trước"
+          onClick={() => setManualPreviewZoom(null)}
+        >
+          Vừa khung
+        </button>
+      </div>
+    );
+  }
+
+  function renderScaledPreviewBody(interactive: boolean) {
+    return (
+      <div
+        ref={sourcePreviewScroll}
+        className="pa04-review-scroll pa04-preview-scroll"
+        role="region"
+        aria-label="Bản xem trước DOCX nguồn"
+        tabIndex={0}
+      >
+        {previewHtml ? (
+          <div
+            className="pa04-source-stage"
+            style={
+              paperNaturalSize
+                ? {
+                  width: `${Math.round(paperNaturalSize.width * effectivePreviewScale)}px`,
+                  height: `${Math.round(paperNaturalSize.height * effectivePreviewScale)}px`,
+                }
+                : undefined
+            }
+          >
+            <div
+              ref={sourcePaperRef}
+              className="pa04-source-paper"
+              style={
+                paperNaturalSize
+                  ? {
+                    width: `${paperNaturalSize.width}px`,
+                    transform: `scale(${effectivePreviewScale})`,
+                    transformOrigin: "top left",
+                  }
+                  : undefined
+              }
+              onClick={interactive ? handleSourcePreviewClick : undefined}
+              dangerouslySetInnerHTML={previewMarkup}
+            />
+          </div>
+        ) : (
+          <p className="pa04-help">Đang tải bản xem trước…</p>
+        )}
+      </div>
+    );
   }
 
   useEffect(() => {
@@ -1151,20 +1229,13 @@ export function TemplateImportPage() {
           </section>
           <section className="pa04-card pa04-review-panel pa04-source-preview">
             <header className="pa04-review-heading">
-              <h2>Bản xem trước</h2>
+              <div className="pa04-source-heading-row">
+                <h2>Bản xem trước</h2>
+                {renderPreviewZoomControls("Thu phóng Bản xem trước")}
+              </div>
               <p className="pa04-help">Cập nhật sau khi bấm Áp dụng khung.</p>
             </header>
-            <div
-              className="pa04-review-scroll pa04-preview-scroll"
-              role="region"
-              aria-label="Bản xem trước DOCX nguồn"
-            >
-              {previewHtml ? (
-                <div className="pa04-source-paper" dangerouslySetInnerHTML={previewMarkup} />
-              ) : (
-                <p className="pa04-help">Đang tải bản xem trước…</p>
-              )}
-            </div>
+            {renderScaledPreviewBody(false)}
           </section>
         </div>
       ) : (
@@ -1324,43 +1395,7 @@ export function TemplateImportPage() {
             <header className="pa04-review-heading">
               <div className="pa04-source-heading-row">
                 <h2>DOCX nguồn</h2>
-                {previewHtml && (
-                  <div className="pa04-zoom-controls" aria-label="Thu phóng DOCX nguồn">
-                    <button
-                      type="button"
-                      className="pa04-zoom-btn"
-                      title="Thu nhỏ tài liệu"
-                      onClick={() =>
-                        setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale - 0.1))
-                      }
-                    >
-                      −
-                    </button>
-                    <span className="pa04-zoom-value">
-                      {Math.round(effectivePreviewScale * 100)}%
-                    </span>
-                    <button
-                      type="button"
-                      className="pa04-zoom-btn"
-                      title="Phóng to tài liệu"
-                      onClick={() =>
-                        setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale + 0.1))
-                      }
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      className={
-                        manualPreviewZoom === null ? "pa04-zoom-btn active" : "pa04-zoom-btn"
-                      }
-                      title="Tự vừa chiều rộng khung xem trước"
-                      onClick={() => setManualPreviewZoom(null)}
-                    >
-                      Vừa khung
-                    </button>
-                  </div>
-                )}
+                {renderPreviewZoomControls("Thu phóng DOCX nguồn")}
               </div>
               <div className="pa04-legend" aria-label="Chú thích màu trên tài liệu">
                 <span className="pa04-legend-item">
@@ -1381,45 +1416,7 @@ export function TemplateImportPage() {
                 </span>
               </div>
             </header>
-            <div
-              ref={sourcePreviewScroll}
-              className="pa04-review-scroll pa04-preview-scroll"
-              role="region"
-              aria-label="Bản xem trước DOCX nguồn"
-              tabIndex={0}
-            >
-              {previewHtml ? (
-                <div
-                  className="pa04-source-stage"
-                  style={
-                    paperNaturalSize
-                      ? {
-                        width: `${Math.round(paperNaturalSize.width * effectivePreviewScale)}px`,
-                        height: `${Math.round(paperNaturalSize.height * effectivePreviewScale)}px`,
-                      }
-                      : undefined
-                  }
-                >
-                  <div
-                    ref={sourcePaperRef}
-                    className="pa04-source-paper"
-                    style={
-                      paperNaturalSize
-                        ? {
-                          width: `${paperNaturalSize.width}px`,
-                          transform: `scale(${effectivePreviewScale})`,
-                          transformOrigin: "top left",
-                        }
-                        : undefined
-                    }
-                    onClick={handleSourcePreviewClick}
-                    dangerouslySetInnerHTML={previewMarkup}
-                  />
-                </div>
-              ) : (
-                <p className="pa04-help">Đang tải bản xem trước…</p>
-              )}
-            </div>
+            {renderScaledPreviewBody(true)}
           </section>
           {editing && review && (
             <section className="pa04-card pa04-review-panel pa04-field-editor">

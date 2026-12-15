@@ -333,10 +333,11 @@ describe("TemplateImportPage", () => {
       setter?.call(prefix, "TM.");
       prefix.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await typeText(
-      view.element<HTMLInputElement>('input[aria-label="Đơn vị hoặc cấp trên"]'),
-      "BAN THƯỜNG VỤ",
-    );
+    const authorityUnit = view.element<HTMLInputElement>('input[aria-label="Đơn vị hoặc cấp trên"]');
+    // Preserves spaces between words while typing incrementally (e.g. "BAN ").
+    await typeText(authorityUnit, "BAN ");
+    expect(authorityUnit.value).toBe("BAN ");
+    await typeText(authorityUnit, "BAN THƯỜNG VỤ");
     await typeText(view.element<HTMLInputElement>("input[required]"), "Quyết định ký thay");
     await typeText(
       view.element<HTMLInputElement>('input[placeholder="TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN"]'),
@@ -418,6 +419,9 @@ describe("TemplateImportPage", () => {
     });
 
     expect(view.container.textContent).toContain("Thông tin cơ quan và người ký");
+    expect(view.element('[aria-label="Thu phóng Bản xem trước"]')).toBeTruthy();
+    expect(view.element<HTMLButtonElement>('[title="Thu nhỏ tài liệu"]')).toBeTruthy();
+    expect(view.element<HTMLButtonElement>('[title="Phóng to tài liệu"]')).toBeTruthy();
     expect(view.element<HTMLInputElement>("input[aria-label='Nhãn trường']").value).toBe(
       "Nội dung quyết định",
     );
