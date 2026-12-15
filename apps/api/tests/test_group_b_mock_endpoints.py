@@ -23,7 +23,11 @@ def demo_client() -> Iterator[TestClient]:
 
 
 def _settings(app_env: AppEnv = "development", *, bypass: bool = True) -> Settings:
-    return Settings(app_env=app_env, auth_dev_bypass=bypass)
+    return Settings(
+        app_env=app_env,
+        auth_dev_bypass=bypass,
+        firebase_project_id="test-project" if app_env == "production" else "",
+    )
 
 
 def test_inbox_mock_feed_is_labelled_and_dev_only(demo_client: TestClient) -> None:

@@ -11,6 +11,10 @@ const PYTHON =
     ? path.join(API_DIR, ".venv/Scripts/python.exe")
     : path.join(API_DIR, ".venv/bin/python"));
 
+const API_PORT = process.env.E2E_API_PORT ?? "8000";
+const WEB_PORT = process.env.E2E_WEB_PORT ?? "5173";
+const API_BASE = `http://127.0.0.1:${API_PORT}`;
+const WEB_BASE = `http://127.0.0.1:${WEB_PORT}`;
 /**
  * Browser E2E for the Group B Apply tab and Inbox (TV5).
  * Needs a throwaway PostgreSQL (database name ending in `e2e`) — see e2e/README.md.
