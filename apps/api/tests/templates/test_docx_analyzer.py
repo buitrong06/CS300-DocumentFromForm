@@ -8,9 +8,11 @@ from app.modules.templates.services.docx_analyzer import DocxAnalyzer
 def docx_with_body(body: str) -> bytes:
     content_types = """
     <?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-    <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+    <Default Extension="rels"
+    ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
     <Default Extension="xml" ContentType="application/xml"/>
-    <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+    <Override PartName="/word/document.xml"
+    ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
     </Types>
     """
     document = f"""
@@ -52,11 +54,7 @@ def test_detects_checkbox_and_labeled_number_field() -> None:
         "<w:p><w:r><w:t>Số định danh cá nhân: ________</w:t></w:r></w:p>"
     )
     result = DocxAnalyzer().analyze(docx_with_body(body), "checkbox-number.docx")
-    checkboxes = [
-        field
-        for field in result.candidates
-        if DetectionMethod.CHECKBOX in field.methods
-    ]
+    checkboxes = [field for field in result.candidates if DetectionMethod.CHECKBOX in field.methods]
     numbers = [field for field in result.candidates if field.type is FieldType.NUMBER]
     assert len(checkboxes) == 2
     assert all(field.label == "Giới tính" for field in checkboxes)
