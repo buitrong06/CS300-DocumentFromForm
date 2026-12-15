@@ -20,6 +20,7 @@ from app.contracts.validation import ValidationResult
 from app.core.config import Settings
 from app.core.models import FileArtifact, RenderSnapshot, TemplateField
 from app.modules.drafts.service import resolve_accessible_draft
+from app.modules.rendering.pdf_check import pdf_is_blank
 from app.modules.rendering.schemas import ExportRequest, PreviewRequest, RenderSnapshotView
 from app.modules.templates.lifecycle import (
     TemplatePublishError,
@@ -103,6 +104,18 @@ def read_snapshot_content(storage: Path | ObjectStore, artifact: FileArtifact | 
         return coerce_object_store(storage).get_bytes(storage_key)
     except FileNotFoundError as exc:
         raise RenderError("Rendered artifact is no longer available") from exc
+
+
+def artifact_is_usable(store: ObjectStore, artifact: FileArtifact) -> bool:
+    """A stored render is reusable only if it exists and, for PDFs, is not blank."""
+    if not store.exists(artifact.storage_key):
+        return False
+    if artifact.mime_type != PDF_MEDIA_TYPE:
+        return True
+    try:
+        return not pdf_is_blank(store.get_bytes(artifact.storage_key))
+    except FileNotFoundError:
+        return False
 
 
 def export_filename(template_name: str, purpose: str, format_name: str) -> str:
@@ -213,13 +226,13 @@ def render_draft(
     stale_artifact_ids: set[int] = set()
     if existing is not None:
         existing_snap, existing_art = existing
-        if store.exists(existing_art.storage_key):
+        if artifact_is_usable(store, existing_art):
             return snapshot_view(existing_snap, existing_art)
         stale_artifact_ids.add(existing_art.id)
 
     if canonical is not None:
         canon_snap, canon_art = canonical
-        if canon_art.id not in stale_artifact_ids and store.exists(canon_art.storage_key):
+        if canon_art.id not in stale_artifact_ids and artifact_is_usable(store, canon_art):
             if canon_snap.purpose == purpose:
                 return snapshot_view(canon_snap, canon_art)
             with db.begin():
@@ -463,6 +476,11 @@ def _run_render_service(docx: bytes, settings: Settings) -> bytes:
         raise RenderError(f"The PDF render service failed with status {response.status_code}")
     if not response.content.startswith(b"%PDF"):
         raise RenderError("The PDF render service did not produce a valid PDF artifact")
+    if pdf_is_blank(response.content):
+        raise RenderError(
+            "The PDF render service returned a blank PDF. Check the renderer fonts and "
+            "configuration (docker logs docfill-renderer)."
+        )
     return response.content
 
 
@@ -513,6 +531,8 @@ def _run_libreoffice(docx: bytes, settings: Settings) -> bytes:
         content = pdf.read_bytes()
         if not content.startswith(b"%PDF"):
             raise RenderError("LibreOffice did not produce a valid PDF artifact")
+        if pdf_is_blank(content):
+            raise RenderError("LibreOffice produced a blank PDF")
         return content
 
 
