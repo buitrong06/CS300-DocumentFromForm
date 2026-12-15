@@ -110,7 +110,9 @@ def resolve_accessible_draft(
         .where(
             DocumentDraft.id == draft_id,
             DocumentDraft.deleted_at.is_(None),
-            select(User.id).where(User.id == user_id, User.is_active.is_(True)).exists(),
+            select(User.id)
+            .where(User.id == user_id, User.is_active.is_(True))
+            .exists(),
         )
         .execution_options(populate_existing=True)
     ).one_or_none()
@@ -231,8 +233,12 @@ def editor_view(
     assignment = accessible.assignment if accessible is not None else None
 
     if scope is not None and scope.is_scoped:
-        visible_fields = [field for field in fields if field.id in scope.visible_field_ids]
-        editable_fields = [field for field in fields if field.id in scope.editable_field_ids]
+        visible_fields = [
+            field for field in fields if field.id in scope.visible_field_ids
+        ]
+        editable_fields = [
+            field for field in fields if field.id in scope.editable_field_ids
+        ]
         visible_values = {
             key: str(value)
             for key, value in draft.field_values.items()
@@ -287,12 +293,16 @@ def editor_view(
     )
 
 
-def get_editor_view(db: Session, owner_id: int, draft_id: int) -> DraftEditorView | None:
+def get_editor_view(
+    db: Session, owner_id: int, draft_id: int
+) -> DraftEditorView | None:
     with db.begin():
         accessible = resolve_accessible_draft(db, owner_id, draft_id)
         if accessible is None:
             return None
-        return editor_view(db, accessible.draft, accessible.template, accessible=accessible)
+        return editor_view(
+            db, accessible.draft, accessible.template, accessible=accessible
+        )
 
 
 def save_draft(
@@ -314,7 +324,9 @@ def save_draft(
         now = datetime.now(UTC)
 
         if scope is not None and scope.is_scoped:
-            out_of_scope = sorted(set(payload.field_values) - set(scope.editable_field_keys))
+            out_of_scope = sorted(
+                set(payload.field_values) - set(scope.editable_field_keys)
+            )
             if out_of_scope:
                 raise_api_error(
                     422,
@@ -347,7 +359,10 @@ def save_draft(
         draft.version += 1
         draft.updated_at = now
 
-        if assignment is not None and assignment.status in ("assigned", "revision_needed"):
+        if assignment is not None and assignment.status in (
+            "assigned",
+            "revision_needed",
+        ):
             assignment.status = "in_progress"
             assignment.updated_at = now
 
@@ -374,7 +389,10 @@ def rename_personal_draft(
         if row is None:
             return None
         draft, template_name = row
-        if payload.expected_version is not None and draft.version != payload.expected_version:
+        if (
+            payload.expected_version is not None
+            and draft.version != payload.expected_version
+        ):
             raise DraftConflictError
 
         now = datetime.now(UTC)
@@ -414,7 +432,9 @@ def soft_delete_personal_draft(db: Session, owner_id: int, draft_id: int) -> boo
         return True
 
 
-def validate_payload_fields(fields: list[TemplateField], values: dict[str, str]) -> None:
+def validate_payload_fields(
+    fields: list[TemplateField], values: dict[str, str]
+) -> None:
     field_by_key = {field.field_key: field for field in fields}
     unknown = sorted(set(values) - set(field_by_key))
     if unknown:

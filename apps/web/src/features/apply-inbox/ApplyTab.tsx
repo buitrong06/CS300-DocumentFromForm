@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { EntityId } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
+import { useDemoMode } from "../../figma-app/demoMode";
 import { createDraft } from "../document-filling/api";
+import { ApplyTabMock } from "./ApplyTab.mock";
 import { getApplyOptions } from "./api";
 import { ApplyFieldCard } from "./ApplyFieldCard";
 import type { ApplyOptions } from "./types";
-import "./apply-inbox.css";
 
 export interface ApplyTabProps {
   taskId: EntityId;
@@ -24,6 +25,12 @@ function loadErrorMessage(cause: unknown): string {
 
 /** Owner: TV5 (UC-B06 manual Apply tab inside TaskDetailPage). Nothing is applied automatically. */
 export function ApplyTab({ taskId }: ApplyTabProps) {
+  if (useDemoMode()) return <ApplyTabMock taskId={taskId} />;
+
+  return <ApplyTabReal taskId={taskId} />;
+}
+
+function ApplyTabReal({ taskId }: ApplyTabProps) {
   const [options, setOptions] = useState<ApplyOptions | null>(null);
   const [targetDraftId, setTargetDraftId] = useState<EntityId | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,23 +73,25 @@ export function ApplyTab({ taskId }: ApplyTabProps) {
   return (
     <section className="ai-apply" aria-label="Tích hợp kết quả">
       <h2>Tích hợp kết quả</h2>
-      <p className="pa04-help">
+      <p className="fapp-section-help">
         Chọn giá trị từ các bài nộp đã được duyệt và áp dụng thủ công vào bản nháp đích. Hệ thống
         không tự động cập nhật bản nháp khi một bài nộp được duyệt.
       </p>
 
       {error && (
-        <p className="pa04-message" role="alert">
+        <p className="tsk-alert-notice" role="alert">
           {error}
         </p>
       )}
-      {!options && !error && <p className="pa04-help">Đang tải…</p>}
+      {!options && !error && <p className="fapp-section-help">Đang tải…</p>}
 
       {options?.mode === "root_assigner" && (
-        <div className="pa04-card ai-apply-target">
+        <div className="fapp-card ai-apply-target">
           <label>
             Bản nháp cá nhân đích{" "}
             <select
+              className="fapp-input"
+              style={{ width: "auto" }}
               value={targetDraftId ?? ""}
               onChange={(event) =>
                 setTargetDraftId(event.target.value ? Number(event.target.value) : null)
@@ -98,7 +107,7 @@ export function ApplyTab({ taskId }: ApplyTabProps) {
           </label>
           <button
             type="button"
-            className="pa04-secondary"
+            className="fapp-btn fapp-btn-secondary fapp-btn-sm"
             disabled={creating}
             onClick={() => void createPersonalDraft()}
           >
@@ -108,15 +117,15 @@ export function ApplyTab({ taskId }: ApplyTabProps) {
       )}
 
       {options?.mode === "parent_assignee" && target && (
-        <p className="pa04-help">Bản nháp đích: bản nháp của bạn cho công việc này (v{target.version}).</p>
+        <p className="fapp-section-help">Bản nháp đích: bản nháp của bạn cho công việc này (v{target.version}).</p>
       )}
 
       {options && !target && options.mode === "root_assigner" && (
-        <p className="pa04-help">Hãy chọn hoặc tạo một bản nháp cá nhân để xem các giá trị có thể áp dụng.</p>
+        <p className="fapp-section-help">Hãy chọn hoặc tạo một bản nháp cá nhân để xem các giá trị có thể áp dụng.</p>
       )}
 
       {options && target && options.fields.length === 0 && (
-        <p className="pa04-help">Chưa có bài nộp đã duyệt nào có giá trị để tích hợp.</p>
+        <p className="fapp-section-help">Chưa có bài nộp đã duyệt nào có giá trị để tích hợp.</p>
       )}
 
       {options &&

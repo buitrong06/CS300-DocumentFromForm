@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense } from 'react';
 import { Link, matchPath, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { Sidebar } from './components/Sidebar';
 import { OverviewScreen } from './screens/OverviewScreen';
@@ -6,8 +6,6 @@ import { AssignTaskScreen } from './screens/AssignTaskScreen';
 import { TeamScreen } from './screens/TeamScreen';
 import { ProfileScreen, WorkspaceScreen } from './screens/AccountScreens';
 import { useAuth, userInitials } from '../features/auth/useAuth';
-import './styles.css';
-import './pa04.css';
 
 const TemplateImportPage = lazy(async () => {
   const module = await import('../features/template-authoring/TemplateImportPage');
@@ -85,6 +83,16 @@ function DraftPage() {
   return <DraftEditorPage key={draftId} />;
 }
 
+function WorkspaceTaskForm() {
+  const { workspaceId } = useParams();
+  return <CreateTaskPage key={workspaceId} />;
+}
+
+function TaskPage() {
+  const { taskId } = useParams();
+  return <TaskDetailPage key={taskId} />;
+}
+
 interface PageMeta {
   breadcrumb: string;
   title: string;
@@ -92,16 +100,14 @@ interface PageMeta {
 }
 
 const META_BY_PATH: Record<string, PageMeta> = {
-  '/app': { breadcrumb: 'Workspace / Tổng quan', title: 'Tổng quan người giao', sub: 'Theo dõi tiến độ người nhận, hạn nộp, bài nộp lỗi và phản hồi.' },
-  '/app/overview': { breadcrumb: 'Workspace / Tổng quan', title: 'Tổng quan người giao', sub: 'Theo dõi tiến độ người nhận, hạn nộp, bài nộp lỗi và phản hồi.' },
+  '/app': { breadcrumb: 'Workspace / Tổng quan', title: 'Tổng quan' },
+  '/app/overview': { breadcrumb: 'Workspace / Tổng quan', title: 'Tổng quan' },
   '/app/workspaces': { breadcrumb: 'Không gian làm việc', title: 'Không gian làm việc', sub: 'Quản lý Workspace, thành viên và công việc được giao.' },
   '/app/tasks': { breadcrumb: 'Công việc / Việc của tôi', title: 'Việc của tôi', sub: 'Theo dõi các công việc được giao và tiến độ nộp bài.' },
   '/app/tasks/assign': { breadcrumb: 'Công việc / Giao việc', title: 'Giao việc', sub: 'Gửi biểu mẫu kèm bộ tài liệu cho người nhận.' },
   '/app/presets/import': { breadcrumb: 'Workspace / Preset / Import', title: 'Import preset', sub: 'Đọc định dạng từ DOCX mẫu, kiểm tra từng giá trị rồi lưu vào thư viện.' },
   '/app/presets': { breadcrumb: 'Workspace / Preset', title: 'Thư viện preset', sub: 'Quy chuẩn định dạng để tạo mẫu và dựng file xuất.' },
-  '/app/team': { breadcrumb: 'Workspace / Nhóm', title: 'Nhóm và workspace', sub: 'Giao việc, trao đổi và theo dõi tài liệu trong workspace.' },
   '/app/inbox': { breadcrumb: 'Thông báo', title: 'Thông báo', sub: 'Cập nhật giao việc, bài nộp, duyệt, hủy việc và thảo luận.' },
-  '/app/workspace': { breadcrumb: 'Tài khoản / Workspace', title: 'Chọn workspace', sub: 'Chọn nơi bạn muốn làm việc.' },
   '/app/profile': { breadcrumb: 'Tài khoản / Hồ sơ', title: 'Hồ sơ cá nhân', sub: 'Quản lý thông tin tài khoản và workspace.' },
 };
 
@@ -120,6 +126,7 @@ function resolvePageMeta(pathname: string): PageMeta {
   if (matchPath('/app/workspaces/:workspaceId', pathname)) {
     return { breadcrumb: 'Không gian làm việc / Chi tiết', title: 'Chi tiết Workspace' };
   }
+  if (matchPath('/app/team', pathname)) return META_BY_PATH['/app/workspaces'];
   if (matchPath('/app/tasks/:taskId/submissions/:submissionId', pathname)) {
     return { breadcrumb: 'Công việc / Bài nộp', title: 'Chi tiết bài nộp' };
   }
@@ -132,13 +139,6 @@ function resolvePageMeta(pathname: string): PageMeta {
 export function FigmaApp() {
   const { pathname } = useLocation();
   const { user } = useAuth();
-  const [toast, setToast] = useState<{ title: string; detail: string } | null>(null);
-
-  const notify = (title: string, detail: string) => {
-    setToast({ title, detail });
-    setTimeout(() => setToast(null), 3500);
-  };
-
   const isPA04 = Boolean(matchPath('/app/forms/*', pathname) || matchPath('/app/drafts/:id', pathname));
   const meta = resolvePageMeta(pathname);
   const avatarInitials = userInitials(user?.display_name);
@@ -182,7 +182,7 @@ export function FigmaApp() {
               <Route path="drafts/:draftId" element={<DraftPage />} />
               <Route path="workspaces" element={<WorkspacesPage />} />
               <Route path="workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
-              <Route path="workspaces/:workspaceId/tasks/new" element={<CreateTaskPage />} />
+              <Route path="workspaces/:workspaceId/tasks/new" element={<WorkspaceTaskForm />} />
               <Route path="tasks" element={<MyTasksPage />} />
               <Route path="tasks/assign" element={<AssignTaskScreen />} />
               <Route path="tasks/fill" element={<Navigate to="/app/tasks" replace />} />
@@ -195,7 +195,7 @@ export function FigmaApp() {
               <Route path="presets/:presetId" element={<PresetDetailPage />} />
               <Route path="team" element={<TeamScreen onNotify={notify} />} />
               <Route path="inbox" element={<InboxPage />} />
-              <Route path="workspace" element={<WorkspaceScreen />} />
+              <Route path="workspace" element={<Navigate to="/app/workspaces" replace />} />
               <Route path="profile" element={<ProfileScreen />} />
               <Route path="*" element={<Navigate to="/app/overview" replace />} />
             </Routes>
@@ -203,12 +203,6 @@ export function FigmaApp() {
         </div>
       </main>
 
-      {toast && (
-        <div className="fapp-toast" role="status">
-          <div style={{ fontSize: 14, fontWeight: 700, color: '#111827', marginBottom: 4 }}>{toast.title}</div>
-          <div style={{ fontSize: 13, color: '#64748b' }}>{toast.detail}</div>
-        </div>
-      )}
     </div>
   );
 }

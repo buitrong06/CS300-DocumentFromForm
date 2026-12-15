@@ -7,11 +7,13 @@ import { bindingAt, codePointOffset } from "../reviewEditing";
 export function BindingPicker({
   blocks,
   selectedLabel,
+  defaultOpen = false,
   onCreate,
   onAttach,
 }: {
   blocks: DocumentBlock[];
   selectedLabel: string | null;
+  defaultOpen?: boolean;
   onCreate: (label: string, binding: SourceLocation) => void;
   onAttach: (binding: SourceLocation) => void;
 }) {
@@ -23,7 +25,7 @@ export function BindingPicker({
   const picked = block && range ? Array.from(block.text).slice(range[0], range[1]).join("") : "";
 
   return (
-    <details className="pa04-binding-picker">
+    <details className="pa04-binding-picker" open={defaultOpen || undefined}>
       <summary>Đánh dấu vị trí thủ công</summary>
       <div className="pa04-form-grid">
         <label>

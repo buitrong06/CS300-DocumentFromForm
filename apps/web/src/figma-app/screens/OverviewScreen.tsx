@@ -1,137 +1,279 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-/** Overview screen — matches Figma 4:2 (Người giao) and 102:84 (Người nhận) */
+import { listNotifications } from '../../features/apply-inbox/api';
+import { useAuth } from '../../features/auth/useAuth';
+import { listDrafts } from '../../features/document-filling/api';
+import type { DraftSummary } from '../../features/document-filling/types';
+import { listMyAssignments } from '../../features/tasks/api';
+import type { MyAssignmentItem } from '../../features/tasks/types';
+import { listWorkspaces } from '../../features/workspaces/api';
+import type { AssignmentStatus, NotificationView, WorkspaceView } from '../../shared/api/contracts';
+import './OverviewScreen.css';
+
+const STATUS_LABEL: Record<AssignmentStatus, string> = {
+  assigned: 'Mới giao',
+  in_progress: 'Đang làm',
+  submitted: 'Đã nộp',
+  approved: 'Đã duyệt',
+  revision_needed: 'Cần sửa',
+  cancelled: 'Đã hủy',
+};
+
+const PENDING_STATUSES = new Set<AssignmentStatus>(['assigned', 'in_progress', 'revision_needed']);
+
+function badgeClass(status: AssignmentStatus, overdue: boolean): string {
+  if (overdue || status === 'revision_needed') return 'ov-badge ov-badge-urgent';
+  if (status === 'approved') return 'ov-badge ov-badge-done';
+  if (status === 'assigned' || status === 'in_progress') return 'ov-badge ov-badge-active';
+  return 'ov-badge';
+}
+
+function prioritizeAssignments(items: MyAssignmentItem[]): MyAssignmentItem[] {
+  return [...items].sort((left, right) => {
+    if (left.assignment.overdue !== right.assignment.overdue) {
+      return left.assignment.overdue ? -1 : 1;
+    }
+    const leftPending = PENDING_STATUSES.has(left.assignment.status);
+    const rightPending = PENDING_STATUSES.has(right.assignment.status);
+    if (leftPending !== rightPending) return leftPending ? -1 : 1;
+    return Date.parse(right.assignment.updated_at) - Date.parse(left.assignment.updated_at);
+  });
+}
+
+function formatDue(dueAt: string | null): string {
+  if (!dueAt) return 'Không giới hạn hạn nộp';
+  return `Hạn ${new Date(dueAt).toLocaleDateString('vi-VN')}`;
+}
+
 export function OverviewScreen() {
-  const [role, setRole] = useState<'assigner' | 'assignee'>('assigner');
+  const { user } = useAuth();
+  const [assignments, setAssignments] = useState<MyAssignmentItem[]>([]);
+  const [notifications, setNotifications] = useState<NotificationView[]>([]);
+  const [workspaces, setWorkspaces] = useState<WorkspaceView[]>([]);
+  const [drafts, setDrafts] = useState<DraftSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
-  const assignerMetrics = [
-    { label: 'Đang giao', value: '12', note: 'công việc đang mở' },
-    { label: 'Tỷ lệ hoàn thành', value: '86%', note: 'trên các công việc đã giao' },
-    { label: 'Sắp đến hạn', value: '3', note: 'trong 48 giờ' },
-    { label: 'Cần xử lý', value: '2', note: 'bài nộp có vấn đề' },
-  ];
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setLoadFailed(false);
+    const [asgnRes, notifRes, wsRes, draftRes] = await Promise.allSettled([
+      listMyAssignments({ limit: 8 }),
+      listNotifications({ limit: 4 }),
+      listWorkspaces(null),
+      listDrafts(),
+    ]);
 
-  const assigneeMetrics = [
-    { label: 'Được giao', value: '5', note: 'công việc' },
-    { label: 'Đang làm', value: '2', note: 'công việc' },
-    { label: 'Sắp đến hạn', value: '1', note: 'trong 24 giờ' },
-    { label: 'Đã hoàn thành', value: '2', note: 'công việc' },
-  ];
+    if (asgnRes.status === 'fulfilled') setAssignments(prioritizeAssignments(asgnRes.value.items));
+    if (notifRes.status === 'fulfilled') setNotifications(notifRes.value.items);
+    if (wsRes.status === 'fulfilled') setWorkspaces(wsRes.value.items.slice(0, 6));
+    if (draftRes.status === 'fulfilled') {
+      setDrafts(draftRes.value.slice(0, 3));
+    }
 
-  const assignerTasks = [
-    { name: 'Đăng ký tên định danh', assignee: 'Nguyễn Minh Anh', deadline: 'Còn 6 giờ', status: 'Đang làm', chip: 'fapp-chip-violet', to: '/app/tasks/fill' },
-    { name: 'Tờ khai CC01', assignee: 'Trần Minh', deadline: 'Còn 1 ngày', status: 'Nộp lỗi', chip: 'fapp-chip-red', to: '/app/tasks/check' },
-    { name: 'Mẫu tờ trình chung', assignee: 'Lê Hà', deadline: 'Còn 2 ngày', status: 'Chờ nộp', chip: 'fapp-chip-yellow', to: '/app/tasks' },
-  ];
+    const allFailed =
+      asgnRes.status === 'rejected' &&
+      notifRes.status === 'rejected' &&
+      wsRes.status === 'rejected' &&
+      draftRes.status === 'rejected';
+    setLoadFailed(allFailed);
+    setLoading(false);
+  }, []);
 
-  const assigneeTasks = [
-    { name: 'Đăng ký tên định danh', deadline: 'Còn 6 giờ', action: 'Bắt đầu điền', to: '/app/tasks/fill' },
-    { name: 'Tờ khai CC01', deadline: 'Còn 1 ngày', action: 'Nộp lại', to: '/app/tasks/fill' },
-    { name: 'Mẫu tờ trình chung', deadline: 'Đã hoàn thành', action: 'Xem kết quả', to: '/app/tasks/check' },
-  ];
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadDashboard(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadDashboard]);
 
-  const updates = [
-    { initial: 'M', note: 'Đã nộp lại Tờ khai CC01', time: '10 phút trước' },
-    { initial: 'H', note: 'Cần phản hồi về ngày cấp', time: '1 giờ trước' },
-    { initial: 'L', note: 'Đã hoàn tất biểu mẫu', time: 'Hôm qua' },
-  ];
-
-  const metrics = role === 'assigner' ? assignerMetrics : assigneeMetrics;
+  const pendingCount = assignments.filter((item) => PENDING_STATUSES.has(item.assignment.status)).length;
+  const overdueCount = assignments.filter((item) => item.assignment.overdue).length;
+  const greetingName = user?.display_name?.trim() || 'bạn';
 
   return (
-    <>
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <div className="fapp-actions">
-          <button
-            type="button"
-            className={`fapp-btn fapp-btn-sm ${role === 'assigner' ? 'fapp-btn-primary' : 'fapp-btn-secondary'}`}
-            onClick={() => setRole('assigner')}
-          >
-            Người giao
-          </button>
-          <button
-            type="button"
-            className={`fapp-btn fapp-btn-sm ${role === 'assignee' ? 'fapp-btn-primary' : 'fapp-btn-secondary'}`}
-            onClick={() => setRole('assignee')}
-          >
-            Người nhận
-          </button>
+    <div className="ov-root">
+      <section className="ov-banner" aria-label="Tóm tắt công việc hôm nay">
+        <div className="ov-banner-copy">
+          <h2 className="ov-headline">Xin chào, {greetingName}</h2>
+          <p className="ov-summary">
+            {loading
+              ? 'Đang tổng hợp công việc và bản nháp của bạn…'
+              : overdueCount > 0
+                ? `Bạn có ${pendingCount} việc cần xử lý, trong đó ${overdueCount} việc đã quá hạn.`
+                : pendingCount > 0
+                  ? `Bạn có ${pendingCount} việc được giao đang chờ hoàn thành.`
+                  : 'Không có việc quá hạn hay tồn đọng. Bạn có thể tạo biểu mẫu mới hoặc kiểm tra thông báo.'}
+          </p>
         </div>
-      </div>
+        <div className="ov-banner-actions">
+          <Link to="/app/forms/new" className="fapp-btn fapp-btn-primary">
+            Tạo biểu mẫu mới
+          </Link>
+          <Link to="/app/tasks/assign" className="fapp-btn fapp-btn-secondary">
+            Giao việc mới
+          </Link>
+          <Link to="/app/forms" className="fapp-btn fapp-btn-secondary">
+            Thư viện mẫu
+          </Link>
+        </div>
+      </section>
 
-      <div className="fapp-metrics-grid">
-        {metrics.map((m) => (
-          <div key={m.label} className="fapp-metric-card">
-            <div className="fapp-metric-label">{m.label}</div>
-            <div className="fapp-metric-value">{m.value}</div>
-            <div className="fapp-metric-note">{m.note}</div>
-          </div>
-        ))}
-      </div>
-
-      {role === 'assigner' ? (
-        <>
-          <div className="fapp-overview-grid">
-            <div className="fapp-card">
-              <div style={{ marginBottom: 16 }}>
-                <div className="fapp-section-title">Công việc cần chú ý</div>
-                <p className="fapp-section-help">Ưu tiên theo hạn nộp và trạng thái bài nộp.</p>
-              </div>
-              <div className="fapp-row-list">
-                {assignerTasks.map((t) => (
-                  <div key={t.name} className="fapp-row-item">
-                    <div>
-                      <Link to={t.to} style={{ fontWeight: 600, color: '#111827', textDecoration: 'none' }}>{t.name}</Link>
-                      <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 4 }}>{t.deadline}</div>
-                    </div>
-                    <div style={{ fontSize: 13.5, color: '#475569' }}>{t.assignee}</div>
-                    <span className={`fapp-chip ${t.chip}`}>{t.status}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="fapp-card">
-              <div className="fapp-section-title" style={{ marginBottom: 16 }}>Thông tin mới</div>
-              <div className="fapp-row-list">
-                {updates.map((u) => (
-                  <div key={u.note} className="fapp-row-item" style={{ justifyContent: 'flex-start', alignItems: 'flex-start' }}>
-                    <div className="fapp-avatar" style={{ width: 32, height: 32, borderRadius: '50%' }}>{u.initial}</div>
-                    <div>
-                      <div style={{ fontSize: 13.5, color: '#111827', fontWeight: 500 }}>{u.note}</div>
-                      <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>{u.time}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="fapp-actions">
-            <Link to="/app/tasks/assign" className="fapp-btn fapp-btn-primary">Giao việc mới</Link>
-            <Link to="/app/tasks" className="fapp-btn fapp-btn-secondary">Theo dõi công việc</Link>
-          </div>
-        </>
-      ) : (
-        <div className="fapp-card">
-          <div style={{ marginBottom: 16 }}>
-            <div className="fapp-section-title">Việc của tôi</div>
-            <p className="fapp-section-help">Mỗi việc đi kèm bộ tài liệu cần thiết.</p>
-          </div>
-          <div className="fapp-row-list">
-            {assigneeTasks.map((t) => (
-              <div key={t.name} className="fapp-row-item">
-                <div>
-                  <div style={{ fontWeight: 600, color: '#111827' }}>{t.name}</div>
-                  <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 4 }}>{t.deadline}</div>
-                </div>
-                <Link to={t.to} className="fapp-btn fapp-btn-secondary">{t.action}</Link>
-              </div>
-            ))}
+      {loadFailed && (
+        <div className="ov-panel" role="alert">
+          <div className="ov-empty">
+            <p>Không tải được dữ liệu tổng quan từ máy chủ.</p>
+            <button type="button" className="fapp-btn fapp-btn-secondary" onClick={() => void loadDashboard()}>
+              Thử lại
+            </button>
           </div>
         </div>
       )}
-    </>
+
+      <div className="ov-grid">
+        <section className="ov-panel" aria-label="Hàng chờ xử lý">
+          <div className="ov-panel-head">
+            <h3 className="ov-panel-title">Hàng chờ xử lý</h3>
+            <Link to="/app/tasks" className="ov-panel-link">
+              Xem tất cả việc
+            </Link>
+          </div>
+
+          {loading ? (
+            <div className="ov-empty" role="status">
+              <p>Đang tải danh sách công việc…</p>
+            </div>
+          ) : assignments.length === 0 ? (
+            <div className="ov-empty">
+              <p>Chưa có công việc nào được giao cho bạn.</p>
+              <Link to="/app/workspaces" className="ov-panel-link">
+                Mở không gian làm việc
+              </Link>
+            </div>
+          ) : (
+            <ul className="ov-list">
+              {assignments.slice(0, 5).map(({ task, assignment }) => (
+                <li key={assignment.id} className="ov-row">
+                  <div className="ov-row-main">
+                    <Link to={`/app/tasks/${task.id}`} className="ov-row-title">
+                      {task.title}
+                    </Link>
+                    <div className="ov-row-meta">
+                      <span>{task.workspace_name}</span>
+                      <span>{formatDue(task.due_at)}</span>
+                    </div>
+                  </div>
+                  <div className="ov-row-actions">
+                    <span className={badgeClass(assignment.status, assignment.overdue)}>
+                      {assignment.overdue ? 'Quá hạn' : STATUS_LABEL[assignment.status]}
+                    </span>
+                    {assignment.draft_id !== null ? (
+                      <Link to={`/app/drafts/${assignment.draft_id}`} className="fapp-btn fapp-btn-secondary">
+                        Điền biểu mẫu
+                      </Link>
+                    ) : (
+                      <Link to={`/app/tasks/${task.id}`} className="fapp-btn fapp-btn-secondary">
+                        Chi tiết
+                      </Link>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <aside className="ov-rail" aria-label="Thông báo và bản nháp cá nhân">
+          <section className="ov-panel" aria-label="Thông báo gần đây">
+            <div className="ov-panel-head">
+              <h3 className="ov-panel-title">Thông báo gần đây</h3>
+              <Link to="/app/inbox" className="ov-panel-link">
+                Mở hộp thư
+              </Link>
+            </div>
+            {loading ? (
+              <div className="ov-empty" role="status">
+                <p>Đang tải thông báo…</p>
+              </div>
+            ) : notifications.length === 0 ? (
+              <div className="ov-empty">
+                <p>Chưa có thông báo mới.</p>
+              </div>
+            ) : (
+              <ul className="ov-list">
+                {notifications.map((item) => (
+                  <li key={item.id} className="ov-row">
+                    <div className="ov-row-main">
+                      <Link to={item.href} className="ov-row-title">
+                        {item.title}
+                      </Link>
+                      <div className="ov-row-meta">
+                        <time dateTime={item.occurred_at}>
+                          {new Date(item.occurred_at).toLocaleString('vi-VN')}
+                        </time>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="ov-panel" aria-label="Bản nháp cá nhân">
+            <div className="ov-panel-head">
+              <h3 className="ov-panel-title">Bản nháp cá nhân</h3>
+              <Link to="/app/forms" className="ov-panel-link">
+                Quản lý
+              </Link>
+            </div>
+            {loading ? (
+              <div className="ov-empty" role="status">
+                <p>Đang tải bản nháp…</p>
+              </div>
+            ) : drafts.length === 0 ? (
+              <div className="ov-empty">
+                <p>Chưa có bản nháp cá nhân nào.</p>
+              </div>
+            ) : (
+              <ul className="ov-list">
+                {drafts.map((draft) => (
+                  <li key={draft.id} className="ov-row">
+                    <div className="ov-row-main">
+                      <Link to={`/app/drafts/${draft.id}`} className="ov-row-title">
+                        {draft.title}
+                      </Link>
+                      <div className="ov-row-meta">
+                        <span>Phiên bản {draft.version}</span>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="ov-panel" aria-label="Không gian làm việc">
+            <div className="ov-panel-head">
+              <h3 className="ov-panel-title">Không gian làm việc</h3>
+              <Link to="/app/workspaces" className="ov-panel-link">
+                Tất cả
+              </Link>
+            </div>
+            {workspaces.length === 0 && !loading ? (
+              <div className="ov-empty">
+                <p>Bạn chưa tham gia không gian làm việc nào.</p>
+              </div>
+            ) : (
+              <div className="ov-ws-pills">
+                {workspaces.map((ws) => (
+                  <Link key={ws.id} to={`/app/workspaces/${ws.id}`} className="ov-ws-pill">
+                    {ws.name}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        </aside>
+      </div>
+    </div>
   );
 }

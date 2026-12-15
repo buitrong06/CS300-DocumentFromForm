@@ -1,6 +1,7 @@
 # Browser E2E (Playwright)
 
-Drives the real UI → API → PostgreSQL for the Group B **Apply tab** and **Inbox** (TV5).
+Drives the real UI → API → PostgreSQL for **Apply**, **Inbox**, Task creation from Overview,
+and scoped Subtask creation and Submit.
 It is not part of `npm test` or CI; run it locally.
 
 ```bash
@@ -17,7 +18,9 @@ npm run e2e
 ```
 
 Environment overrides: `E2E_DATABASE_URL` (default
-`postgresql://docfill:docfill@127.0.0.1:55432/docfill_e2e`), `E2E_PYTHON`, `PW_CHROMIUM_PATH`.
+`postgresql://docfill:docfill@127.0.0.1:55432/docfill_e2e`), `E2E_PYTHON`, `PW_CHROMIUM_PATH`,
+`E2E_API_PORT` and `E2E_WEB_PORT`. On Windows the default Python path is
+`apps/api/.venv/Scripts/python.exe`.
 
 `seed_api.py` seeds `tests/fixtures/workspace_workflow.py` plus extra Submissions and events. Until
 TV4 merges `resolve_task_field_scope`, it installs the same test double as

@@ -28,6 +28,7 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:5183",
     trace: "retain-on-failure",
+    launchOptions: { executablePath: process.env.PW_CHROMIUM_PATH || undefined },
   },
   projects: [
     {

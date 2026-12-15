@@ -10,14 +10,20 @@ import * as tasksApi from "../api";
 
 describe("TV2 tasks pages", () => {
   it("renders WorkspaceTasksList with create task link and filters", () => {
+    const workspace = {
+      id: 7,
+      name: "Ban Tổ chức",
+      role: "admin" as const,
+      capabilities: { can_manage_members: true, can_assign: true },
+    };
+    // React splits interpolated text with comment markers; drop them.
     const html = renderToString(
       <MemoryRouter>
-        <WorkspaceTasksList workspaceId={7} />
+        <WorkspaceTasksList workspace={workspace} />
       </MemoryRouter>,
-    );
+    ).replace(/<!-- -->/g, "");
 
-    expect(html).toContain("Công việc của Workspace #");
-    expect(html).toMatch(/Công việc của Workspace #(<!-- -->)?7/);
+    expect(html).toContain("Các việc của Ban Tổ chức");
     expect(html).toContain("/app/workspaces/7/tasks/new");
     expect(html).toContain("Giao việc mới");
   });

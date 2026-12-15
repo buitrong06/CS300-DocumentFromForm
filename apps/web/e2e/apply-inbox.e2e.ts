@@ -6,13 +6,11 @@ import { Client } from "pg";
  * The data comes from e2e/seed_api.py (ids are stable because the schema is recreated):
  *   Task 1 = Root Task (assigner Bình, assignees Chi + Khánh), Task 2 = Chi's Subtask,
  *   Draft 1 = Chi's draft (v2, kinh_phi_du_kien=10000000), Draft 3 = Bình's personal draft.
- * Tests share one database and depend on each other's side effects, so they run serially.
+ * The Parent Assignee scenarios share draft state and run serially.
  */
-test.describe.configure({ mode: "serial" });
-
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? "postgresql://docfill:docfill@127.0.0.1:55432/docfill_e2e";
-const API = "http://localhost:8000";
+const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 const APPLY_BUTTON = "Áp dụng vào bản nháp";
 
 let db: Client;
@@ -46,6 +44,7 @@ function moneyCard(page: Page): Locator {
 }
 
 test.describe("Apply — Parent Assignee", () => {
+  test.describe.configure({ mode: "serial" });
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
@@ -152,9 +151,14 @@ test.describe("Apply — Root Assigner and outsiders", () => {
 
   test("an outsider gets an error and no data", async ({ browser }) => {
     const page = await openAs(browser, "ws-outsider", "/app/tasks/1?tab=apply");
-    await expect(page.getByRole("alert")).toContainText("Không tìm thấy công việc.");
+    await expect(page.getByRole("alert")).toHaveText("Không tìm thấy công việc.");
+    await expect(page.getByRole("tab", { name: "Tích hợp kết quả" })).toHaveCount(0);
     await expect(page.getByText("Giá trị hiện tại")).toHaveCount(0);
     await expect(page.getByText("15000000")).toHaveCount(0);
+    const response = await page.request.get(`${API}/api/tasks/1/apply-options`, {
+      headers: { Authorization: "Bearer dev:ws-outsider" },
+    });
+    expect(response.status()).toBe(404);
     await page.context().close();
   });
 });
@@ -196,5 +200,75 @@ test.describe("Inbox", () => {
     const body = (await response.json()) as { items: unknown[] };
     expect(body.items).toEqual([]);
     await page.context().close();
+  });
+});
+
+test.describe("Workflow regressions", () => {
+  test("the Overview action creates a Task in an eligible Workspace", async ({ browser }) => {
+    const page = await openAs(browser, "ws-assigner", "/app/overview");
+    try {
+      await page.getByRole("link", { name: "Giao việc mới" }).click();
+      await page.getByRole("link", { name: "Ban Tổ chức", exact: true }).click();
+      await page.getByLabel("Mẫu tài liệu (đã xuất bản)").selectOption({ label: "Tờ trình kinh phí" });
+      await page.getByLabel("Tiêu đề công việc").fill("Giao việc từ Tổng quan");
+      await page.getByRole("checkbox", { name: /Phó ban Chi/ }).check();
+      await page.getByRole("button", { name: "Giao việc", exact: true }).click();
+      await expect(page).toHaveURL(/\/app\/tasks\/\d+$/);
+      await expect(page.getByRole("heading", { name: "Giao việc từ Tổng quan" })).toBeVisible();
+      await expect(page.getByText("Phó ban Chi", { exact: true })).toBeVisible();
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  test("scoped Subtask Submit does not send an older Draft when saving fails", async ({ browser }) => {
+    const parent = await openAs(browser, "ws-assignee-a", "/app/tasks/1?tab=subtasks");
+    try {
+      await parent.getByRole("button", { name: "Tạo việc con", exact: true }).click();
+      await parent.getByLabel("Không gian làm việc đích").selectOption({ label: "Đội Kinh phí" });
+      await parent.getByLabel("Tiêu đề việc con").fill("Kiểm thử nộp việc con");
+      await parent.getByRole("checkbox", { name: /Thành viên Dũng/ }).check();
+      await parent.getByLabel("Quyền trường Kinh phí dự kiến").selectOption("editable");
+      await parent.getByLabel("Quyền trường Tên chương trình").selectOption("readonly");
+      await parent.getByRole("button", { name: "Xác nhận tạo việc con" }).click();
+      await expect(parent.getByRole("heading", { name: "Kiểm thử nộp việc con" })).toBeVisible();
+
+      const child = await openAs(browser, "ws-subtask-user", parent.url());
+      try {
+        await child.getByRole("link", { name: "Mở bản nháp" }).click();
+        await expect(child.getByLabel(/Tên chương trình/)).toBeDisabled();
+        await expect(child.getByLabel(/Đề xuất trình lãnh đạo/)).toHaveCount(0);
+        const amount = child.getByLabel(/Kinh phí dự kiến/);
+        const submit = child.getByRole("button", { name: "Nộp bài", exact: true });
+        await expect(submit).toBeDisabled();
+        await amount.fill("12000000");
+        await child.getByRole("button", { name: "Lưu ngay" }).click();
+        await expect(submit).toBeEnabled();
+
+        let submissionRequests = 0;
+        child.on("request", (request) => {
+          if (request.method() === "POST" && request.url() === `${API}/api/submissions`) submissionRequests++;
+        });
+        await child.route("**/api/drafts/*", (route) => route.request().method() === "PUT"
+          ? route.fulfill({ status: 503, json: { detail: "Synthetic save failure" } })
+          : route.continue());
+        await submit.click();
+        await amount.fill("13000000", { force: true });
+        await child.getByRole("button", { name: "Xác nhận nộp", exact: true }).click();
+        await expect(child.getByRole("dialog").getByRole("alert")).toContainText("Không thể lưu bản nháp");
+        expect(submissionRequests).toBe(0);
+
+        await child.unroute("**/api/drafts/*");
+        await child.getByRole("button", { name: "Thử lại", exact: true }).click();
+        await expect(child.getByText(/Đã nộp bài thành công/)).toBeVisible();
+        expect(submissionRequests).toBe(1);
+        await child.reload();
+        await expect(amount).toHaveValue("13000000");
+      } finally {
+        await child.context().close();
+      }
+    } finally {
+      await parent.context().close();
+    }
   });
 });

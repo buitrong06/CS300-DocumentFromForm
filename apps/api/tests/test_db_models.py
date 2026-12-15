@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from sqlalchemy.schema import CreateTable
 
-import app.core.models  # noqa: F401
 from app.core.db import Base, engine
 from app.core.seed import PRESET_EXAMPLE_PATH, load_preset_example_yaml
 
@@ -100,6 +99,13 @@ def test_postgresql_ddl_compiles_for_all_18_tables() -> None:
 def test_preset_example_yaml_loads_all_six_blocks() -> None:
     assert PRESET_EXAMPLE_PATH.exists()
     data = load_preset_example_yaml()
-    for required_block in ("meta", "core", "advanced", "document_types", "unruled", "evidence"):
+    for required_block in (
+        "meta",
+        "core",
+        "advanced",
+        "document_types",
+        "unruled",
+        "evidence",
+    ):
         assert required_block in data
     assert data["meta"]["id"] == "nd30-2020"

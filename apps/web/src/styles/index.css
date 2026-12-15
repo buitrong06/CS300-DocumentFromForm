@@ -1,0 +1,5 @@
+/* Single stylesheet entry for the web app — imported once in src/main.tsx.
+   Order matters: base defaults, then the /app shell, then the form screens. */
+@import "./base.css";
+@import "./app.css";
+@import "./forms.css";

@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { EntityId } from "../../shared/api/contracts";
 import type { SubmissionCreateResponse } from "./api";
 import { confirmSubmit, type ConfirmSubmitResult } from "./submitAssignment";
+import "./SubmitAssignmentAction.css";
 
 export interface SubmitAssignmentActionProps {
   assignmentId: EntityId;
@@ -16,6 +17,8 @@ export interface SubmitAssignmentActionProps {
   onReloadRequired?: () => void;
   /** Human-readable submission scope, e.g. the editable field labels of a Subtask. */
   scopeDescription?: string;
+  /** Shown near the disabled Submit button when validation/gate blocks submission. */
+  disabledReason?: string | null;
 }
 
 type Failure = Extract<ConfirmSubmitResult, { ok: false }>;
@@ -30,6 +33,7 @@ export function SubmitAssignmentAction({
   onSubmitted,
   onReloadRequired,
   scopeDescription,
+  disabledReason,
 }: SubmitAssignmentActionProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -65,10 +69,12 @@ export function SubmitAssignmentAction({
   }
 
   return (
-    <div data-assignment-id={assignmentId} data-draft-version={draftVersion}>
+    <div className="submit-action" data-assignment-id={assignmentId} data-draft-version={draftVersion}>
       <button
         type="button"
+        className="pa04-primary"
         disabled={!submitAllowed}
+        title={!submitAllowed && disabledReason ? disabledReason : undefined}
         onClick={() => {
           setPublicCode(null);
           setDialogOpen(true);
@@ -77,40 +83,53 @@ export function SubmitAssignmentAction({
         Nộp bài
       </button>
 
-      {publicCode ? <p role="status">Đã nộp bài thành công ({publicCode}).</p> : null}
+      {publicCode ? (
+        <p className="submit-status" role="status">
+          Đã nộp bài thành công ({publicCode}).
+        </p>
+      ) : null}
 
       {dialogOpen ? (
-        <div role="dialog" aria-modal="true" aria-label="Xác nhận nộp bài">
-          <h2>Xác nhận nộp bài</h2>
-          <p>
-            {scopeDescription
-              ? `Phạm vi nộp: ${scopeDescription}.`
-              : "Hệ thống sẽ chụp bản nháp hiện tại thành một bài nộp bất biến."}{" "}
-            Bạn vẫn có thể tiếp tục chỉnh sửa bản nháp sau khi nộp.
-          </p>
+        <div className="submit-backdrop">
+          <div className="submit-dialog" role="dialog" aria-modal="true" aria-label="Xác nhận nộp bài">
+            <h2>Xác nhận nộp bài</h2>
+            <p>
+              {scopeDescription
+                ? `Phạm vi nộp: ${scopeDescription}.`
+                : "Hệ thống sẽ chụp bản nháp hiện tại thành một bài nộp bất biến."}{" "}
+              Bạn vẫn có thể tiếp tục chỉnh sửa bản nháp sau khi nộp.
+            </p>
 
-          {failure ? (
-            <div role="alert">
-              <p>{failure.message}</p>
-              {failure.validation?.gate.blocking_codes.length ? (
-                <ul>
-                  {failure.validation.findings
-                    .filter((finding) => finding.status === "failed")
-                    .map((finding) => (
-                      <li key={finding.code}>{finding.message}</li>
-                    ))}
-                </ul>
-              ) : null}
-              {failure.needsReload ? <p>Vui lòng tải lại bản nháp rồi thử nộp lại.</p> : null}
+            {failure ? (
+              <div className="submit-alert" role="alert">
+                <p>{failure.message}</p>
+                {failure.validation?.gate.blocking_codes.length ? (
+                  <ul>
+                    {failure.validation.findings
+                      .filter((finding) => finding.status === "failed")
+                      .map((finding) => (
+                        <li key={finding.code}>{finding.message}</li>
+                      ))}
+                  </ul>
+                ) : null}
+                {failure.needsReload ? <p>Vui lòng tải lại bản nháp rồi thử nộp lại.</p> : null}
+              </div>
+            ) : null}
+
+            <div className="submit-dialog-actions">
+              <button type="button" className="pa04-secondary" onClick={closeDialog} disabled={pending}>
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="pa04-primary"
+                onClick={() => void handleConfirm()}
+                disabled={pending}
+              >
+                {pending ? "Đang nộp…" : failure?.retryable ? "Thử lại" : "Xác nhận nộp"}
+              </button>
             </div>
-          ) : null}
-
-          <button type="button" onClick={closeDialog} disabled={pending}>
-            Hủy
-          </button>
-          <button type="button" onClick={() => void handleConfirm()} disabled={pending}>
-            {pending ? "Đang nộp..." : failure?.retryable ? "Thử lại" : "Xác nhận nộp"}
-          </button>
+          </div>
         </div>
       ) : null}
     </div>

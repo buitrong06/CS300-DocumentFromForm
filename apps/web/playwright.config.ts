@@ -25,7 +25,7 @@ export default defineConfig({
   timeout: 60_000,
   reporter: "list",
   use: {
-    baseURL: "http://localhost:5173",
+    baseURL: WEB_BASE,
     viewport: { width: 1360, height: 1000 },
     screenshot: "only-on-failure",
     launchOptions: {
@@ -34,16 +34,16 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `${PYTHON} ../web/e2e/seed_api.py`,
+      command: `"${PYTHON}" ../web/e2e/seed_api.py`,
       cwd: API_DIR,
-      url: "http://127.0.0.1:8000/api/health",
+      url: `${API_BASE}/api/health`,
       timeout: 120_000,
       reuseExistingServer: false, // always start from a freshly seeded database
-      env: { E2E_DATABASE_URL: DATABASE_URL },
+      env: { E2E_DATABASE_URL: DATABASE_URL, E2E_API_PORT: API_PORT, FRONTEND_ORIGIN: WEB_BASE },
     },
     {
-      command: "npm run dev -- --strictPort",
-      url: "http://localhost:5173",
+      command: `npm run dev -- --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
+      url: WEB_BASE,
       timeout: 60_000,
       reuseExistingServer: !process.env.CI,
       env: { VITE_API_BASE: "http://localhost:8000", VITE_AUTH_MODE: "dev" },

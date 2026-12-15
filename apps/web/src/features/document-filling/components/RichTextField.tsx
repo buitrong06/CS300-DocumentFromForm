@@ -27,11 +27,13 @@ function initialContent(value: string): string | object {
 
 export function RichTextField({
   id,
+  label,
   value,
   disabled,
   onChange,
 }: {
   id: string;
+  label?: string;
   value: string;
   disabled: boolean;
   onChange: (value: string) => void;
@@ -46,7 +48,7 @@ export function RichTextField({
       attributes: {
         id,
         class: "pa04-rich-editor-content",
-        "aria-label": "Nội dung có định dạng tối thiểu",
+        "aria-label": label ?? "Nội dung có định dạng tối thiểu",
       },
     },
   });
@@ -69,6 +71,7 @@ export function RichTextField({
           type="button"
           disabled={disabled}
           aria-label="In đậm"
+          aria-pressed={editor.isActive("bold")}
           className={editor.isActive("bold") ? "active" : ""}
           onClick={() => editor.chain().focus().toggleBold().run()}
         >
@@ -78,6 +81,7 @@ export function RichTextField({
           type="button"
           disabled={disabled}
           aria-label="In nghiêng"
+          aria-pressed={editor.isActive("italic")}
           className={editor.isActive("italic") ? "active" : ""}
           onClick={() => editor.chain().focus().toggleItalic().run()}
         >
@@ -87,6 +91,7 @@ export function RichTextField({
           type="button"
           disabled={disabled}
           aria-label="Danh sách dấu đầu dòng"
+          aria-pressed={editor.isActive("bulletList")}
           className={editor.isActive("bulletList") ? "active" : ""}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
         >
@@ -96,6 +101,7 @@ export function RichTextField({
           type="button"
           disabled={disabled}
           aria-label="Danh sách đánh số"
+          aria-pressed={editor.isActive("orderedList")}
           className={editor.isActive("orderedList") ? "active" : ""}
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
         >

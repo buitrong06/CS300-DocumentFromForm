@@ -2,7 +2,6 @@ import type {
   Page,
   TaskStatus,
   TaskSummary,
-  WorkspaceMemberView,
 } from "../../shared/api/contracts";
 import { apiJson } from "../../shared/api/http";
 import type {
@@ -30,14 +29,6 @@ export async function getSubtaskOptions(
 ): Promise<SubtaskOptionsResponse> {
   return apiJson<SubtaskOptionsResponse>(
     `/api/assignments/${parentAssignmentId}/subtask-options`,
-  );
-}
-
-export async function listWorkspaceMembers(
-  workspaceId: number,
-): Promise<Page<WorkspaceMemberView>> {
-  return apiJson<Page<WorkspaceMemberView>>(
-    `/api/workspaces/${workspaceId}/members?limit=100`,
   );
 }
 

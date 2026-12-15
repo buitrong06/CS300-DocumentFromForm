@@ -6,12 +6,13 @@ import { listSubtasks } from "./api";
 import { CreateSubtaskForm } from "./CreateSubtaskForm";
 
 export interface SubtasksTabProps {
+  canCreate: boolean;
   taskId: EntityId;
   parentAssignmentId: EntityId | null;
 }
 
 /** Owner: TV4 (list & create Subtasks tab inside TaskDetailPage). */
-export function SubtasksTab({ taskId, parentAssignmentId }: SubtasksTabProps) {
+export function SubtasksTab({ taskId, parentAssignmentId, canCreate }: SubtasksTabProps) {
   const [items, setItems] = useState<TaskSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">("all");
@@ -79,21 +80,15 @@ export function SubtasksTab({ taskId, parentAssignmentId }: SubtasksTabProps) {
   return (
     <section
       aria-label="Việc con"
+      className="fapp-card fapp-stack"
       data-task-id={taskId}
       data-parent-assignment-id={parentAssignmentId}
     >
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 12,
-          marginBottom: 12,
-        }}
-      >
+      <div className="fapp-toolbar-between">
         <h2>Việc con của công việc #{taskId}</h2>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div className="fapp-toolbar">
           <select
+            className="fapp-input"
             aria-label="Lọc trạng thái việc con"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as TaskStatus | "all")}
@@ -102,16 +97,15 @@ export function SubtasksTab({ taskId, parentAssignmentId }: SubtasksTabProps) {
             <option value="active">Đang hoạt động</option>
             <option value="cancelled">Đã hủy</option>
           </select>
-          <button
-            type="button"
-            onClick={() => setShowCreateForm((open) => !open)}
-          >
-            {showCreateForm ? "Đóng biểu mẫu" : "Tạo việc con"}
-          </button>
+          {canCreate && (
+            <button type="button" className="fapp-btn fapp-btn-primary" onClick={() => setShowCreateForm((open) => !open)}>
+              {showCreateForm ? "Đóng biểu mẫu" : "Tạo việc con"}
+            </button>
+          )}
         </div>
       </div>
 
-      {showCreateForm && (
+      {canCreate && showCreateForm && (
         <CreateSubtaskForm
           parentAssignmentId={parentAssignmentId}
           onCancel={() => setShowCreateForm(false)}
@@ -133,19 +127,11 @@ export function SubtasksTab({ taskId, parentAssignmentId }: SubtasksTabProps) {
       ) : items.length === 0 ? (
         <p>Chưa có việc con nào được giao từ phân công này.</p>
       ) : (
-        <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }}>
+        <ul className="fapp-task-list">
           {items.map((subtask) => (
             <li
               key={subtask.id}
-              style={{
-                border: "1px solid #e2e8f0",
-                borderRadius: 8,
-                padding: 12,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 12,
-              }}
+              className="fapp-task-card"
             >
               <div>
                 <strong>{subtask.title}</strong>
@@ -155,7 +141,7 @@ export function SubtasksTab({ taskId, parentAssignmentId }: SubtasksTabProps) {
                   {subtask.due_at ? ` · Hạn: ${new Date(subtask.due_at).toLocaleString("vi-VN")}` : ""}
                 </div>
               </div>
-              <Link to={`/app/tasks/${subtask.id}`}>Mở việc con</Link>
+              <Link className="fapp-btn fapp-btn-secondary" to={`/app/tasks/${subtask.id}`}>Mở việc con</Link>
             </li>
           ))}
         </ul>
@@ -166,7 +152,7 @@ export function SubtasksTab({ taskId, parentAssignmentId }: SubtasksTabProps) {
           type="button"
           disabled={loading}
           onClick={() => void loadSubtasks(nextCursor, true)}
-          style={{ marginTop: 12 }}
+          className="fapp-btn fapp-btn-secondary"
         >
           {loading ? "Đang tải…" : "Tải thêm"}
         </button>

@@ -110,6 +110,22 @@ describe("TemplateImportPage", () => {
     expect(html).toContain("Chọn tệp DOCX");
   });
 
+  it("opens the preset tab with the preset selected in the library", async () => {
+    vi.mocked(listAvailablePresets).mockResolvedValue([
+      { id: 1, slug: "first", name: "First", version: 1, document_type_keys: ["to_trinh"] },
+      { id: 8, slug: "chosen", name: "Chosen", version: 2, document_type_keys: ["to_trinh"] },
+    ]);
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/new?preset=8"]}>
+        <TemplateImportPage />
+      </MemoryRouter>,
+    );
+    await act(async () => { await Promise.resolve(); });
+
+    expect(view.container.querySelector("button[aria-pressed='true']")?.textContent).toContain("Tạo từ Preset");
+    expect(view.container.querySelector<HTMLSelectElement>("select")?.value).toBe("8");
+  });
+
   it("disables publish and shows helper hint when unresolvedCount === 0 and acceptedCount === 0", async () => {
     vi.mocked(getTemplate).mockResolvedValue(makeDraftTemplate("rejected"));
 
@@ -266,19 +282,19 @@ describe("TemplateImportPage", () => {
       document_types: presetDetailFixture.document_types.map((type) =>
         type.key === "quyet_dinh"
           ? {
-              ...type,
-              org_constants: [
-                ...type.org_constants,
-                {
-                  key: "signer_authority",
-                  label: "Quyền hạn người ký",
-                  required: false,
-                  placeholder: "KT.",
-                  help: "Tiền tố và đơn vị.",
-                  allowed_prefixes: ["TM.", "KT."],
-                },
-              ],
-            }
+            ...type,
+            org_constants: [
+              ...type.org_constants,
+              {
+                key: "signer_authority",
+                label: "Quyền hạn người ký",
+                required: false,
+                placeholder: "KT.",
+                help: "Tiền tố và đơn vị.",
+                allowed_prefixes: ["TM.", "KT."],
+              },
+            ],
+          }
           : type,
       ),
     };
@@ -351,31 +367,31 @@ describe("TemplateImportPage", () => {
       document_types: presetDetailFixture.document_types.map((type) =>
         type.key === "quyet_dinh"
           ? {
-              ...type,
-              default_heading_style: "none",
-              default_body_sections: [
-                {
-                  id: "noi_dung",
-                  title: "Nội dung",
-                  items: [
-                    {
-                      kind: "field" as const,
-                      key: "noi_dung",
-                      label: "Nội dung quyết định",
-                      field_type: "long_text" as const,
-                      required: true,
-                      prefix: "",
-                      drop_if_empty: false,
-                      currency: null,
-                      instruction: "",
-                      options: [],
-                      min_length: null,
-                      max_length: null,
-                    },
-                  ],
-                },
-              ],
-            }
+            ...type,
+            default_heading_style: "none",
+            default_body_sections: [
+              {
+                id: "noi_dung",
+                title: "Nội dung",
+                items: [
+                  {
+                    kind: "field" as const,
+                    key: "noi_dung",
+                    label: "Nội dung quyết định",
+                    field_type: "long_text" as const,
+                    required: true,
+                    prefix: "",
+                    drop_if_empty: false,
+                    currency: null,
+                    instruction: "",
+                    options: [],
+                    min_length: null,
+                    max_length: null,
+                  },
+                ],
+              },
+            ],
+          }
           : type,
       ),
     });
@@ -436,31 +452,31 @@ describe("TemplateImportPage", () => {
       document_types: presetDetailFixture.document_types.map((type) =>
         type.key === "quyet_dinh"
           ? {
-              ...type,
-              default_heading_style: "dieu" as const,
-              default_body_sections: [
-                {
-                  id: "dieu_1",
-                  title: "Phê duyệt",
-                  items: [
-                    {
-                      kind: "field" as const,
-                      key: "noi_dung_1",
-                      label: "Nội dung điều 1",
-                      field_type: "long_text" as const,
-                      required: true,
-                      prefix: "",
-                      drop_if_empty: false,
-                      currency: null,
-                      instruction: "",
-                      options: [],
-                      min_length: null,
-                      max_length: null,
-                    },
-                  ],
-                },
-              ],
-            }
+            ...type,
+            default_heading_style: "dieu" as const,
+            default_body_sections: [
+              {
+                id: "dieu_1",
+                title: "Phê duyệt",
+                items: [
+                  {
+                    kind: "field" as const,
+                    key: "noi_dung_1",
+                    label: "Nội dung điều 1",
+                    field_type: "long_text" as const,
+                    required: true,
+                    prefix: "",
+                    drop_if_empty: false,
+                    currency: null,
+                    instruction: "",
+                    options: [],
+                    min_length: null,
+                    max_length: null,
+                  },
+                ],
+              },
+            ],
+          }
           : type,
       ),
     };

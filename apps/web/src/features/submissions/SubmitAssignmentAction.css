@@ -1,0 +1,85 @@
+.submit-action {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.submit-status {
+  margin: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e7f6ec;
+  color: #166534;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.submit-blocked-reason {
+  font-size: 12.5px;
+  color: #b91c1c;
+  font-weight: 500;
+}
+
+.submit-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.45);
+  overscroll-behavior: contain;
+}
+
+.submit-dialog {
+  width: min(100%, 460px);
+  padding: 20px 24px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  color: #17212b;
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.22);
+}
+
+.submit-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.submit-dialog p {
+  margin: 0 0 12px;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.submit-alert {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid #fca5a5;
+  border-radius: 7px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 14px;
+}
+
+.submit-alert p {
+  margin: 0 0 6px;
+  color: inherit;
+}
+
+.submit-alert p:last-child {
+  margin-bottom: 0;
+}
+
+.submit-alert ul {
+  margin: 4px 0 6px 18px;
+  padding: 0;
+}
+
+.submit-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}

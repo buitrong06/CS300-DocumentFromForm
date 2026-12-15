@@ -119,6 +119,8 @@ function defaultDraftTitle(loaded: TemplateDraft): string {
 export function TemplateImportPage() {
   const { templateId } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialPreset = !templateId ? searchParams.get("preset") : null;
   const fileInput = useRef<HTMLInputElement>(null);
   const fieldListScroll = useRef<HTMLDivElement>(null);
   const fieldSettingsScroll = useRef<HTMLDivElement>(null);
@@ -126,6 +128,10 @@ export function TemplateImportPage() {
   const sourcePaperRef = useRef<HTMLDivElement>(null);
   const [template, setTemplate] = useState<TemplateDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [manualOpen, setManualOpen] = useState(false);
+  // Whether the State 2 configuration panel is open. Closing it keeps `selectedId`
+  // so the remembered field stays highlighted in State 1.
+  const [configOpen, setConfigOpen] = useState(false);
   const [sourcePreview, setSourcePreview] = useState<{ templateId: number; html: string } | null>(null);
   const [previewFitScale, setPreviewFitScale] = useState(1);
   const [manualPreviewZoom, setManualPreviewZoom] = useState<number | null>(null);
@@ -152,7 +158,7 @@ export function TemplateImportPage() {
   const [editorGeneration, setEditorGeneration] = useState(0);
   const [draftTitle, setDraftTitle] = useState("");
   const [presetForm, setPresetForm] = useState({
-    presetId: "",
+    presetId: initialPreset ?? "",
     documentTypeKey: "",
     name: "",
   });
@@ -164,7 +170,9 @@ export function TemplateImportPage() {
       .then((loaded) => {
         if (!active) return;
         setTemplate(loaded);
-        setSelectedId(loaded.review?.candidates[0]?.id ?? null);
+        setSelectedId(null);
+        setManualOpen(false);
+        setConfigOpen(false);
         setTestValues(candidateValues(loaded.review?.candidates ?? []));
         setDraftTitle(defaultDraftTitle(loaded));
         if (loaded.source_type === "preset") {
@@ -288,6 +296,10 @@ export function TemplateImportPage() {
     sourcePreview && sourcePreview.templateId === template?.id ? sourcePreview.html : "";
   const previewMarkup = useMemo(() => ({ __html: previewHtml }), [previewHtml]);
   const selected = review?.candidates.find((candidate) => candidate.id === selectedId) ?? null;
+  // Two-panel authoring layout: State 1 shows field list + preview; State 2 swaps the
+  // field list for the field configuration panel. `selectedId` is kept across the
+  // switch back to State 1 so the remembered field stays highlighted.
+  const editing = configOpen && Boolean(selected || manualOpen);
   const unresolvedCount = useMemo(
     () => review?.candidates.filter((candidate) => candidate.status === "proposed").length ?? 0,
     [review],
@@ -353,7 +365,11 @@ export function TemplateImportPage() {
     }
     const knownIds = new Set((review?.candidates ?? []).map((candidate) => candidate.id));
     const clickedId = resolveClickedFieldId(target.dataset.fieldId, knownIds);
-    if (clickedId) setSelectedId(clickedId);
+    if (clickedId) {
+      setManualOpen(false);
+      setSelectedId(clickedId);
+      setConfigOpen(true);
+    }
   }
 
   useEffect(() => {
@@ -370,15 +386,16 @@ export function TemplateImportPage() {
     } else if (bottom > listBottom) {
       list.scrollTop += bottom - listBottom;
     }
-  }, [selectedId]);
+  }, [selectedId, editing]);
 
   function replaceTemplate(next: TemplateDraft): void {
     setTemplate(next);
     setSelectedId((current) =>
-      next.review?.candidates.some((candidate) => candidate.id === current)
-        ? current
-        : (next.review?.candidates[0]?.id ?? null),
+      next.review?.candidates.some((candidate) => candidate.id === current) ? current : null,
     );
+    if (!next.review?.candidates.some((candidate) => candidate.id === selectedId)) {
+      setConfigOpen(false);
+    }
     // Sample values survive a save; they stay in this tab only and are never persisted.
     setTestValues((current) => ({ ...candidateValues(next.review?.candidates ?? []), ...current }));
     setUnsavedReview(false);
@@ -536,11 +553,12 @@ export function TemplateImportPage() {
       );
       replaceTemplate(saved);
       if (nextSelectedId !== undefined) {
-        setSelectedId(
-          nextSelectedId && saved.review?.candidates.some((c) => c.id === nextSelectedId)
-            ? nextSelectedId
-            : (saved.review?.candidates[0]?.id ?? null),
-        );
+        const next = nextSelectedId && saved.review?.candidates.some((c) => c.id === nextSelectedId)
+          ? nextSelectedId
+          : null;
+        setSelectedId(next);
+        // Deleting the configured field (or losing it) returns to State 1.
+        if (next === null) setConfigOpen(false);
       }
       setMessage(successMessage);
       return saved;
@@ -952,10 +970,12 @@ export function TemplateImportPage() {
                 <>
                   <input
                     aria-label="Tên tài liệu cá nhân"
+                    placeholder="Tên tài liệu…"
                     value={draftTitle}
                     onChange={(event) => setDraftTitle(event.target.value)}
                   />
                   <button
+                    type="button"
                     disabled={
                       busy || unresolvedCount > 0 || acceptedCount === 0 || !draftTitle.trim()
                     }
@@ -967,6 +987,7 @@ export function TemplateImportPage() {
                 </>
               ) : (
                 <button
+                  type="button"
                   disabled={busy || unresolvedCount > 0 || acceptedCount === 0}
                   className="pa04-primary"
                   onClick={() => void publish()}
@@ -980,10 +1001,16 @@ export function TemplateImportPage() {
             <>
               <input
                 aria-label="Tên Bản nháp"
+                placeholder="Nhập tên Bản nháp…"
                 value={draftTitle}
                 onChange={(event) => setDraftTitle(event.target.value)}
               />
-              <button disabled={busy || !draftTitle.trim()} className="pa04-primary" onClick={() => void openDraft()}>
+              <button
+                type="button"
+                disabled={busy || !draftTitle.trim()}
+                className="pa04-primary"
+                onClick={() => void openDraft()}
+              >
                 Tạo Bản nháp
               </button>
             </>
@@ -1041,151 +1068,173 @@ export function TemplateImportPage() {
           </section>
         </div>
       ) : (
-      <div className="pa04-authoring-grid">
-        <section className="pa04-card pa04-review-panel">
-          <header className="pa04-review-heading"><h2>Field phát hiện</h2></header>
-          <div ref={fieldListScroll} className="pa04-review-scroll" role="region" aria-label="Danh sách Field phát hiện" tabIndex={0}>
-            {review?.candidates.map((candidate) => (
-              <button
-                key={candidate.id}
-                className={candidate.id === selectedId ? "pa04-field-row active" : "pa04-field-row"}
-                aria-pressed={candidate.id === selectedId}
-                onClick={() => setSelectedId(candidate.id)}
-              >
-                <strong>{candidate.label}</strong>
-                <span>{TYPE_LABELS[candidate.type]}</span>
-                <span className={`pa04-status ${candidate.status}`}>{REVIEW_STATUS_LABELS[candidate.status]}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-        <section className="pa04-card pa04-review-panel pa04-source-preview">
-          <header className="pa04-review-heading">
-            <div className="pa04-source-heading-row">
-              <h2>DOCX nguồn</h2>
-              {previewHtml && (
-                <div className="pa04-zoom-controls" aria-label="Thu phóng DOCX nguồn">
-                  <button
-                    type="button"
-                    className="pa04-zoom-btn"
-                    title="Thu nhỏ tài liệu"
-                    onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale - 0.1))}
-                  >
-                    −
-                  </button>
-                  <span className="pa04-zoom-value">{Math.round(effectivePreviewScale * 100)}%</span>
-                  <button
-                    type="button"
-                    className="pa04-zoom-btn"
-                    title="Phóng to tài liệu"
-                    onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale + 0.1))}
-                  >
-                    +
-                  </button>
-                  <button
-                    type="button"
-                    className={manualPreviewZoom === null ? "pa04-zoom-btn active" : "pa04-zoom-btn"}
-                    title="Tự vừa chiều rộng khung xem trước"
-                    onClick={() => setManualPreviewZoom(null)}
-                  >
-                    Vừa khung
-                  </button>
-                </div>
-              )}
+        <div className="pa04-authoring-grid">
+          <section className="pa04-card pa04-review-panel">
+            <header className="pa04-review-heading"><h2>Field phát hiện</h2></header>
+            <div ref={fieldListScroll} className="pa04-review-scroll" role="region" aria-label="Danh sách Field phát hiện" tabIndex={0}>
+              {review?.candidates.map((candidate) => (
+                <button
+                  key={candidate.id}
+                  className={candidate.id === selectedId ? "pa04-field-row active" : "pa04-field-row"}
+                  aria-pressed={candidate.id === selectedId}
+                  onClick={() => setSelectedId(candidate.id)}
+                >
+                  <strong>{candidate.label}</strong>
+                  <span>{TYPE_LABELS[candidate.type]}</span>
+                  <span className={`pa04-status ${candidate.status}`}>{REVIEW_STATUS_LABELS[candidate.status]}</span>
+                </button>
+              ))}
             </div>
-            <p className="pa04-help">
-              Bấm vào ô trên văn bản để chọn Field · Vàng: chờ duyệt · Xanh lá: đã duyệt · Xám: giữ cố định · Viền tím: đang chọn.
-            </p>
-          </header>
-          <div ref={sourcePreviewScroll} className="pa04-review-scroll pa04-preview-scroll" role="region" aria-label="Bản xem trước DOCX nguồn" tabIndex={0}>
-            {previewHtml ? (
-              <div
-                className="pa04-source-stage"
-                style={
-                  paperNaturalSize
-                    ? {
-                        width: `${Math.round(paperNaturalSize.width * effectivePreviewScale)}px`,
-                        height: `${Math.round(paperNaturalSize.height * effectivePreviewScale)}px`,
-                      }
-                    : undefined
-                }
-              >
+          </section>
+          <section className="pa04-card pa04-review-panel pa04-source-preview">
+            <header className="pa04-review-heading">
+              <div className="pa04-source-heading-row">
+                <h2>DOCX nguồn</h2>
+                {previewHtml && (
+                  <div className="pa04-zoom-controls" aria-label="Thu phóng DOCX nguồn">
+                    <button
+                      type="button"
+                      className="pa04-zoom-btn"
+                      title="Thu nhỏ tài liệu"
+                      onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale - 0.1))}
+                    >
+                      −
+                    </button>
+                    <span className="pa04-zoom-value">{Math.round(effectivePreviewScale * 100)}%</span>
+                    <button
+                      type="button"
+                      className="pa04-zoom-btn"
+                      title="Phóng to tài liệu"
+                      onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale + 0.1))}
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      className={manualPreviewZoom === null ? "pa04-zoom-btn active" : "pa04-zoom-btn"}
+                      title="Tự vừa chiều rộng khung xem trước"
+                      onClick={() => setManualPreviewZoom(null)}
+                    >
+                      Vừa khung
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="pa04-legend" aria-label="Chú thích màu trên tài liệu">
+                <span className="pa04-legend-item"><i className="is-proposed" aria-hidden="true" />Chờ duyệt</span>
+                <span className="pa04-legend-item"><i className="is-accepted" aria-hidden="true" />Đã duyệt</span>
+                <span className="pa04-legend-item"><i className="is-rejected" aria-hidden="true" />Giữ cố định</span>
+                <span className="pa04-legend-item"><i className="is-selected" aria-hidden="true" />Đang chọn</span>
+              </div>
+            </header>
+            <div ref={sourcePreviewScroll} className="pa04-review-scroll pa04-preview-scroll" role="region" aria-label="Bản xem trước DOCX nguồn" tabIndex={0}>
+              {previewHtml ? (
                 <div
-                  ref={sourcePaperRef}
-                  className="pa04-source-paper"
+                  className="pa04-source-stage"
                   style={
                     paperNaturalSize
                       ? {
+                        width: `${Math.round(paperNaturalSize.width * effectivePreviewScale)}px`,
+                        height: `${Math.round(paperNaturalSize.height * effectivePreviewScale)}px`,
+                      }
+                      : undefined
+                  }
+                >
+                  <div
+                    ref={sourcePaperRef}
+                    className="pa04-source-paper"
+                    style={
+                      paperNaturalSize
+                        ? {
                           width: `${paperNaturalSize.width}px`,
                           transform: `scale(${effectivePreviewScale})`,
                           transformOrigin: "top left",
                         }
-                      : undefined
-                  }
-                  onClick={handleSourcePreviewClick}
-                  dangerouslySetInnerHTML={previewMarkup}
-                />
+                        : undefined
+                    }
+                    onClick={handleSourcePreviewClick}
+                    dangerouslySetInnerHTML={previewMarkup}
+                  />
+                </div>
+              ) : (
+                <p className="pa04-help">Đang tải bản xem trước…</p>
+              )}
+            </div>
+          </section>
+          {editing && review && (
+            <section className="pa04-card pa04-review-panel pa04-field-editor">
+              <header className="pa04-review-heading">
+                <div className="pa04-source-heading-row">
+                  <h2>{selected ? "Thiết lập Field" : "Thêm Field thủ công"}</h2>
+                  <button
+                    type="button"
+                    className="pa04-zoom-btn"
+                    aria-label="Quay lại danh sách Field"
+                    title="Quay lại danh sách Field"
+                    onClick={() => {
+                      setManualOpen(false);
+                      // Keep `selectedId` so the remembered field stays highlighted in State 1.
+                      setConfigOpen(false);
+                    }}
+                  >
+                    ← Quay lại
+                  </button>
+                </div>
+                {selected && template.status === "draft" && (
+                  <FieldReviewActions
+                    field={selected}
+                    disabled={busy}
+                    onReview={reviewSelectedField}
+                  />
+                )}
+              </header>
+              <div ref={fieldSettingsScroll} className="pa04-review-scroll" role="region" aria-label="Cấu hình Field đang chọn" tabIndex={0}>
+                {selected && (
+                  <FieldEditor
+                    key={`${selected.id}:${selected.occurrences.length}:${editorGeneration}`}
+                    field={selected}
+                    blocks={review.blocks}
+                    otherFields={review.candidates.filter((candidate) => candidate.id !== selected.id)}
+                    disabled={template.status !== "draft"}
+                    onChange={updateCandidate}
+                    onRemoveBinding={(index) =>
+                      void saveCandidates(
+                        removeBinding(review.candidates, selected.id, index),
+                        "Đã gỡ vị trí và cập nhật bản xem trước.",
+                      )
+                    }
+                    onMergeInto={(targetId) => {
+                      void saveCandidates(
+                        mergeFields(review.candidates, review.blocks, selected.id, targetId),
+                        "Đã gộp Field và cập nhật bản xem trước.",
+                        targetId,
+                      );
+                    }}
+                    onDelete={deleteSelected}
+                  />
+                )}
+                {template.status === "draft" && (
+                  <BindingPicker
+                    blocks={review.blocks}
+                    selectedLabel={selected?.label ?? null}
+                    defaultOpen={!selected}
+                    onCreate={(label, binding) => {
+                      setManualOpen(false);
+                      createManualField(label, binding);
+                    }}
+                    onAttach={(binding) =>
+                      selected &&
+                      void saveCandidates(
+                        addBinding(review.candidates, selected.id, binding),
+                        "Đã thêm vị trí và cập nhật bản xem trước.",
+                      )
+                    }
+                  />
+                )}
               </div>
-            ) : (
-              <p className="pa04-help">Đang tải bản xem trước…</p>
-            )}
-          </div>
-        </section>
-        <section className="pa04-card pa04-review-panel pa04-field-editor">
-          <header className="pa04-review-heading">
-            <h2>Thiết lập Field</h2>
-            {selected && template.status === "draft" && (
-              <FieldReviewActions
-                field={selected}
-                disabled={busy}
-                onReview={reviewSelectedField}
-              />
-            )}
-          </header>
-          <div ref={fieldSettingsScroll} className="pa04-review-scroll" role="region" aria-label="Cấu hình Field đang chọn" tabIndex={0}>
-            {selected && review ? (
-              <FieldEditor
-                key={`${selected.id}:${selected.occurrences.length}:${editorGeneration}`}
-                field={selected}
-                blocks={review.blocks}
-                otherFields={review.candidates.filter((candidate) => candidate.id !== selected.id)}
-                disabled={template.status !== "draft"}
-                onChange={updateCandidate}
-                onRemoveBinding={(index) =>
-                  void saveCandidates(
-                    removeBinding(review.candidates, selected.id, index),
-                    "Đã gỡ vị trí và cập nhật bản xem trước.",
-                  )
-                }
-                onMergeInto={(targetId) => {
-                  void saveCandidates(
-                    mergeFields(review.candidates, review.blocks, selected.id, targetId),
-                    "Đã gộp Field và cập nhật bản xem trước.",
-                    targetId,
-                  );
-                }}
-                onDelete={deleteSelected}
-              />
-            ) : (
-              <p className="pa04-help">Chọn một Field để duyệt.</p>
-            )}
-            {template.status === "draft" && review && (
-              <BindingPicker
-                blocks={review.blocks}
-                selectedLabel={selected?.label ?? null}
-                onCreate={createManualField}
-                onAttach={(binding) =>
-                  selected &&
-                  void saveCandidates(
-                    addBinding(review.candidates, selected.id, binding),
-                    "Đã thêm vị trí và cập nhật bản xem trước.",
-                  )
-                }
-              />
-            )}
-          </div>
-        </section>
-      </div>
+            </section>
+          )}
+        </div>
       )}
       {template.status === "draft" && testMode && (
         <section className="pa04-card pa04-test-fill">

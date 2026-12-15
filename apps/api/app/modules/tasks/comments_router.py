@@ -8,6 +8,8 @@ from app.contracts._base import ContractModel, EntityId
 from app.contracts.workspace_workflow import CommentMentionInput, MentionType, TaskCommentView
 from app.core.db import get_db
 from app.modules.auth.dependencies import CurrentUserId
+from app.modules.demo.guard import require_mock_mode
+from app.modules.demo.mock_data import MockComments, comments_payload
 from app.modules.tasks import comments_service
 from app.modules.tasks.comments_service import MentionOption
 from app.shared.errors import raise_api_error
@@ -88,3 +90,14 @@ def list_mention_options(
         limit,
         cursor,
     )
+
+
+# THIS IS MOCK. REMOVE BEFORE PRODUCTION.
+MockMode = Annotated[None, Depends(require_mock_mode)]
+
+
+@router.get("/tasks/{task_id}/comments/mock", response_model=MockComments)
+def get_mock_task_comments(task_id: int, _: MockMode) -> MockComments:
+    """Static shared/private discussion feed for local demos (404 outside development)."""
+    del task_id  # The demo payload is shared across tasks.
+    return comments_payload()

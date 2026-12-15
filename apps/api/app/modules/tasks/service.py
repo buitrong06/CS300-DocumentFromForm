@@ -7,7 +7,7 @@ from typing import Any, cast
 
 from pydantic import Field
 from sqlalchemy import and_, exists, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.contracts._base import ContractModel, EntityId
 from app.contracts.workspace_workflow import (
@@ -68,8 +68,14 @@ class CreateTaskResponse(ContractModel):
     assignments: list[AssignmentView]
 
 
+class AssignerTaskSummary(TaskSummary):
+    """TaskSummary plus the assigner's name, so a Task card needs no extra request."""
+
+    assigner_display_name: str
+
+
 class MyAssignmentItem(ContractModel):
-    task: TaskSummary
+    task: AssignerTaskSummary
     assignment: AssignmentView
 
 
@@ -134,6 +140,19 @@ def _to_task_summary(
     )
 
 
+def _to_assigner_task_summary(
+    task: Task,
+    workspace_name: str,
+    template_name: str,
+    assigner_display_name: str,
+) -> AssignerTaskSummary:
+    summary = _to_task_summary(task, workspace_name, template_name)
+    return AssignerTaskSummary(
+        **summary.model_dump(),
+        assigner_display_name=assigner_display_name,
+    )
+
+
 def _to_assignment_view(
     assignment: TaskAssignment,
     task: Task,
@@ -153,7 +172,9 @@ def _to_assignment_view(
         overdue=compute_overdue(task.status, task.due_at, assignment.status, now),
         updated_at=assignment.updated_at,
         draft_id=assignment.draft_id if can_view_draft else None,
-        latest_submission_id=assignment.latest_submission_id if can_view_submission else None,
+        latest_submission_id=(
+            assignment.latest_submission_id if can_view_submission else None
+        ),
     )
 
 
@@ -284,7 +305,9 @@ def create_root_task(
                 ],
             )
 
-        if not request.assignee_ids or len(set(request.assignee_ids)) != len(request.assignee_ids):
+        if not request.assignee_ids or len(set(request.assignee_ids)) != len(
+            request.assignee_ids
+        ):
             raise_api_error(
                 422,
                 "INVALID_ASSIGNEE",
@@ -325,7 +348,9 @@ def create_root_task(
 
         workspace = db.scalar(select(Workspace).where(Workspace.id == workspace_id))
         if workspace is None:
-            raise_api_error(404, "WORKSPACE_NOT_FOUND", "Không tìm thấy không gian làm việc.")
+            raise_api_error(
+                404, "WORKSPACE_NOT_FOUND", "Không tìm thấy không gian làm việc."
+            )
 
         member_rows = db.execute(
             select(WorkspaceMember, User)
@@ -434,12 +459,21 @@ def list_my_assignments(
     clamped_limit = max(1, min(limit, MAX_PAGE_LIMIT))
     now = datetime.now(UTC)
     with _tx(db):
+        assigner_user = aliased(User)
         query = (
-            select(TaskAssignment, Task, Workspace.name, DocumentTemplate.name, User.display_name)
+            select(
+                TaskAssignment,
+                Task,
+                Workspace.name,
+                DocumentTemplate.name,
+                User.display_name,
+                assigner_user.display_name,
+            )
             .join(Task, Task.id == TaskAssignment.task_id)
             .join(Workspace, Workspace.id == Task.workspace_id)
             .join(DocumentTemplate, DocumentTemplate.id == Task.template_id)
             .join(User, User.id == TaskAssignment.assignee_id)
+            .join(assigner_user, assigner_user.id == Task.assigner_id)
             .join(
                 WorkspaceMember,
                 and_(
@@ -486,14 +520,16 @@ def list_my_assignments(
             )
 
         rows = db.execute(
-            query.order_by(TaskAssignment.updated_at.desc(), TaskAssignment.id.desc()).limit(
-                clamped_limit + 1
-            )
+            query.order_by(
+                TaskAssignment.updated_at.desc(), TaskAssignment.id.desc()
+            ).limit(clamped_limit + 1)
         ).all()
 
         items = [
             MyAssignmentItem(
-                task=_to_task_summary(task, workspace_name, template_name),
+                task=_to_assigner_task_summary(
+                    task, workspace_name, template_name, assigner_display_name
+                ),
                 assignment=_to_assignment_view(
                     assignment,
                     task,
@@ -502,7 +538,14 @@ def list_my_assignments(
                     viewer_id=user_id,
                 ),
             )
-            for assignment, task, workspace_name, template_name, display_name in rows
+            for (
+                assignment,
+                task,
+                workspace_name,
+                template_name,
+                display_name,
+                assigner_display_name,
+            ) in rows
         ]
         return build_page(
             items,
@@ -538,7 +581,9 @@ def get_task_detail(
         my_assignment_view: AssignmentView | None = None
         if access.my_assignment is not None:
             assignee_name = db.scalar(
-                select(User.display_name).where(User.id == access.my_assignment.assignee_id)
+                select(User.display_name).where(
+                    User.id == access.my_assignment.assignee_id
+                )
             )
             my_assignment_view = _to_assignment_view(
                 access.my_assignment,
@@ -568,17 +613,21 @@ def list_workspace_tasks(
     overdue: bool | None = None,
     cursor: str | None = None,
     limit: int = DEFAULT_PAGE_LIMIT,
-) -> Page[TaskSummary]:
+) -> Page[AssignerTaskSummary]:
     clamped_limit = max(1, min(limit, MAX_PAGE_LIMIT))
     now = datetime.now(UTC)
     with _tx(db):
         membership = require_workspace_member(db, user_id, workspace_id)
         is_admin = membership.role == "admin"
 
+        assigner_user = aliased(User)
         query = (
-            select(Task, Workspace.name, DocumentTemplate.name)
+            select(
+                Task, Workspace.name, DocumentTemplate.name, assigner_user.display_name
+            )
             .join(Workspace, Workspace.id == Task.workspace_id)
             .join(DocumentTemplate, DocumentTemplate.id == Task.template_id)
+            .join(assigner_user, assigner_user.id == Task.assigner_id)
             .where(Task.workspace_id == workspace_id)
         )
 
@@ -628,7 +677,9 @@ def list_workspace_tasks(
                         TaskAssignment.status.in_(("approved", "cancelled")),
                     )
                 )
-            query = query.where(exists(select(TaskAssignment.id).where(*assignment_conds)))
+            query = query.where(
+                exists(select(TaskAssignment.id).where(*assignment_conds))
+            )
 
         if cursor is not None:
             payload = decode_cursor(cursor)
@@ -653,7 +704,10 @@ def list_workspace_tasks(
                             Task.due_at == cursor_due,
                             or_(
                                 Task.created_at < cursor_created,
-                                and_(Task.created_at == cursor_created, Task.id < cursor_id),
+                                and_(
+                                    Task.created_at == cursor_created,
+                                    Task.id < cursor_id,
+                                ),
                             ),
                         ),
                     )
@@ -668,8 +722,10 @@ def list_workspace_tasks(
         ).all()
 
         items = [
-            _to_task_summary(task, workspace_name, template_name)
-            for task, workspace_name, template_name in rows
+            _to_assigner_task_summary(
+                task, workspace_name, template_name, assigner_display_name
+            )
+            for task, workspace_name, template_name, assigner_display_name in rows
         ]
         return build_page(
             items,
@@ -693,7 +749,9 @@ def get_task_progress(
         if access is None:
             raise_api_error(404, "TASK_NOT_FOUND", "Không tìm thấy công việc.")
         if not access.capabilities.can_view_progress:
-            raise_api_error(403, "FORBIDDEN", "Bạn không có quyền xem tiến độ công việc này.")
+            raise_api_error(
+                403, "FORBIDDEN", "Bạn không có quyền xem tiến độ công việc này."
+            )
 
         rows = db.execute(
             select(TaskAssignment, User.display_name)
@@ -710,7 +768,9 @@ def get_task_progress(
             assignment_ids.append(assignment.id)
             status_key = cast(AssignmentStatus, assignment.status)
             counts[status_key] += 1
-            if compute_overdue(access.task.status, access.task.due_at, assignment.status, now):
+            if compute_overdue(
+                access.task.status, access.task.due_at, assignment.status, now
+            ):
                 overdue_count += 1
             assignment_views.append(
                 _to_assignment_view(
@@ -754,7 +814,9 @@ def get_task_progress(
             sub_assignments_by_task: dict[int, list[TaskAssignment]] = defaultdict(list)
             if subtask_ids:
                 for sub_a in db.scalars(
-                    select(TaskAssignment).where(TaskAssignment.task_id.in_(subtask_ids))
+                    select(TaskAssignment).where(
+                        TaskAssignment.task_id.in_(subtask_ids)
+                    )
                 ):
                     sub_assignments_by_task[sub_a.task_id].append(sub_a)
             for subtask in visible_subtasks:
@@ -763,7 +825,9 @@ def get_task_progress(
                 sub_overdue = 0
                 for sub_a in sub_assignments:
                     sub_counts[cast(AssignmentStatus, sub_a.status)] += 1
-                    if compute_overdue(subtask.status, subtask.due_at, sub_a.status, now):
+                    if compute_overdue(
+                        subtask.status, subtask.due_at, sub_a.status, now
+                    ):
                         sub_overdue += 1
                 subtasks_summary.append(
                     SubtaskProgressSummary(
@@ -926,7 +990,9 @@ def reassign_assignment(
         if access is None:
             raise_api_error(404, "ASSIGNMENT_NOT_FOUND", "Không tìm thấy phân công.")
         if not (access.is_assigner or access.is_workspace_admin):
-            raise_api_error(403, "FORBIDDEN", "Bạn không có quyền giao lại phân công này.")
+            raise_api_error(
+                403, "FORBIDDEN", "Bạn không có quyền giao lại phân công này."
+            )
 
         task = db.scalar(
             select(Task)
@@ -950,7 +1016,9 @@ def reassign_assignment(
             .execution_options(populate_existing=True)
         )
         if old_draft is None:
-            raise_api_error(404, "DRAFT_NOT_FOUND", "Không tìm thấy bản nháp của phân công.")
+            raise_api_error(
+                404, "DRAFT_NOT_FOUND", "Không tìm thấy bản nháp của phân công."
+            )
 
         if assignment.status in ("approved", "cancelled") or task.status == "cancelled":
             raise_api_error(

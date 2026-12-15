@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
 
-import "../../figma-app/styles.css";
 import { AuthLayout } from "./AuthLayout";
 import { useAuth } from "./useAuth";
 import {

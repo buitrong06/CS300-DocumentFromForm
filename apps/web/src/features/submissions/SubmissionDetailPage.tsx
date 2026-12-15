@@ -12,6 +12,9 @@ import {
 } from "./submissionDetail";
 import { SubmissionDetailView } from "./SubmissionDetailView";
 
+import { useDemoMode } from "../../figma-app/demoMode";
+import { SubmissionDetailPageMock } from "./SubmissionDetailPage.mock";
+
 /** Owner: TV3 (UC-B05 review & UC-A09 A4 submission preview/export). */
 export function SubmissionDetailPage() {
   const { taskId, submissionId } = useParams();
@@ -30,6 +33,7 @@ export function SubmissionDetailPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewRef = useRef<OpenedSubmissionPreview | null>(null);
+  const demoMode = useDemoMode();
 
   useEffect(() => {
     if (!validParams) {
@@ -137,14 +141,22 @@ export function SubmissionDetailPage() {
     }
   }
 
+  if (demoMode) return <SubmissionDetailPageMock />;
+
   return (
-    <section aria-label="Chi tiết bài nộp">
-      <nav style={{ marginBottom: 12 }}>
-        <Link to={`/app/tasks/${parsedTaskId}?tab=submissions`}>← Quay lại danh sách bài nộp</Link>
+    <section className="tsk-page" aria-label="Chi tiết bài nộp">
+      <nav>
+        <Link className="fapp-back" to={`/app/tasks/${parsedTaskId}?tab=submissions`}>
+          ← Quay lại danh sách bài nộp
+        </Link>
       </nav>
 
-      {loading ? <p>Đang tải chi tiết bài nộp...</p> : null}
-      {!loading && !currentDetail && errorMessage ? <div role="alert">{errorMessage}</div> : null}
+      {loading ? <p className="tsk-empty-card" role="status">Đang tải chi tiết bài nộp…</p> : null}
+      {!loading && !currentDetail && errorMessage ? (
+        <div className="tsk-alert-notice" role="alert">
+          {errorMessage}
+        </div>
+      ) : null}
 
       {currentDetail ? (
         <SubmissionDetailView

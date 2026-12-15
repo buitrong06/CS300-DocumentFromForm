@@ -9,6 +9,13 @@ from app.contracts.submissions import SubmissionCreateRequest
 from app.contracts.workspace_workflow import SubmissionDetail
 from app.core.db import get_db
 from app.modules.auth.dependencies import CurrentUserId
+from app.modules.demo.guard import require_mock_mode
+from app.modules.demo.mock_data import (
+    MockSubmissionDetail,
+    MockSubmissionList,
+    submission_detail_payload,
+    submissions_payload,
+)
 from app.modules.submissions.schemas import (
     ReviewCreateRequest,
     ReviewCreateResponse,
@@ -27,6 +34,19 @@ from app.shared.pagination import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, Page
 router = APIRouter(prefix="/api", tags=["submissions"])
 
 Database = Annotated[Session, Depends(get_db)]
+MockMode = Annotated[None, Depends(require_mock_mode)]
+
+
+@router.get("/tasks/{task_id}/submissions/mock", response_model=MockSubmissionList)
+def get_mock_task_submissions(task_id: int, _: MockMode) -> MockSubmissionList:
+    """Static submission history for local demos (404 outside development)."""
+    return submissions_payload(task_id)
+
+
+@router.get("/submissions/{submission_id}/mock", response_model=MockSubmissionDetail)
+def get_mock_submission(submission_id: int, _: MockMode) -> MockSubmissionDetail:
+    """Static submission snapshot for local demos (404 outside development)."""
+    return submission_detail_payload(submission_id)
 
 
 @router.post(
@@ -38,7 +58,7 @@ def submit_assignment(
     payload: SubmissionCreateRequest,
     user_id: CurrentUserId,
     db: Database,
-) -> SubmissionCreateResponse: 
+) -> SubmissionCreateResponse:
     return create_submission(db, user_id, payload)
 
 
@@ -50,7 +70,7 @@ def get_assignment_submissions(
     assignment_id: int,
     user_id: CurrentUserId,
     db: Database,
-    cursor: str | None = None, # for pagination, optional
+    cursor: str | None = None,  # for pagination, optional
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
 ) -> Page[SubmissionHistoryItem]:
     return list_assignment_submissions(

@@ -17,14 +17,14 @@ describe("application shell", () => {
     expect(html).not.toContain('href="/prototype"');
   });
 
-  it("keeps the workspace prototype outside the PA04 layout", () => {
+  it("links the profile to the live Workspace list outside the PA04 layout", () => {
     const html = renderToString(
-      <MemoryRouter initialEntries={["/app/workspace"]}>
+      <MemoryRouter initialEntries={["/app/profile"]}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
-    expect(html).toContain("Chọn workspace");
+    expect(html).toMatch(/href="\/app\/workspaces"[^>]*>Mở danh sách workspace<\/a>/);
     expect(html).not.toContain("fapp-pa04");
   });
 

@@ -1,15 +1,20 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { useDemoMode } from "../../figma-app/demoMode";
 import type { EntityId, WorkspaceMemberView } from "../../shared/api/contracts";
+import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 import { ApiError } from "../../shared/api/http";
+import { roleLabel } from "../workspaces/components/labels";
 import { createTask, listTemplatesForTask, listWorkspaceMembersForTask } from "./api";
 import type { TemplateSummaryOption } from "./types";
+import "./taskScreens.css";
 
 /** Owner: TV2 (UC-B01 POST /api/workspaces/{workspace_id}/tasks). */
 export function CreateTaskPage() {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const demoMode = useDemoMode();
   const parsedWorkspaceId = Number(workspaceId);
 
   const [templates, setTemplates] = useState<TemplateSummaryOption[]>([]);
@@ -69,6 +74,13 @@ export function CreateTaskPage() {
     event.preventDefault();
     if (!Number.isInteger(parsedWorkspaceId) || parsedWorkspaceId <= 0) return;
 
+    if (demoMode) {
+      // Demo mode: nothing is written; open the mock Task detail instead.
+      setFieldErrors({});
+      navigate("/app/tasks/1");
+      return;
+    }
+
     setSubmitting(true);
     setSubmitError(null);
     setFieldErrors({});
@@ -102,101 +114,159 @@ export function CreateTaskPage() {
 
   if (loadError) {
     return (
-      <section aria-label="Giao việc mới">
-        <p role="alert">{loadError}</p>
-        <Link to={`/app/workspaces/${workspaceId ?? ""}`}>Quay lại Workspace</Link>
+      <section className="tsk-page" aria-label="Giao việc mới">
+        <Link className="fapp-back" to={`/app/workspaces/${workspaceId ?? ""}`}>
+          ← Quay lại Workspace
+        </Link>
+        <p className="tsk-alert-notice" role="alert">
+          {loadError}
+        </p>
       </section>
     );
   }
 
   return (
-    <section aria-label="Giao việc mới">
-      <div style={{ marginBottom: 12 }}>
-        <Link to={`/app/workspaces/${parsedWorkspaceId}`}>← Quay lại Workspace</Link>
+    <section className="tsk-page" aria-label="Giao việc mới">
+      <Link className="fapp-back" to={`/app/workspaces/${parsedWorkspaceId}`}>
+        ← Quay lại Workspace
+      </Link>
+
+      <div className="fapp-card fapp-stack" style={{ maxWidth: 720 }}>
+        <div className="fapp-toolbar">
+          <h2 className="fapp-section-title" style={{ margin: 0 }}>
+            Giao việc mới trong Workspace #{parsedWorkspaceId}
+          </h2>
+          {demoMode && <MockBadge />}
+        </div>
+        {demoMode && (
+          <MockNote>
+            Chế độ minh hoạ: biểu mẫu không gửi lên máy chủ, chỉ mở trang công việc giả lập.
+          </MockNote>
+        )}
+
+        {submitError && (
+          <p className="tsk-alert-notice" role="alert">
+            {submitError}
+          </p>
+        )}
+
+        <form className="fapp-stack" onSubmit={(e) => void handleSubmit(e)}>
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="task-template-select">
+              Mẫu tài liệu (đã xuất bản)
+            </label>
+            <select
+              id="task-template-select"
+              className="fapp-input"
+              value={templateId}
+              onChange={(e) => setTemplateId(e.target.value)}
+              required
+            >
+              <option value="">Chọn mẫu tài liệu</option>
+              {templates.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.name}
+                </option>
+              ))}
+            </select>
+            {fieldErrors.template_id && (
+              <p className="tsk-field-error" role="alert">
+                {fieldErrors.template_id}
+              </p>
+            )}
+          </div>
+
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="task-title-input">
+              Tiêu đề công việc
+            </label>
+            <input
+              id="task-title-input"
+              className="fapp-input"
+              type="text"
+              placeholder="Ví dụ: Lập tờ trình kinh phí…"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+              maxLength={255}
+            />
+            {fieldErrors.title && (
+              <p className="tsk-field-error" role="alert">
+                {fieldErrors.title}
+              </p>
+            )}
+          </div>
+
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="task-instructions-input">
+              Hướng dẫn (tùy chọn)
+            </label>
+            <textarea
+              id="task-instructions-input"
+              className="fapp-input"
+              placeholder="Ghi chú phạm vi hoặc yêu cầu thực hiện…"
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              rows={3}
+            />
+          </div>
+
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="task-due-input">
+              Hạn hoàn thành (tùy chọn)
+            </label>
+            <input
+              id="task-due-input"
+              className="fapp-input"
+              type="datetime-local"
+              value={dueAt}
+              onChange={(e) => setDueAt(e.target.value)}
+            />
+            {fieldErrors.due_at && (
+              <p className="tsk-field-error" role="alert">
+                {fieldErrors.due_at}
+              </p>
+            )}
+          </div>
+
+          <fieldset className="tsk-fieldset">
+            <legend>Người nhận (chọn ít nhất 1 thành viên)</legend>
+            {members.length === 0 ? (
+              <p className="fapp-section-help">Không có thành viên đang hoạt động.</p>
+            ) : (
+              <div className="tsk-checkbox-grid">
+                {members.map((member) => (
+                  <label key={member.user_id} className="fapp-switch">
+                    <input
+                      type="checkbox"
+                      checked={selectedAssigneeIds.includes(member.user_id)}
+                      onChange={() => toggleAssignee(member.user_id)}
+                    />{" "}
+                    <span>
+                      {member.display_name} ({roleLabel(member.role)})
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+            {fieldErrors.assignee_ids && (
+              <p className="tsk-field-error" role="alert">
+                {fieldErrors.assignee_ids}
+              </p>
+            )}
+          </fieldset>
+
+          <div>
+            <button
+              type="submit"
+              className="fapp-btn fapp-btn-primary"
+              disabled={submitting || !templateId || !title.trim() || selectedAssigneeIds.length === 0}
+            >
+              {submitting ? "Đang giao việc…" : "Giao việc"}
+            </button>
+          </div>
+        </form>
       </div>
-      <h2>Giao việc mới trong Workspace #{parsedWorkspaceId}</h2>
-
-      {submitError && <p role="alert">{submitError}</p>}
-
-      <form onSubmit={(e) => void handleSubmit(e)}>
-        <div style={{ marginBottom: 12 }}>
-          <label htmlFor="task-template-select">Mẫu tài liệu (đã xuất bản)</label>
-          <select
-            id="task-template-select"
-            value={templateId}
-            onChange={(e) => setTemplateId(e.target.value)}
-            required
-          >
-            <option value="">Chọn mẫu tài liệu</option>
-            {templates.map((tpl) => (
-              <option key={tpl.id} value={tpl.id}>
-                {tpl.name}
-              </option>
-            ))}
-          </select>
-          {fieldErrors.template_id && <p role="alert">{fieldErrors.template_id}</p>}
-        </div>
-
-        <div style={{ marginBottom: 12 }}>
-          <label htmlFor="task-title-input">Tiêu đề công việc</label>
-          <input
-            id="task-title-input"
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            maxLength={255}
-          />
-          {fieldErrors.title && <p role="alert">{fieldErrors.title}</p>}
-        </div>
-
-        <div style={{ marginBottom: 12 }}>
-          <label htmlFor="task-instructions-input">Hướng dẫn (tùy chọn)</label>
-          <textarea
-            id="task-instructions-input"
-            value={instructions}
-            onChange={(e) => setInstructions(e.target.value)}
-            rows={3}
-          />
-        </div>
-
-        <div style={{ marginBottom: 12 }}>
-          <label htmlFor="task-due-input">Hạn hoàn thành (tùy chọn)</label>
-          <input
-            id="task-due-input"
-            type="datetime-local"
-            value={dueAt}
-            onChange={(e) => setDueAt(e.target.value)}
-          />
-          {fieldErrors.due_at && <p role="alert">{fieldErrors.due_at}</p>}
-        </div>
-
-        <fieldset style={{ marginBottom: 12 }}>
-          <legend>Người nhận (chọn ít nhất 1 thành viên)</legend>
-          {members.length === 0 ? (
-            <p>Không có thành viên đang hoạt động.</p>
-          ) : (
-            members.map((member) => (
-              <label key={member.user_id} style={{ display: "block", marginBottom: 4 }}>
-                <input
-                  type="checkbox"
-                  checked={selectedAssigneeIds.includes(member.user_id)}
-                  onChange={() => toggleAssignee(member.user_id)}
-                />{" "}
-                {member.display_name} ({member.role})
-              </label>
-            ))
-          )}
-          {fieldErrors.assignee_ids && <p role="alert">{fieldErrors.assignee_ids}</p>}
-        </fieldset>
-
-        <button
-          type="submit"
-          disabled={submitting || !templateId || !title.trim() || selectedAssigneeIds.length === 0}
-        >
-          {submitting ? "Đang giao việc…" : "Giao việc"}
-        </button>
-      </form>
     </section>
   );
 }
