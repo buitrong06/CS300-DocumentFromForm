@@ -30,7 +30,12 @@ NS = {"w": W, "v": V}
 SAFE_XML_PARSER = etree.XMLParser(resolve_entities=False, no_network=True)
 MARKER_RE = re.compile(r"\{\{\s*([^{}\n]{1,120}?)\s*\}\}")
 UNDERSCORE_RE = re.compile(r"_{3,}")
-DOTTED_RE = re.compile(r"(?:[.…·]\s*){3,}")
+# A lone "…" is a blank only after a label colon or "ngày/tháng/năm"; elsewhere ("thu nhập, …")
+# it is the prose ellipsis.
+DOTTED_RE = re.compile(
+    r"(?:[.…·]\s*){3,}"
+    r"|(?:(?<=[:：])|(?<=[:：]\s)|(?<=ngày )|(?<=Ngày )|(?<=tháng )|(?<=năm ))…+(?![\w…/])"
+)
 CHECKBOX_RE = re.compile(r"[□☐☑☒▢■□]")
 BOXED_CHARACTER_RE = re.compile(r"☐{6,}")
 REFERENCE_PLACEHOLDER_RE = re.compile(r"(?:…{2,}|\.{6,}|·{2,})[.]?")

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { createDraft } from "../document-filling/api";
 import { DraftFieldInput } from "../document-filling/components/DraftFieldInput";
+import { PresetPreview } from "../presets/PresetPreview";
 import { BindingPicker } from "./components/BindingPicker";
 import { FieldEditor } from "./components/FieldEditor";
 import { FieldReviewActions } from "./components/FieldReviewActions";
@@ -27,6 +28,7 @@ import { ApiError } from "../../shared/api/http";
 import {
   createOneOffDraft,
   createPresetTemplate,
+  getPresetDetail,
   getTemplate,
   getTemplateSourcePreview,
   listAvailablePresets,
@@ -41,11 +43,12 @@ import type {
   ContentCheck,
   FieldCandidate,
   FormattingPresetOption,
+  PresetDetail,
   SourceLocation,
   TemplateDraft,
 } from "./formGeneration";
 
-const PA04_SUPPORTED_DOCUMENT_TYPE = "to_trinh";
+const SIGNER_AUTHORITY_OPTIONS = ["", "TM.", "Q.", "KT.", "TL.", "TUQ."];
 const REVIEW_STATUS_LABELS: Record<FieldCandidate["status"], string> = {
   proposed: "Chờ duyệt",
   accepted: "Đã duyệt",
@@ -101,7 +104,15 @@ export function TemplateImportPage() {
   const [manualPreviewZoom, setManualPreviewZoom] = useState<number | null>(null);
   const [paperNaturalSize, setPaperNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [presetOptions, setPresetOptions] = useState<FormattingPresetOption[]>([]);
-  const [sourceMode, setSourceMode] = useState<"upload" | "preset">("upload");
+  const [searchParams] = useSearchParams();
+  const requestedPresetId = searchParams.get("preset") ?? "";
+  const requestedTypeKey = searchParams.get("type") ?? "";
+  const [sourceMode, setSourceMode] = useState<"upload" | "preset">(
+    requestedPresetId && !templateId ? "preset" : "upload",
+  );
+  const [loadedPresetDetail, setPresetDetail] = useState<PresetDetail | null>(null);
+  const [orgValues, setOrgValues] = useState<Record<string, string>>({});
+  const [noParentAgency, setNoParentAgency] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [testValues, setTestValues] = useState<Record<string, string>>({});
@@ -115,9 +126,6 @@ export function TemplateImportPage() {
     presetId: "",
     documentTypeKey: "",
     name: "",
-    issuingOrg: "",
-    governingOrg: "",
-    signerTitle: "",
   });
 
   useEffect(() => {
@@ -143,24 +151,62 @@ export function TemplateImportPage() {
     void listAvailablePresets()
       .then((options) => {
         if (!active) return;
-        const supported = options.filter((option) =>
-          option.document_type_keys.includes(PA04_SUPPORTED_DOCUMENT_TYPE),
-        );
-        setPresetOptions(supported);
-        setPresetForm((current) => ({
-          ...current,
-          presetId: current.presetId || String(supported[0]?.id ?? ""),
-          documentTypeKey: PA04_SUPPORTED_DOCUMENT_TYPE,
-        }));
-        if (!supported.length) {
-          setMessage("Chưa có FormattingPreset nào hỗ trợ loại văn bản to_trinh trong PA04.");
-        }
+        setPresetOptions(options);
+        setPresetForm((current) => {
+          const wanted = current.presetId || requestedPresetId;
+          const chosen = options.find((option) => String(option.id) === wanted) ?? options[0];
+          return { ...current, presetId: chosen ? String(chosen.id) : "" };
+        });
+        if (!options.length) setMessage("Chưa có FormattingPreset nào khả dụng.");
       })
       .catch((error: unknown) => active && setMessage(errorMessage(error)));
     return () => {
       active = false;
     };
-  }, [sourceMode]);
+  }, [sourceMode, requestedPresetId]);
+
+  useEffect(() => {
+    if (sourceMode !== "preset" || !presetForm.presetId) return;
+    let active = true;
+    void getPresetDetail(Number(presetForm.presetId))
+      .then((detail) => {
+        if (!active) return;
+        setPresetDetail(detail);
+        setPresetForm((current) => {
+          const keys = detail.document_types.map((type) => type.key);
+          const key = keys.includes(current.documentTypeKey)
+            ? current.documentTypeKey
+            : keys.includes(requestedTypeKey)
+              ? requestedTypeKey
+              : (keys[0] ?? "");
+          return { ...current, documentTypeKey: key };
+        });
+      })
+      .catch((error: unknown) => active && setMessage(errorMessage(error)));
+    return () => {
+      active = false;
+    };
+  }, [sourceMode, presetForm.presetId, requestedTypeKey]);
+
+  const presetDetail =
+    loadedPresetDetail && String(loadedPresetDetail.id) === presetForm.presetId
+      ? loadedPresetDetail
+      : null;
+  const selectedPresetType =
+    presetDetail?.document_types.find((type) => type.key === presetForm.documentTypeKey) ?? null;
+  const presetConstants = useMemo(() => {
+    const values: Record<string, string> = {};
+    for (const constant of selectedPresetType?.org_constants ?? []) {
+      const value = (orgValues[constant.key] ?? "").trim();
+      if (!value) continue;
+      if (constant.key === "governing_org" && noParentAgency) continue;
+      values[constant.key] = value;
+    }
+    if (noParentAgency && selectedPresetType?.supports_no_parent_agency) {
+      values.no_parent_agency = "true";
+    }
+    return values;
+  }, [selectedPresetType, orgValues, noParentAgency]);
 
   const previewTemplateId = template?.id;
   const reviewRevision = template?.review?.revision;
@@ -305,11 +351,7 @@ export function TemplateImportPage() {
         preset_id: Number(presetForm.presetId),
         document_type_key: presetForm.documentTypeKey,
         name: presetForm.name.trim(),
-        org_constants: {
-          issuing_org: presetForm.issuingOrg,
-          governing_org: presetForm.governingOrg,
-          signer_title: presetForm.signerTitle,
-        },
+        org_constants: presetConstants,
       });
       // The route remounts per Template id and loads it there.
       navigate(`/app/forms/${created.id}`, { replace: true });
@@ -520,7 +562,7 @@ export function TemplateImportPage() {
               aria-pressed={sourceMode === "preset"}
             >
               <span className="fapp-section-title">Tạo từ Preset</span>
-              <span className="fapp-section-help">Sinh mẫu Tờ trình từ bộ định dạng có sẵn.</span>
+              <span className="fapp-section-help">Sinh mẫu cho từng loại văn bản từ bộ định dạng có sẵn.</span>
             </button>
           </div>
           {sourceMode === "upload" ? (
@@ -558,7 +600,7 @@ export function TemplateImportPage() {
                     setPresetForm((current) => ({
                       ...current,
                       presetId: event.target.value,
-                      documentTypeKey: PA04_SUPPORTED_DOCUMENT_TYPE,
+                      documentTypeKey: "",
                     }));
                   }}
                 >
@@ -569,10 +611,32 @@ export function TemplateImportPage() {
                     </option>
                   ))}
                 </select>
+                <span className="pa04-hint">
+                  Không có preset phù hợp?{" "}
+                  <Link to="/app/presets/import">Import preset từ DOCX mẫu</Link> hoặc{" "}
+                  <button type="button" className="pa04-link-button" onClick={() => setSourceMode("upload")}>
+                    tải DOCX làm mẫu
+                  </button>
+                  .
+                </span>
               </label>
               <label>
-                Loại văn bản được hỗ trợ trong PA04
-                <input readOnly value={PA04_SUPPORTED_DOCUMENT_TYPE} aria-label="Loại văn bản" />
+                Loại văn bản
+                <select
+                  required
+                  value={presetForm.documentTypeKey}
+                  disabled={!presetDetail}
+                  aria-label="Loại văn bản"
+                  onChange={(event) =>
+                    setPresetForm((current) => ({ ...current, documentTypeKey: event.target.value }))
+                  }
+                >
+                  {(presetDetail?.document_types ?? []).map((type) => (
+                    <option key={type.key} value={type.key}>
+                      {type.name}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label>
                 Tên Mẫu biểu
@@ -582,33 +646,80 @@ export function TemplateImportPage() {
                   onChange={(event) => setPresetForm((current) => ({ ...current, name: event.target.value }))}
                 />
               </label>
-              <label>
-                Cơ quan chủ quản
-                <input
-                  value={presetForm.governingOrg}
-                  onChange={(event) =>
-                    setPresetForm((current) => ({ ...current, governingOrg: event.target.value }))
-                  }
-                />
-              </label>
-              <label>
-                Cơ quan ban hành
-                <input
-                  value={presetForm.issuingOrg}
-                  onChange={(event) =>
-                    setPresetForm((current) => ({ ...current, issuingOrg: event.target.value }))
-                  }
-                />
-              </label>
-              <label>
-                Chức danh người ký
-                <input
-                  value={presetForm.signerTitle}
-                  onChange={(event) =>
-                    setPresetForm((current) => ({ ...current, signerTitle: event.target.value }))
-                  }
-                />
-              </label>
+              {(selectedPresetType?.org_constants ?? []).map((constant) => (
+                <label key={constant.key}>
+                  {constant.label}
+                  {constant.key === "signer_authority" ? (
+                    <select
+                      value={orgValues[constant.key] ?? ""}
+                      onChange={(event) =>
+                        setOrgValues((current) => ({ ...current, [constant.key]: event.target.value }))
+                      }
+                    >
+                      {SIGNER_AUTHORITY_OPTIONS.map((option) => (
+                        <option key={option} value={option}>
+                          {option || "Ký trực tiếp (không ghi quyền hạn)"}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      value={orgValues[constant.key] ?? ""}
+                      placeholder={constant.placeholder}
+                      disabled={constant.key === "governing_org" && noParentAgency}
+                      onChange={(event) =>
+                        setOrgValues((current) => ({ ...current, [constant.key]: event.target.value }))
+                      }
+                    />
+                  )}
+                  <span className="pa04-help">{constant.help}</span>
+                </label>
+              ))}
+              {selectedPresetType?.supports_no_parent_agency &&
+                selectedPresetType.org_constants.some((constant) => constant.key === "governing_org") && (
+                  <label className="pa04-check-label">
+                    <span>
+                      <input
+                        type="checkbox"
+                        checked={noParentAgency}
+                        onChange={(event) => setNoParentAgency(event.target.checked)}
+                      />{" "}
+                      Không có cơ quan chủ quản
+                    </span>
+                    <span className="pa04-help">
+                      Bỏ dòng tên cơ quan chủ quản khỏi phần đầu văn bản.
+                    </span>
+                  </label>
+                )}
+              {selectedPresetType && (
+                <div style={{ gridColumn: "1 / -1" }}>
+                  <strong>Các trường sẽ có trong mẫu ({selectedPresetType.fields.length})</strong>
+                  <ul className="pa04-help">
+                    {selectedPresetType.fields.map((field) => (
+                      <li key={field.key}>
+                        {field.label}
+                        {field.required ? " · bắt buộc" : ""}
+                        {field.format_description ? ` · ${field.format_description}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                  {presetDetail && (
+                    <Link to={`/app/presets/${presetDetail.id}`} className="pa04-help">
+                      Xem chi tiết quy cách của preset →
+                    </Link>
+                  )}
+                </div>
+              )}
+              {presetDetail && selectedPresetType && (
+                <div style={{ gridColumn: "1 / -1" }}>
+                  <strong>Xem trước mẫu</strong>
+                  <PresetPreview
+                    presetId={presetDetail.id}
+                    documentTypeKey={selectedPresetType.key}
+                    orgConstants={presetConstants}
+                  />
+                </div>
+              )}
               <button disabled={busy} className="pa04-primary" type="submit">
                 {busy ? "Đang tạo…" : "Tạo bản nháp Mẫu biểu"}
               </button>

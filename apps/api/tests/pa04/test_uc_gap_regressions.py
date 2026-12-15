@@ -112,7 +112,7 @@ def test_blank_org_constants_fall_back_to_visible_placeholders() -> None:
 
     text = [item.text for item in Document(BytesIO(source)).paragraphs]
     assert text[:2] == ["CƠ QUAN CHỦ QUẢN", "CƠ QUAN BAN HÀNH"]
-    assert text[-1] == "NGƯỜI KÝ"
+    assert text[-2:] == ["NGƯỜI KÝ", "{{ho_ten}}"]
 
 
 def assert_run_properties_in_schema_order(root: etree._Element) -> None:
@@ -526,3 +526,29 @@ def test_to_trinh_aligns_proposal_bullets_and_includes_noi_nhan_field() -> None:
 
     footer_texts = [p.text for p in document.tables[-1].cell(0, 0).paragraphs]
     assert footer_texts == ["Nơi nhận:", "{{noi_nhan}}"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_blank"),
+    [("Họ và tên: …", "…"), ("Địa chỉ: ……", "……"), ("Ngày … tháng … năm", "…")],
+)
+def test_a_lone_ellipsis_is_detected_as_a_blank(text: str, expected_blank: str) -> None:
+    document = Document()
+    document.add_paragraph(text)
+    stream = BytesIO()
+    document.save(stream)
+
+    generation = DocxAnalyzer().analyze(stream.getvalue(), "t.docx")
+
+    assert generation.candidates, text
+    first = generation.candidates[0].occurrences[0]
+    assert text[first.start : first.end] == expected_blank
+
+
+def test_an_ellipsis_inside_prose_is_not_a_blank() -> None:
+    document = Document()
+    document.add_paragraph("Ghi chú (sức khỏe, gia đình, …) và nói rằng…dừng lại.")
+    stream = BytesIO()
+    document.save(stream)
+
+    assert DocxAnalyzer().analyze(stream.getvalue(), "t.docx").candidates == []

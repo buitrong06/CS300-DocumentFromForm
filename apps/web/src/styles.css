@@ -108,3 +108,6 @@ button, input, textarea { font: inherit; }
 .pa04-library-panel li span { color: #687887; font-size: 13px; }
 @media (max-width: 1120px) { .pa04-authoring-grid { grid-template-columns: minmax(220px, .7fr) minmax(0, 1.3fr); } .pa04-field-editor { grid-column: 1 / -1; } .pa04-draft-grid, .pa04-draft-grid.collapsed { grid-template-columns: 1fr; } .pa04-preview-panel { order: -1; } }
 @media (max-width: 740px) { h1 { font-size: 24px; } .pa04-shell { padding: 28px 14px 86px; } .pa04-page-header, .pa04-panel-heading, .pa04-export-panel { display: flex; flex-direction: column; } .pa04-actions, .pa04-export-actions { width: 100%; } .pa04-actions > *, .pa04-export-actions > * { flex: 1 1 140px; } .pa04-authoring-grid { grid-template-columns: 1fr; } .pa04-source-paper { min-width: 520px; } .pa04-form-grid { grid-template-columns: 1fr; } .pa04-pdf-frame { min-height: 520px; } }
+.pa04-hint { font-size: 12.5px; font-weight: 400; color: #5b6b7b; }
+.pa04-hint a, .pa04-link-button { color: #4f38c7; font-weight: 600; text-decoration: none; }
+.pa04-link-button { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 600; width: auto !important; min-height: 0 !important; }

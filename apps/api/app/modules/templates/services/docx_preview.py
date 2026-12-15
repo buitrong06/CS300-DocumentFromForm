@@ -359,6 +359,17 @@ class DocxPreviewRenderer:
                 paragraph_style += f";margin-left:{left / 15:.2f}px"
             if first is not None:
                 paragraph_style += f";text-indent:{first / 15:.2f}px"
+            right = _parse_optional_ooxml_int(
+                indent.get(f"{{{W}}}right") or indent.get(f"{{{W}}}end")
+            )
+            if right is not None:
+                paragraph_style += f";margin-right:{right / 15:.2f}px"
+        borders = ppr.find("w:pBdr", NS) if ppr is not None else None
+        if borders is not None:
+            for edge in ("top", "bottom"):
+                border = borders.find(f"w:{edge}", NS)
+                if border is not None and border.get(f"{{{W}}}val") not in {None, "nil", "none"}:
+                    paragraph_style += f";border-{edge}:1px solid #000"
         text_offset = 0
         runs: list[str] = []
         floating: list[str] = []

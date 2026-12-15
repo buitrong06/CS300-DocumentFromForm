@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createPresetTemplate,
+  getPresetDetail,
+  importPresetDocx,
+  previewDraftPreset,
+  savePreset,
   getTemplateSourcePreview,
+  previewPresetDocumentType,
   listAvailablePresets,
   publishTemplate,
   saveTemplateReview,
@@ -84,4 +89,58 @@ describe("canonical Template authoring API", () => {
       "http://localhost:8000/api/templates/2/source-preview",
     ]);
   });
+
+  it("reads preset detail and previews one document type without saving", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ id: 3 }))
+      .mockResolvedValueOnce(jsonResponse({ document_type_key: "cong_van", html: "", fields: [] }));
+    vi.stubGlobal("fetch", fetch);
+
+    await getPresetDetail(3);
+    await previewPresetDocumentType(3, "cong_van", { issuing_org: "Khoa CNTT" });
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "http://localhost:8000/api/presets/3",
+      "http://localhost:8000/api/presets/3/preview",
+    ]);
+    expect(JSON.parse(fetch.mock.calls[1][1].body as string)).toEqual({
+      document_type_key: "cong_van",
+      org_constants: { issuing_org: "Khoa CNTT" },
+    });
+  });
+
+
+  it("uploads a sample DOCX for preset import and saves the reviewed preset", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ filename: "mau.docx" }))
+      .mockResolvedValueOnce(jsonResponse({ id: 4 }))
+      .mockResolvedValueOnce(jsonResponse({ document_type_key: "quyet_dinh", html: "", fields: [] }));
+    vi.stubGlobal("fetch", fetch);
+    const file = new File(["x"], "Mẫu quyết định.docx");
+    const core = { page: { margin: {} }, font: {}, styles: {} };
+
+    await importPresetDocx(file);
+    await savePreset({ name: "A", base_preset_id: null, core, advanced: {}, evidence: {} });
+    await previewDraftPreset({
+      base_preset_id: 1,
+      core,
+      advanced: {},
+      document_type_key: "quyet_dinh",
+      org_constants: {},
+    });
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "http://localhost:8000/api/presets/import",
+      "http://localhost:8000/api/presets",
+      "http://localhost:8000/api/presets/draft-preview",
+    ]);
+    expect(fetch.mock.calls[0][1].headers["X-Filename"]).toBe(
+      encodeURIComponent("Mẫu quyết định.docx"),
+    );
+    expect(fetch.mock.calls[0][1].body).toBe(file);
+    expect(JSON.parse(fetch.mock.calls[1][1].body as string).name).toBe("A");
+  });
+
 });

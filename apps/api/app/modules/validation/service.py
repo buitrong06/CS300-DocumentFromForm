@@ -17,6 +17,7 @@ from app.modules.drafts.rich_text import (
     rich_text_to_plain_text,
     validate_rich_text,
 )
+from app.modules.validation.format_rules import format_failure
 
 
 def validate_draft(
@@ -195,6 +196,8 @@ def rule_failure_message(
         return f"{field.label} cần ít nhất {expected} ký tự."
     if rule_type == "max_length" and isinstance(expected, int) and len(value) > expected:
         return f"{field.label} không được quá {expected} ký tự."
+    if rule_type == "format":
+        return format_failure(field.label, value, expected)
     if rule_type in {"minimum", "maximum", "decimal_places"}:
         try:
             numeric = Decimal(value)
