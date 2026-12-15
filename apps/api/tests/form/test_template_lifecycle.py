@@ -129,7 +129,7 @@ def test_preset_template_uses_typed_review_defaults_for_known_slots(
             "preset_id": preset_id,
             "document_type_key": "to_trinh",
             "name": "Tờ trình có Field chuẩn",
-            "org_constants": {},
+            "org_constants": {"issuing_org": "TRƯỜNG X", "signer_title": "HIỆU TRƯỞNG"},
         },
     )
 

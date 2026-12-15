@@ -1,9 +1,11 @@
-"""Regression tests for gaps between UC-A02/A03/A05/A06/A09 and the first PA04 slice."""
+"""Form, preset, and template regressions split out of the PA04 bucket.
+
+Rendering-infrastructure cases stay in ``tests/pa04/test_render_queue.py``.
+"""
 
 from __future__ import annotations
 
 import json
-import threading
 from io import BytesIO
 from typing import Any, cast
 from urllib.parse import quote
@@ -16,15 +18,12 @@ from docx.shared import Pt
 from fastapi.testclient import TestClient
 from lxml import etree
 
-from app.core.config import Settings
 from app.core.models import TemplateField
 from app.modules.drafts.rich_text import (
     RichTextError,
     rich_text_to_word_runs,
     validate_rich_text,
 )
-from app.modules.rendering import service as rendering_service
-from app.modules.rendering.service import mark_as_draft
 from app.modules.templates.lifecycle import build_supported_preset_docx
 from app.modules.templates.schemas import CandidateStatus, FieldType, FillRequest
 from app.modules.templates.services.docx_analyzer import NS, DocxAnalyzer
@@ -156,22 +155,6 @@ def test_rich_text_runs_keep_word_schema_order() -> None:
     assert_run_properties_in_schema_order(document_root(output))
 
 
-def test_draft_mark_is_the_first_thing_in_the_document() -> None:
-    document = Document()
-    document.add_paragraph("Nội dung")
-    stream = BytesIO()
-    document.save(stream)
-
-    root = document_root(mark_as_draft(stream.getvalue()))
-
-    first = root.find("w:body", NS)[0]  # type: ignore[index]
-    assert "".join(str(text) for text in first.itertext()) == "BẢN NHÁP"
-    assert_run_properties_in_schema_order(root)
-
-
-# --- UC-A03: the server, not the browser, owns Binding safety -----------------
-
-
 def upload(client: TestClient, *paragraphs: str) -> dict[str, Any]:
     document = Document()
     for text in paragraphs:
@@ -248,9 +231,6 @@ def test_adjacent_bindings_are_allowed(client: TestClient) -> None:
     assert response.status_code == 200, response.text
 
 
-# --- UC-A05: test mode runs the content check without persisting --------------
-
-
 def test_test_check_reports_rules_without_creating_a_draft(client: TestClient) -> None:
     template = upload(client, "Một đoạn văn bản cố định")
     candidate = manual_candidate("so_tien", 0, 3)
@@ -279,9 +259,6 @@ def test_test_check_rejects_unknown_field_keys(client: TestClient) -> None:
     assert response.status_code == 422
 
 
-# --- Library and resume (UC-A05 post-condition, UC-A06 step 5) ----------------
-
-
 def test_library_lists_own_templates_and_drafts_for_resuming(client: TestClient) -> None:
     template = upload(client, "Một đoạn văn bản cố định")
     assert review(client, template, [manual_candidate("a", 0, 3)]).status_code == 200
@@ -300,79 +277,6 @@ def test_library_lists_own_templates_and_drafts_for_resuming(client: TestClient)
     assert [(item["title"], item["template_name"]) for item in drafts.json()] == [
         ("Mở lại", "gap.docx")
     ]
-
-
-# --- UC-A09: bounded renderer and preview/export parity under concurrency -----
-
-
-def test_concurrent_renders_of_one_version_share_one_pdf_artifact(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    template = upload(client, "Một đoạn văn bản cố định")
-    assert review(client, template, [manual_candidate("a", 0, 3)]).status_code == 200
-    assert client.post(f"/api/templates/{template['id']}/publish").status_code == 200
-    draft = client.post(
-        f"/api/templates/{template['id']}/drafts", json={"title": "Đua"}
-    ).json()["draft"]
-    barrier = threading.Barrier(2, timeout=20)
-    counter = iter(range(10))
-
-    def racing_converter(docx: bytes, settings: Settings, still_wanted: object = None) -> bytes:
-        number = next(counter)
-        barrier.wait()  # both requests have passed the "no snapshot yet" check
-        return f"%PDF-render-{number}".encode()
-
-    monkeypatch.setattr(rendering_service, "convert_to_pdf", racing_converter)
-    results: dict[str, Any] = {}
-
-    def preview() -> None:
-        results["preview"] = client.post(
-            f"/api/drafts/{draft['id']}/renders/preview", json={"expected_version": 1}
-        )
-
-    def final() -> None:
-        results["final"] = client.post(
-            f"/api/drafts/{draft['id']}/exports",
-            json={"expected_version": 1, "format": "pdf", "purpose": "final_export"},
-        )
-
-    threads = [threading.Thread(target=preview), threading.Thread(target=final)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=60)
-
-    assert results["preview"].status_code == 200, results["preview"].text
-    assert results["final"].status_code == 200, results["final"].text
-    assert results["final"].headers["x-artifact-sha256"] == results["preview"].json()["sha256"]
-
-
-def test_libreoffice_conversions_are_capped(monkeypatch: pytest.MonkeyPatch) -> None:
-    active: list[int] = [0, 0]  # current, peak
-    lock = threading.Lock()
-    release = threading.Event()
-
-    def slow(docx: bytes, settings: Settings) -> bytes:
-        with lock:
-            active[0] += 1
-            active[1] = max(active)
-        release.wait(timeout=0.3)
-        with lock:
-            active[0] -= 1
-        return b"%PDF"
-
-    monkeypatch.setattr(rendering_service, "_run_libreoffice", slow)
-    settings = Settings(_env_file=None, render_timeout_seconds=30, render_service_url="")
-    threads = [
-        threading.Thread(target=rendering_service.convert_to_pdf, args=(b"x", settings))
-        for _ in range(rendering_service.MAX_CONCURRENT_CONVERSIONS + 3)
-    ]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
-
-    assert active[1] == rendering_service.MAX_CONCURRENT_CONVERSIONS
 
 
 @pytest.mark.parametrize(("justified", "tabs"), [(True, 1), (False, 0)])
@@ -439,9 +343,9 @@ def test_date_fields_render_as_vietnamese_day_month_year(
 
 @pytest.mark.parametrize(
     ("header", "sizes"),
-    [({"type": "borderless_table", "columns": [0.42, 0.58]}, [12, 13]), ({}, [13, 14])],
+    [({"type": "borderless_table", "columns": [0.42, 0.58]}, [13, 14]), ({}, [13, 14])],
 )
-def test_national_header_uses_smallest_allowed_sizes_inside_the_header_table(
+def test_national_header_keeps_configured_sizes_unless_the_line_overflows(
     header: dict[str, Any], sizes: list[int]
 ) -> None:
     source = build_supported_preset_docx(
@@ -457,49 +361,8 @@ def test_national_header_uses_smallest_allowed_sizes_inside_the_header_table(
     )
 
     document = Document(BytesIO(source))
-    paragraphs = (
-        document.tables[0].cell(0, 1).paragraphs if header else document.paragraphs[2:4]
-    )
+    paragraphs = document.tables[0].cell(0, 1).paragraphs if header else document.paragraphs[2:4]
     assert [item.runs[0].font.size for item in paragraphs] == [Pt(size) for size in sizes]
-
-
-def test_render_queued_behind_a_newer_save_is_dropped_before_converting(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A stale preview must not hold a converter slot for a full conversion."""
-    template = upload(client, "Một đoạn văn bản cố định")
-    assert review(client, template, [manual_candidate("a", 0, 3)]).status_code == 200
-    assert client.post(f"/api/templates/{template['id']}/publish").status_code == 200
-    draft = client.post(
-        f"/api/templates/{template['id']}/drafts", json={"title": "Cũ"}
-    ).json()["draft"]
-    converted: list[bytes] = []
-
-    class SlotGrantedAfterNewerSave:
-        def acquire(self, timeout: float) -> bool:
-            saved = client.put(
-                f"/api/drafts/{draft['id']}",
-                json={"expected_version": 1, "field_values": {"a": "mới"}},
-            )
-            assert saved.status_code == 200, saved.text
-            return True
-
-        def release(self) -> None:
-            pass
-
-    def record(docx: bytes, settings: Settings) -> bytes:
-        converted.append(docx)
-        return b"%PDF"
-
-    monkeypatch.setattr(rendering_service, "_conversion_slots", SlotGrantedAfterNewerSave())
-    monkeypatch.setattr(rendering_service, "_run_libreoffice", record)
-
-    response = client.post(
-        f"/api/drafts/{draft['id']}/renders/preview", json={"expected_version": 1}
-    )
-
-    assert response.status_code == 409, response.text
-    assert converted == []
 
 
 def test_to_trinh_aligns_proposal_bullets_and_includes_noi_nhan_field() -> None:

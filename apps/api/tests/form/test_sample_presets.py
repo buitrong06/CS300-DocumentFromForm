@@ -56,12 +56,12 @@ def test_there_are_four_samples_that_each_extend_nd30() -> None:
 
 
 @pytest.mark.parametrize("slug", sorted(SAMPLES))
-def test_every_sample_is_valid_and_builds_all_fifteen_document_types(slug: str) -> None:
+def test_every_sample_is_valid_and_builds_every_nd30_document_type(slug: str) -> None:
     blocks = resolve_sample(SAMPLES[slug], base_preset(1))
 
     assert validate_blocks(blocks["core"], blocks["advanced"]) == []
     keys = preset_type_keys(blocks["document_types"])
-    assert len(keys) == 15
+    assert len(keys) == 20
     for key in keys:
         build_supported_preset_docx(
             key,
@@ -152,7 +152,7 @@ def test_seeding_adds_the_samples_once_and_lists_them_for_everyone(
         item for item in client.get("/api/presets").json() if item["slug"] == "noi-bo-khoa"
     )
     detail = client.get(f"/api/presets/{sample['id']}").json()
-    assert detail["font"]["family"] == "Arial" and len(detail["document_types"]) == 15
+    assert detail["font"]["family"] == "Arial" and len(detail["document_types"]) == 20
 
 
 def test_seeding_without_the_base_preset_explains_what_is_missing(
