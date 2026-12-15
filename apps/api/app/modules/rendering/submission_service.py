@@ -21,6 +21,7 @@ from app.modules.rendering.service import (
     PDF_MEDIA_TYPE,
     RenderError,
     convert_to_pdf,
+    is_usable_cached_artifact,
     output_filename,
     read_snapshot_content,
     write_artifact,
@@ -247,13 +248,15 @@ def render_submission(
     stale_artifact_ids: set[int] = set()
     if cached is not None:
         cached_snap, cached_art = cached
-        if store.exists(cached_art.storage_key):
+        if is_usable_cached_artifact(store, cached_art, format_name):
             return cached_snap.id, filename, cached_art
         stale_artifact_ids.add(cached_art.id)
 
     if canonical is not None:
         canon_snap, canon_art = canonical
-        if canon_art.id not in stale_artifact_ids and store.exists(canon_art.storage_key):
+        if canon_art.id not in stale_artifact_ids and is_usable_cached_artifact(
+            store, canon_art, format_name
+        ):
             if canon_snap.purpose == purpose:
                 return canon_snap.id, filename, canon_art
             with db.begin():

@@ -213,13 +213,15 @@ def render_draft(
     stale_artifact_ids: set[int] = set()
     if existing is not None:
         existing_snap, existing_art = existing
-        if store.exists(existing_art.storage_key):
+        if is_usable_cached_artifact(store, existing_art, format_name):
             return snapshot_view(existing_snap, existing_art, filename=requested_filename)
         stale_artifact_ids.add(existing_art.id)
 
     if canonical is not None:
         canon_snap, canon_art = canonical
-        if canon_art.id not in stale_artifact_ids and store.exists(canon_art.storage_key):
+        if canon_art.id not in stale_artifact_ids and is_usable_cached_artifact(
+            store, canon_art, format_name
+        ):
             if canon_snap.purpose == purpose:
                 return snapshot_view(canon_snap, canon_art, filename=requested_filename)
             with db.begin():
@@ -457,6 +459,20 @@ _PDF_STREAM_RE = re.compile(rb"stream\r?\n(.*?)\r?\nendstream", re.S)
 _PDF_VISIBLE_OP_RE = re.compile(
     rb"(?:^|[\s\])>])(?:Tj|TJ|Do|BI|f\*|B\*|b\*|[SsfFBb])(?:\s|$)|(?:^|\s)[\'\"](?:\s|$)"
 )
+
+
+def is_usable_cached_artifact(
+    store: ObjectStore, artifact: FileArtifact, format_name: str
+) -> bool:
+    """Reject missing files and legacy blank PDFs saved before _is_blank_pdf existed."""
+    if not store.exists(artifact.storage_key):
+        return False
+    if format_name != "pdf":
+        return True
+    try:
+        return not _is_blank_pdf(store.get_bytes(artifact.storage_key))
+    except FileNotFoundError:
+        return False
 
 
 def _is_blank_pdf(pdf: bytes) -> bool:

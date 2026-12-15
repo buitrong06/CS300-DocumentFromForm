@@ -913,3 +913,113 @@ def test_get_task_progress_batches_subtask_assignments_in_one_query(
     assert progress.subtasks[0].counts_by_status["approved"] == 1
     assert progress.subtasks[1].counts_by_status["in_progress"] == 1
     assert sum(progress.subtasks[2].counts_by_status.values()) == 0
+
+
+def test_render_draft_ignores_cached_blank_pdf_and_rerenders(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import zlib
+    from contextlib import contextmanager
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.contracts.validation import GateDecision, ValidationResult
+    from app.modules.rendering.schemas import PreviewRequest
+    from app.modules.rendering.service import PDF_MEDIA_TYPE, RenderError, preview_draft
+    from app.shared.storage import LocalObjectStore
+    from tests.templates.test_docx_analyzer import docx_with_body
+
+    source_docx = docx_with_body("<w:p><w:r><w:t>{{f}}</w:t></w:r></w:p>")
+    gen = DocxAnalyzer().analyze(source_docx, "Mau.docx")
+    gen.candidates[0] = gen.candidates[0].model_copy(update={"status": CandidateStatus.ACCEPTED})
+    field_key = gen.candidates[0].id
+
+    compressed = zlib.compress(b"0.1 w\nq 0 0.028 595.276 841.861 re\nW* n\nQ ")
+    blank_pdf = (
+        b"%PDF-1.4\n1 0 obj\n<</Type/Page/Contents 2 0 R>>\nendobj\n"
+        b"2 0 obj\n<</Length "
+        + str(len(compressed)).encode()
+        + b"/Filter/FlateDecode>>\nstream\n"
+        + compressed
+        + b"\nendstream\nendobj\n%%EOF"
+    )
+    store = LocalObjectStore(tmp_path)
+    store.put_bytes("render-snapshots/old-blank.pdf", blank_pdf, content_type=PDF_MEDIA_TYPE)
+    store.put_bytes(
+        "template-sources/src.docx",
+        docx_with_body("<w:p><w:r><w:t>{{f}}</w:t></w:r></w:p>"),
+        content_type=DOCX_MEDIA_TYPE,
+    )
+
+    old_snap = SimpleNamespace(
+        id=10,
+        draft_id=5,
+        source_draft_version=2,
+        format="pdf",
+        purpose="preview",
+        rendered_at=datetime.now(UTC),
+    )
+    old_art = SimpleNamespace(
+        id=20,
+        storage_key="render-snapshots/old-blank.pdf",
+        original_filename="Mau-preview.pdf",
+        sha256="b" * 64,
+    )
+    accessible = SimpleNamespace(
+        draft=SimpleNamespace(id=5, version=2, field_values={field_key: "abc"}),
+        template=SimpleNamespace(
+            id=3, name="Mau", source_artifact_id=1, slug="mau", created_at=datetime.now(UTC)
+        ),
+        scope=None,
+    )
+    validation = ValidationResult(
+        draft_id=5,
+        draft_version=2,
+        checked_field_keys=[],
+        findings=[],
+        gate=GateDecision(
+            final_export_allowed=True, submit_allowed=True, blocking_codes=[], warning_codes=[]
+        ),
+    )
+
+    class FakeDb:
+        @contextmanager
+        def begin(self) -> Any:
+            yield
+
+        def get(self, *_args: Any, **_kwargs: Any) -> Any:
+            return SimpleNamespace(
+                id=1,
+                storage_key="template-sources/src.docx",
+                original_filename="Mau.docx",
+                sha256="a" * 64,
+            )
+
+    monkeypatch.setattr(rendering_service, "get_object_store", lambda _s: store)
+    monkeypatch.setattr(rendering_service, "resolve_accessible_draft", lambda *_a, **_k: accessible)
+    monkeypatch.setattr(rendering_service, "fields_for_template", lambda *_a, **_k: [])
+    monkeypatch.setattr(rendering_service, "validate_draft", lambda *_a, **_k: validation)
+    monkeypatch.setattr(
+        rendering_service, "existing_snapshot", lambda *_a, **_k: (old_snap, old_art)
+    )
+    monkeypatch.setattr(rendering_service, "canonical_pdf_snapshot", lambda *_a, **_k: None)
+    monkeypatch.setattr(rendering_service, "generation_from_template", lambda *_a, **_k: gen)
+
+    called_convert = False
+
+    def fail_if_converted(*_args: Any, **_kwargs: Any) -> bytes:
+        nonlocal called_convert
+        called_convert = True
+        raise RenderError("re-render triggered")
+
+    monkeypatch.setattr(rendering_service, "convert_to_pdf", fail_if_converted)
+
+    with pytest.raises(RenderError, match="re-render triggered"):
+        preview_draft(
+            cast(Any, FakeDb()),
+            owner_id=1,
+            draft_id=5,
+            request=PreviewRequest(expected_version=2),
+            settings=Settings(storage_local_dir=str(tmp_path)),
+        )
+    assert called_convert is True
