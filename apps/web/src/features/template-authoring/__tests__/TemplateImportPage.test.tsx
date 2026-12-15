@@ -39,7 +39,7 @@ vi.mock("../api", () => ({
   uploadTemplate: vi.fn(),
 }));
 
-function makeDraftTemplate(status: "rejected" | "accepted"): TemplateDraft {
+function makeDraftTemplate(status: "proposed" | "rejected" | "accepted"): TemplateDraft {
   return {
     id: 7,
     slug: "to-trinh",
@@ -585,4 +585,70 @@ describe("TemplateImportPage", () => {
     confirmSpy.mockRestore();
   });
 
+  it("supports 3-panel editing, collapsible left rail, status filter, and test drawer", async () => {
+    const base = makeDraftTemplate("proposed");
+    const candidate2 = {
+      ...base.review!.candidates[0]!,
+      id: "noi_nhan",
+      label: "Nơi nhận",
+      status: "accepted" as const,
+    };
+    const templateWithTwo: TemplateDraft = {
+      ...base,
+      review: {
+        ...base.review!,
+        candidates: [base.review!.candidates[0]!, candidate2],
+      },
+    };
+    vi.mocked(getTemplate).mockResolvedValue(templateWithTwo);
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const grid = view.element(".pa04-authoring-grid");
+    expect(grid.classList.contains("has-editor")).toBe(false);
+
+    // Filter pills filter visible candidates cleanly
+    await click(view.button("Đã duyệt (1)"));
+    expect(view.container.querySelectorAll(".pa04-field-row")).toHaveLength(1);
+    expect(view.container.querySelector(".pa04-field-row")?.textContent).toContain("Nơi nhận");
+
+    await click(view.button("Tất cả (2)"));
+    expect(view.container.querySelectorAll(".pa04-field-row")).toHaveLength(2);
+
+    // Clicking a detected field row opens panel 3 while keeping panel 1 mounted
+    await click(view.element<HTMLButtonElement>(".pa04-field-row"));
+    expect(grid.classList.contains("has-editor")).toBe(true);
+    expect(view.container.textContent).toContain("Thiết lập Field");
+    expect(view.container.textContent).toContain("Field phát hiện");
+
+    // Collapsing left panel keeps editor + DOCX open and allows stepping
+    await click(view.element<HTMLButtonElement>('[aria-label="Thu gọn danh sách Field"]'));
+    expect(grid.classList.contains("is-left-collapsed")).toBe(true);
+    expect(view.container.textContent).toContain("1/2");
+
+    await click(view.element<HTMLButtonElement>('[aria-label="Field tiếp theo"]'));
+    expect(view.element<HTMLInputElement>("input[value='Nơi nhận']")).toBeTruthy();
+
+    // Expand rail back and close panel 3
+    await click(view.element<HTMLButtonElement>('[aria-label="Mở danh sách Field"]'));
+    expect(grid.classList.contains("is-left-collapsed")).toBe(false);
+
+    await click(view.element<HTMLButtonElement>('[aria-label="Quay lại danh sách Field"]'));
+    expect(grid.classList.contains("has-editor")).toBe(false);
+
+    // Chế độ test opens as a dialog drawer and closes cleanly
+    await click(view.button("Chế độ test"));
+    expect(view.container.querySelector('[role="dialog"]')?.textContent).toContain("Chế độ test");
+    await click(view.element<HTMLButtonElement>('[aria-label="Đóng chế độ test"]'));
+    expect(view.container.querySelector('[role="dialog"]')).toBeNull();
+  });
 });

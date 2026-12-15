@@ -353,28 +353,30 @@
   }
 }
 
-/* Two equal columns that fill the row in both authoring states:
-   State 1 (is-selecting) = field selection + form preview;
-   State 2 (is-configuring) = form preview (left) + field configuration (right). */
+/* 3-panel authoring layout:
+   State A (default)             = 260px list | 1fr DOCX
+   State B (.has-editor)         = 230px list | 1fr DOCX | 340px editor
+   State C (.is-left-collapsed)  = 48px rail  | 1fr DOCX | (360px editor if open) */
 .pa04-authoring-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-columns: 260px minmax(0, 1fr);
   gap: 16px;
   align-items: stretch;
 }
 
-/* The preview is always the 2nd DOM child. State 1 has field list (1st) + preview
-   (2nd); State 2 hides the field list so preview (2nd) + config (3rd) take the two
-   tracks — preview 2fr, configuration 1fr. */
-.pa04-authoring-grid.is-selecting {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+.pa04-authoring-grid.has-editor {
+  grid-template-columns: 230px minmax(0, 1fr) 340px;
 }
 
-.pa04-authoring-grid.is-configuring {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+.pa04-authoring-grid.is-left-collapsed {
+  grid-template-columns: 48px minmax(0, 1fr);
 }
 
-/* Minimal motion: the newly shown panel fades in so the column swap is legible. */
+.pa04-authoring-grid.has-editor.is-left-collapsed {
+  grid-template-columns: 48px minmax(0, 1fr) 360px;
+}
+
+/* Minimal motion: newly opened editor panel fades in smoothly. */
 .pa04-authoring-grid>.pa04-review-panel {
   animation: pa04-panel-in 140ms ease-out;
 }
@@ -822,6 +824,20 @@
   border-radius: 7px;
 }
 
+.pa04-export-actions .pa04-primary,
+.fapp-pa04 .pa04-export-actions .pa04-primary {
+  border-color: #15803d;
+  background: #15803d;
+  color: #ffffff;
+}
+
+.pa04-export-actions .pa04-primary:hover:not(:disabled),
+.fapp-pa04 .pa04-export-actions .pa04-primary:hover:not(:disabled) {
+  border-color: #166534;
+  background: #166534;
+  color: #ffffff;
+}
+
 .pa04-export-toggle {
   border-color: #d6deed;
   color: #475569;
@@ -957,8 +973,194 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.pa04-test-fill .pa04-draft-fields {
-  margin: 14px 0;
+.pa04-title-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pa04-title-count h2 {
+  margin: 0;
+}
+
+.pa04-count-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pa04-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.pa04-filter-pill {
+  padding: 4px 9px;
+  border: 1px solid #d6deed;
+  border-radius: 999px;
+  background: #fff;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pa04-filter-pill:hover {
+  border-color: #c4b5fd;
+  color: #4f38c7;
+}
+
+.pa04-filter-pill.active {
+  border-color: #d6cafa;
+  background: #ebe3ff;
+  color: #4f38c7;
+}
+
+.pa04-panel-footer {
+  padding: 12px 16px;
+  border-top: 1px solid #d6deed;
+  background: #f8fafc;
+}
+
+.pa04-add-field-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.pa04-field-list-panel.is-collapsed {
+  padding: 10px 6px;
+  align-items: center;
+}
+
+.pa04-collapsed-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+}
+
+.pa04-rail-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #d6deed;
+  border-radius: 8px;
+  background: #fff;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pa04-rail-btn:hover:not(:disabled) {
+  border-color: #c4b5fd;
+  background: #f5f3ff;
+  color: #4f38c7;
+}
+
+.pa04-rail-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pa04-rail-badge {
+  padding: 3px 5px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #15803d;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pa04-rail-badge.is-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.pa04-rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.pa04-editor-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pa04-narrow-back-btn {
+  display: none;
+}
+
+.pa04-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.pa04-danger-btn {
+  align-self: flex-start;
+  padding: 7px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 7px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pa04-danger-btn:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+.pa04-test-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(15 23 42 / 36%);
+}
+
+.pa04-test-drawer {
+  display: flex;
+  flex-direction: column;
+  width: min(460px, 100vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  border-right: 0;
+  border-top: 0;
+  border-bottom: 0;
+  box-shadow: -8px 0 28px rgb(15 23 42 / 14%);
+}
+
+.pa04-test-drawer .pa04-review-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pa04-test-drawer .pa04-draft-fields {
+  margin: 4px 0 14px;
 }
 
 .pa04-library-grid {
@@ -992,10 +1194,6 @@
 }
 
 @media (max-width: 1120px) {
-  .pa04-authoring-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
   .pa04-draft-grid,
   .pa04-draft-grid.collapsed {
     grid-template-columns: 1fr;
@@ -1040,10 +1238,6 @@
   .pa04-actions>*,
   .pa04-export-actions>* {
     flex: 1 1 140px;
-  }
-
-  .pa04-authoring-grid {
-    grid-template-columns: 1fr;
   }
 
   .pa04-source-paper {
@@ -1097,11 +1291,13 @@
 .fapp-pa04 .pa04-primary {
   border-color: #4f38c7;
   background: #4f38c7;
+  color: #fff;
 }
 
 .fapp-pa04 .pa04-primary:hover:not(:disabled) {
   border-color: #402bb0;
   background: #402bb0;
+  color: #fff;
 }
 
 .fapp-pa04 .pa04-field-row.active,
@@ -1298,16 +1494,22 @@
 }
 
 @media (min-width: 1261px) {
-
-  .fapp-pa04 .pa04-authoring-grid,
-  .fapp-pa04 .pa04-authoring-grid.is-selecting {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  .fapp-pa04 .pa04-authoring-grid {
+    grid-template-columns: 260px minmax(0, 1fr);
     align-items: stretch;
     grid-auto-rows: max(22rem, calc(100dvh - 12rem));
   }
 
-  .fapp-pa04 .pa04-authoring-grid.is-configuring {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  .fapp-pa04 .pa04-authoring-grid.has-editor {
+    grid-template-columns: 230px minmax(0, 1fr) 340px;
+  }
+
+  .fapp-pa04 .pa04-authoring-grid.is-left-collapsed {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .fapp-pa04 .pa04-authoring-grid.has-editor.is-left-collapsed {
+    grid-template-columns: 48px minmax(0, 1fr) 360px;
   }
 
   .fapp-pa04 .pa04-review-scroll {
@@ -1317,14 +1519,40 @@
 }
 
 @media (max-width: 1260px) {
-
   .fapp-pa04 .pa04-authoring-grid,
-  .fapp-pa04 .pa04-authoring-grid.is-selecting {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  .fapp-pa04 .pa04-authoring-grid.has-editor {
+    grid-template-columns: 320px minmax(0, 1fr);
+    grid-auto-rows: max(22rem, calc(100dvh - 12rem));
   }
 
-  .fapp-pa04 .pa04-authoring-grid.is-configuring {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  .fapp-pa04 .pa04-authoring-grid.is-left-collapsed:not(.is-narrow-editor) {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .fapp-pa04 .pa04-authoring-grid .pa04-field-list-panel,
+  .fapp-pa04 .pa04-authoring-grid .pa04-field-editor {
+    order: 1;
+  }
+
+  .fapp-pa04 .pa04-authoring-grid .pa04-source-preview {
+    order: 2;
+  }
+
+  .fapp-pa04 .pa04-authoring-grid.has-editor:not(.is-narrow-editor) .pa04-field-editor {
+    display: none;
+  }
+
+  .fapp-pa04 .pa04-authoring-grid.has-editor.is-narrow-editor .pa04-field-list-panel {
+    display: none;
+  }
+
+  .fapp-pa04 .pa04-narrow-back-btn {
+    display: inline-flex;
+  }
+
+  .fapp-pa04 .pa04-review-scroll {
+    overflow: auto;
+    overscroll-behavior: contain;
   }
 }
 
@@ -1334,10 +1562,21 @@
   }
 
   .fapp-pa04 .pa04-authoring-grid,
-  .fapp-pa04 .pa04-authoring-grid.is-selecting,
-  .fapp-pa04 .pa04-authoring-grid.is-configuring,
+  .fapp-pa04 .pa04-authoring-grid.has-editor,
+  .fapp-pa04 .pa04-authoring-grid.is-left-collapsed,
+  .fapp-pa04 .pa04-authoring-grid.has-editor.is-left-collapsed,
+  .fapp-pa04 .pa04-authoring-grid.is-left-collapsed:not(.is-narrow-editor),
   .fapp-source-options {
     grid-template-columns: 1fr;
+    grid-auto-rows: auto;
+  }
+
+  .fapp-pa04 .pa04-authoring-grid .pa04-field-list-panel {
+    max-height: 20rem;
+  }
+
+  .fapp-pa04 .pa04-authoring-grid .pa04-source-preview {
+    max-height: 28rem;
   }
 }
 

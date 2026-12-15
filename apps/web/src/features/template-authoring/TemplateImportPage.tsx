@@ -129,9 +129,12 @@ export function TemplateImportPage() {
   const [template, setTemplate] = useState<TemplateDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
-  // Whether the State 2 configuration panel is open. Closing it keeps `selectedId`
-  // so the remembered field stays highlighted in State 1.
+  // Whether the configuration panel is open. Closing it keeps `selectedId`
+  // so the remembered field stays highlighted in the detected list.
   const [configOpen, setConfigOpen] = useState(false);
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [fieldFilter, setFieldFilter] = useState<"all" | "proposed" | "accepted">("all");
+  const [narrowTab, setNarrowTab] = useState<"list" | "editor">("list");
   const [sourcePreview, setSourcePreview] = useState<{ templateId: number; html: string } | null>(
     null,
   );
@@ -316,6 +319,12 @@ export function TemplateImportPage() {
     () => review?.candidates.filter((candidate) => candidate.status === "accepted").length ?? 0,
     [review],
   );
+  const totalCandidates = review?.candidates.length ?? 0;
+  const filteredCandidates = useMemo(() => {
+    const candidates = review?.candidates ?? [];
+    if (fieldFilter === "all") return candidates;
+    return candidates.filter((candidate) => candidate.status === fieldFilter);
+  }, [fieldFilter, review]);
 
   const effectivePreviewScale = manualPreviewZoom ?? previewFitScale;
 
@@ -365,6 +374,46 @@ export function TemplateImportPage() {
     syncSourcePreviewStatuses(sourcePreviewScroll.current, statuses);
   }, [previewHtml, review?.candidates]);
 
+  function selectField(id: string): void {
+    setManualOpen(false);
+    setSelectedId(id);
+    setConfigOpen(true);
+    setNarrowTab("editor");
+  }
+
+  function openManualEditor(): void {
+    setSelectedId(null);
+    setManualOpen(true);
+    setConfigOpen(true);
+    setLeftCollapsed(false);
+    setNarrowTab("editor");
+  }
+
+  function stepField(delta: -1 | 1): void {
+    const candidates = review?.candidates ?? [];
+    if (candidates.length === 0) return;
+    const currentIndex = selectedId
+      ? candidates.findIndex((candidate) => candidate.id === selectedId)
+      : -1;
+    const nextIndex =
+      currentIndex === -1
+        ? delta > 0
+          ? 0
+          : candidates.length - 1
+        : (currentIndex + delta + candidates.length) % candidates.length;
+    const nextCandidate = candidates[nextIndex];
+    if (nextCandidate) selectField(nextCandidate.id);
+  }
+
+  useEffect(() => {
+    if (!testMode) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setTestMode(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [testMode]);
+
   function handleSourcePreviewClick(event: React.MouseEvent<HTMLDivElement>): void {
     const target =
       event.target instanceof Element ? event.target.closest<HTMLElement>("[data-field-id]") : null;
@@ -375,9 +424,7 @@ export function TemplateImportPage() {
     const knownIds = new Set((review?.candidates ?? []).map((candidate) => candidate.id));
     const clickedId = resolveClickedFieldId(target.dataset.fieldId, knownIds);
     if (clickedId) {
-      setManualOpen(false);
-      setSelectedId(clickedId);
-      setConfigOpen(true);
+      selectField(clickedId);
     }
   }
 
@@ -1121,35 +1168,157 @@ export function TemplateImportPage() {
           </section>
         </div>
       ) : (
-        <div className="pa04-authoring-grid">
-          <section className="pa04-card pa04-review-panel">
-            <header className="pa04-review-heading">
-              <h2>Field phát hiện</h2>
-            </header>
-            <div
-              ref={fieldListScroll}
-              className="pa04-review-scroll"
-              role="region"
-              aria-label="Danh sách Field phát hiện"
-              tabIndex={0}
-            >
-              {review?.candidates.map((candidate) => (
+        <div
+          className={[
+            "pa04-authoring-grid",
+            editing ? "has-editor" : "",
+            leftCollapsed ? "is-left-collapsed" : "",
+            editing && narrowTab === "editor" ? "is-narrow-editor" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          <section
+            className={
+              leftCollapsed
+                ? "pa04-card pa04-review-panel pa04-field-list-panel is-collapsed"
+                : "pa04-card pa04-review-panel pa04-field-list-panel"
+            }
+          >
+            {leftCollapsed ? (
+              <div className="pa04-collapsed-rail">
                 <button
-                  key={candidate.id}
-                  className={
-                    candidate.id === selectedId ? "pa04-field-row active" : "pa04-field-row"
-                  }
-                  aria-pressed={candidate.id === selectedId}
-                  onClick={() => setSelectedId(candidate.id)}
+                  type="button"
+                  className="pa04-rail-btn"
+                  aria-label="Mở danh sách Field"
+                  title="Mở danh sách Field"
+                  onClick={() => setLeftCollapsed(false)}
                 >
-                  <strong>{candidate.label}</strong>
-                  <span>{TYPE_LABELS[candidate.type]}</span>
-                  <span className={`pa04-status ${candidate.status}`}>
-                    {REVIEW_STATUS_LABELS[candidate.status]}
-                  </span>
+                  »
                 </button>
-              ))}
-            </div>
+                <span
+                  className={unresolvedCount > 0 ? "pa04-rail-badge is-pending" : "pa04-rail-badge"}
+                  title={`${acceptedCount}/${totalCandidates} Field đã duyệt`}
+                >
+                  {acceptedCount}/{totalCandidates}
+                </span>
+                <div className="pa04-rail-nav">
+                  <button
+                    type="button"
+                    className="pa04-rail-btn"
+                    aria-label="Field trước"
+                    title="Field trước"
+                    disabled={!totalCandidates}
+                    onClick={() => stepField(-1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className="pa04-rail-btn"
+                    aria-label="Field tiếp theo"
+                    title="Field tiếp theo"
+                    disabled={!totalCandidates}
+                    onClick={() => stepField(1)}
+                  >
+                    ↓
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <header className="pa04-review-heading">
+                  <div className="pa04-source-heading-row">
+                    <div className="pa04-title-count">
+                      <h2>Field phát hiện</h2>
+                      <span className="pa04-count-pill">
+                        {acceptedCount}/{totalCandidates}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="pa04-zoom-btn"
+                      aria-label="Thu gọn danh sách Field"
+                      title="Thu gọn danh sách Field"
+                      onClick={() => setLeftCollapsed(true)}
+                    >
+                      «
+                    </button>
+                  </div>
+                  <div className="pa04-filter-pills" role="group" aria-label="Lọc trạng thái Field">
+                    <button
+                      type="button"
+                      className={fieldFilter === "all" ? "pa04-filter-pill active" : "pa04-filter-pill"}
+                      aria-pressed={fieldFilter === "all"}
+                      onClick={() => setFieldFilter("all")}
+                    >
+                      Tất cả ({totalCandidates})
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        fieldFilter === "proposed" ? "pa04-filter-pill active" : "pa04-filter-pill"
+                      }
+                      aria-pressed={fieldFilter === "proposed"}
+                      onClick={() => setFieldFilter("proposed")}
+                    >
+                      Chờ duyệt ({unresolvedCount})
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        fieldFilter === "accepted" ? "pa04-filter-pill active" : "pa04-filter-pill"
+                      }
+                      aria-pressed={fieldFilter === "accepted"}
+                      onClick={() => setFieldFilter("accepted")}
+                    >
+                      Đã duyệt ({acceptedCount})
+                    </button>
+                  </div>
+                </header>
+                <div
+                  ref={fieldListScroll}
+                  className="pa04-review-scroll"
+                  role="region"
+                  aria-label="Danh sách Field phát hiện"
+                  tabIndex={0}
+                >
+                  {filteredCandidates.length > 0 ? (
+                    filteredCandidates.map((candidate) => (
+                      <button
+                        key={candidate.id}
+                        type="button"
+                        className={
+                          candidate.id === selectedId ? "pa04-field-row active" : "pa04-field-row"
+                        }
+                        aria-pressed={candidate.id === selectedId}
+                        onClick={() => selectField(candidate.id)}
+                      >
+                        <strong>{candidate.label}</strong>
+                        <span>{TYPE_LABELS[candidate.type]}</span>
+                        <span className={`pa04-status ${candidate.status}`}>
+                          {REVIEW_STATUS_LABELS[candidate.status]}
+                        </span>
+                      </button>
+                    ))
+                  ) : (
+                    <p className="pa04-help">Không có Field phù hợp bộ lọc.</p>
+                  )}
+                </div>
+                {template.status === "draft" && (
+                  <footer className="pa04-panel-footer">
+                    <button
+                      type="button"
+                      className="pa04-secondary pa04-add-field-btn"
+                      disabled={busy}
+                      onClick={openManualEditor}
+                    >
+                      + Thêm Field thủ công
+                    </button>
+                  </footer>
+                )}
+              </>
+            )}
           </section>
           <section className="pa04-card pa04-review-panel pa04-source-preview">
             <header className="pa04-review-heading">
@@ -1257,19 +1426,32 @@ export function TemplateImportPage() {
               <header className="pa04-review-heading">
                 <div className="pa04-source-heading-row">
                   <h2>{selected ? "Thiết lập Field" : "Thêm Field thủ công"}</h2>
-                  <button
-                    type="button"
-                    className="pa04-zoom-btn"
-                    aria-label="Quay lại danh sách Field"
-                    title="Quay lại danh sách Field"
-                    onClick={() => {
-                      setManualOpen(false);
-                      // Keep `selectedId` so the remembered field stays highlighted in State 1.
-                      setConfigOpen(false);
-                    }}
-                  >
-                    ← Quay lại
-                  </button>
+                  <div className="pa04-editor-nav">
+                    {editing && (
+                      <button
+                        type="button"
+                        className="pa04-zoom-btn pa04-narrow-back-btn"
+                        onClick={() => setNarrowTab("list")}
+                      >
+                        Danh sách
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="pa04-zoom-btn"
+                      aria-label="Quay lại danh sách Field"
+                      title="Đóng cấu hình Field"
+                      onClick={() => {
+                        setManualOpen(false);
+                        // Keep `selectedId` so the remembered field stays highlighted in the list.
+                        setConfigOpen(false);
+                        setNarrowTab("list");
+                        if (leftCollapsed) setLeftCollapsed(false);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
                 </div>
                 {selected && template.status === "draft" && (
                   <FieldReviewActions
@@ -1336,47 +1518,76 @@ export function TemplateImportPage() {
         </div>
       )}
       {template.status === "draft" && testMode && (
-        <section className="pa04-card pa04-test-fill">
-          <h2>Chế độ test</h2>
-          <div className="pa04-draft-fields">
-            {template.fields.map((field) => (
-              <DraftFieldInput
-                key={field.id}
-                field={field}
-                value={testValues[field.field_key] ?? ""}
-                findings={
-                  contentCheck?.findings.filter(
-                    (finding) => finding.field_key === field.field_key,
-                  ) ?? []
-                }
-                onChange={(value) => {
-                  setTestValues((values) => ({ ...values, [field.field_key]: value }));
-                  setContentCheck(null);
-                }}
-              />
-            ))}
-          </div>
-          {contentCheck && (
-            <p className="pa04-message" role="status">
-              {contentCheck.gate.final_export_allowed
-                ? "Qua kiểm tra bắt buộc, kiểu dữ liệu và quy tắc tự động."
-                : `Có ${contentCheck.gate.blocking_codes.length} lỗi cần xem lại.`}{" "}
-              Chưa có kiểm tra ngữ nghĩa.
-            </p>
-          )}
-          <div className="pa04-actions">
-            <button disabled={busy} className="pa04-primary" onClick={() => void runContentCheck()}>
-              Kiểm tra nội dung
-            </button>
-            <button
-              disabled={busy}
-              className="pa04-secondary"
-              onClick={() => void downloadTestFill()}
-            >
-              Tải DOCX test-fill
-            </button>
-          </div>
-        </section>
+        <div
+          className="pa04-test-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setTestMode(false);
+          }}
+        >
+          <section
+            className="pa04-card pa04-test-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pa04-test-drawer-title"
+          >
+            <header className="pa04-review-heading pa04-source-heading-row">
+              <div>
+                <h2 id="pa04-test-drawer-title">Chế độ test</h2>
+                <p className="pa04-help">Thử điền và kiểm tra quy tắc trước khi xuất bản.</p>
+              </div>
+              <button
+                type="button"
+                className="pa04-zoom-btn"
+                aria-label="Đóng chế độ test"
+                title="Đóng chế độ test"
+                onClick={() => setTestMode(false)}
+              >
+                ×
+              </button>
+            </header>
+            <div className="pa04-review-scroll">
+              <div className="pa04-draft-fields">
+                {template.fields.map((field) => (
+                  <DraftFieldInput
+                    key={field.id}
+                    field={field}
+                    value={testValues[field.field_key] ?? ""}
+                    findings={
+                      contentCheck?.findings.filter(
+                        (finding) => finding.field_key === field.field_key,
+                      ) ?? []
+                    }
+                    onChange={(value) => {
+                      setTestValues((values) => ({ ...values, [field.field_key]: value }));
+                      setContentCheck(null);
+                    }}
+                  />
+                ))}
+              </div>
+              {contentCheck && (
+                <p className="pa04-message" role="status">
+                  {contentCheck.gate.final_export_allowed
+                    ? "Qua kiểm tra bắt buộc, kiểu dữ liệu và quy tắc tự động."
+                    : `Có ${contentCheck.gate.blocking_codes.length} lỗi cần xem lại.`}{" "}
+                  Chưa có kiểm tra ngữ nghĩa.
+                </p>
+              )}
+            </div>
+            <footer className="pa04-panel-footer pa04-actions">
+              <button disabled={busy} className="pa04-primary" onClick={() => void runContentCheck()}>
+                Kiểm tra nội dung
+              </button>
+              <button
+                disabled={busy}
+                className="pa04-secondary"
+                onClick={() => void downloadTestFill()}
+              >
+                Tải DOCX test-fill
+              </button>
+            </footer>
+          </section>
+        </div>
       )}
     </div>
   );
