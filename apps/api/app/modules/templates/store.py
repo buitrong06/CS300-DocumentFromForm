@@ -58,6 +58,7 @@ class FormGenerationStore:
         document_type_key: str | None = None,
         name: str | None = None,
         org_constants: Mapping[str, object] | None = None,
+        preset_composition: Mapping[str, object] | None = None,
         version: int = 1,
         is_one_off: bool = False,
     ) -> FormGeneration:
@@ -87,6 +88,7 @@ class FormGenerationStore:
                     document_type_key=document_type_key,
                     source_artifact_id=artifact.id,
                     org_constants=dict(org_constants or {}),
+                    preset_composition=dict(preset_composition) if preset_composition else None,
                     is_one_off=is_one_off,
                     created_at=generation.created_at,
                 )
@@ -196,6 +198,7 @@ class FormGenerationStore:
             self._update_field(field, candidate, display_order)
         for field in existing_fields.values():
             self.db.delete(field)
+        self.db.flush()
 
     @staticmethod
     def _update_field(field: TemplateField, candidate: FieldCandidate, display_order: int) -> None:
@@ -218,3 +221,4 @@ class FormGenerationStore:
                 mode="json", exclude={"required"}, exclude_none=True
             ).items()
         ]
+        field.semantic_criteria = [dict(item) for item in candidate.semantic_criteria]

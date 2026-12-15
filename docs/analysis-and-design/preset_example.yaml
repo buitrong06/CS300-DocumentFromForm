@@ -72,24 +72,29 @@ core:
     trich_yeu_cong_van: { size: 13, size_allowed: [12, 13], case: normal, align: center, space_before_pt: 6 }
     # Ô 6
     can_cu:           { size: 14, size_allowed: [13, 14], case: normal, italic: true, align: justify,
-                        first_line_indent: 12.7 }
+                        first_line_indent: 12.7, first_line_indent_allowed: [10, 12.7], space_after_pt: 6, line_spacing: 1.15 }
     body:             { size: 14, size_allowed: [13, 14], case: normal, align: justify,
                         first_line_indent: 12.7, first_line_indent_allowed: [10, 12.7],
                         space_after_pt: 6, space_after_min_pt: 6,
                         line_spacing: 1.15, line_spacing_allowed: [1.0, 1.5] }
-    phan_label:       { size: 14, case: normal, bold: true, align: center }
-    phan_title:       { size: 14, case: upper,  bold: true, align: center }
-    chuong_label:     { size: 14, case: normal, bold: true, align: center }
-    chuong_title:     { size: 14, case: upper,  bold: true, align: center }
-    muc_label:        { size: 14, case: normal, bold: true, align: center }
-    muc_title:        { size: 14, case: upper,  bold: true, align: center }
-    tieu_muc_label:   { size: 14, case: normal, bold: true, align: center }
-    tieu_muc_title:   { size: 14, case: upper,  bold: true, align: center }
-    muc_la_ma:        { size: 14, case: upper,  bold: true, align: left }
-    dieu:             { size: 14, case: normal, bold: true, first_line_indent: 12.7 }
-    khoan:            { size: 14, case: normal, first_line_indent: 12.7 }
-    khoan_co_tieu_de: { size: 14, case: normal, bold: true, first_line_indent: 12.7 }
-    diem:             { size: 14, case: normal, first_line_indent: 12.7 }
+    phan_label:       { size: 14, size_allowed: [13, 14], case: normal, bold: true, align: center, space_after_pt: 6, line_spacing: 1.15 }
+    phan_title:       { size: 14, size_allowed: [13, 14], case: upper,  bold: true, align: center, space_after_pt: 6, line_spacing: 1.15 }
+    chuong_label:     { size: 14, size_allowed: [13, 14], case: normal, bold: true, align: center, space_after_pt: 6, line_spacing: 1.15 }
+    chuong_title:     { size: 14, size_allowed: [13, 14], case: upper,  bold: true, align: center, space_after_pt: 6, line_spacing: 1.15 }
+    muc_label:        { size: 14, size_allowed: [13, 14], case: normal, bold: true, align: center, space_after_pt: 6, line_spacing: 1.15 }
+    muc_title:        { size: 14, size_allowed: [13, 14], case: upper,  bold: true, align: center, space_after_pt: 6, line_spacing: 1.15 }
+    tieu_muc_label:   { size: 14, size_allowed: [13, 14], case: normal, bold: true, align: center, space_after_pt: 6, line_spacing: 1.15 }
+    tieu_muc_title:   { size: 14, size_allowed: [13, 14], case: upper,  bold: true, align: center, space_after_pt: 6, line_spacing: 1.15 }
+    muc_la_ma:        { size: 14, size_allowed: [13, 14], case: upper,  bold: true, align: left,
+                        first_line_indent: 12.7, first_line_indent_allowed: [10, 12.7], space_after_pt: 6, line_spacing: 1.15 }
+    dieu:             { size: 14, size_allowed: [13, 14], case: normal, bold: true, align: justify,
+                        first_line_indent: 12.7, first_line_indent_allowed: [10, 12.7], space_after_pt: 6, line_spacing: 1.15 }
+    khoan:            { size: 14, size_allowed: [13, 14], case: normal, align: justify,
+                        first_line_indent: 12.7, first_line_indent_allowed: [10, 12.7], space_after_pt: 6, line_spacing: 1.15 }
+    khoan_co_tieu_de: { size: 14, size_allowed: [13, 14], case: normal, bold: true, align: justify,
+                        first_line_indent: 12.7, first_line_indent_allowed: [10, 12.7], space_after_pt: 6, line_spacing: 1.15 }
+    diem:             { size: 14, size_allowed: [13, 14], case: normal, align: justify,
+                        first_line_indent: 12.7, first_line_indent_allowed: [10, 12.7], space_after_pt: 6, line_spacing: 1.15 }
     # Ô 9a, 9b
     kinh_gui:         { size: 14, size_allowed: [13, 14], case: normal }
     noi_nhan_label:   { size: 12, size_allowed: [12, 12], case: normal, bold: true, italic: true, align: left }
@@ -266,6 +271,7 @@ advanced:
         - { document_type: cong_van }
         - { document_type_in: [to_trinh, bao_cao], sent_to: superior }
     appendix_numbering:
+      # Chỉ áp dụng cho số La Mã: chữ "Phụ lục" luôn được in, kể cả khi chỉ có 1 phụ lục.
       roman_when_count_at_least: 2
     co_quan_chu_quan:
       omit_when: no_parent_agency
@@ -307,7 +313,12 @@ document_types:
       - { fixed: "QUYẾT ĐỊNH:", style: ten_loai }
       - { slot: noi_dung, content_structure: chuong_dieu, roots_override: [dieu] }
       - footer
-    noi_nhan_defaults: ["Như Điều ...;"]
+    noi_nhan_defaults: ["- Như Điều ...;"]
+    default_body_sections:
+      - id: noi_dung
+        title: ""
+        items:
+          - { kind: field, key: noi_dung, label: "Nội dung", field_type: long_text, required: true }
 
   van_ban_co_ten_loai:
     name: Văn bản có tên loại
@@ -316,15 +327,75 @@ document_types:
       chi_thi:      { ten_loai: "CHỈ THỊ",      abbr: CT }
       quy_che:      { ten_loai: "QUY CHẾ",      abbr: QC }
       quy_dinh:     { ten_loai: "QUY ĐỊNH",     abbr: QyĐ }
-      thong_bao:    { ten_loai: "THÔNG BÁO",    abbr: TB }
+      thong_bao:
+        ten_loai: "THÔNG BÁO"
+        abbr: TB
+        default_body_sections:
+          - id: noi_dung
+            title: "NỘI DUNG THÔNG BÁO"
+            items:
+              - { kind: field, key: noi_dung, label: "Nội dung thông báo", field_type: long_text, required: true }
       huong_dan:    { ten_loai: "HƯỚNG DẪN",    abbr: HD }
       chuong_trinh: { ten_loai: "CHƯƠNG TRÌNH", abbr: CTr }
-      ke_hoach:     { ten_loai: "KẾ HOẠCH",     abbr: KH }
+      ke_hoach:
+        ten_loai: "KẾ HOẠCH"
+        abbr: KH
+        default_body_sections:
+          - id: muc_dich
+            title: "MỤC ĐÍCH, YÊU CẦU"
+            items:
+              - { kind: field, key: muc_dich, label: "Mục đích, yêu cầu", field_type: long_text, required: true }
+          - id: noi_dung
+            title: "NỘI DUNG"
+            items:
+              - { kind: field, key: noi_dung_ke_hoach, label: "Nội dung kế hoạch", field_type: long_text, required: true }
+          - id: to_chuc
+            title: "TỔ CHỨC THỰC HIỆN"
+            items:
+              - { kind: field, key: to_chuc_thuc_hien, label: "Tổ chức thực hiện", field_type: long_text, required: true }
+          - id: kinh_phi
+            title: "DỰ TRÙ KINH PHÍ"
+            items:
+              - { kind: field, key: du_tru_kinh_phi, label: "Dự trù kinh phí", field_type: money, currency: VND }
       phuong_an:    { ten_loai: "PHƯƠNG ÁN",    abbr: PA }
       de_an:        { ten_loai: "ĐỀ ÁN",        abbr: ĐA }
       du_an:        { ten_loai: "DỰ ÁN",        abbr: DA }
-      bao_cao:      { ten_loai: "BÁO CÁO",      abbr: BC }
-      to_trinh:     { ten_loai: "TỜ TRÌNH",     abbr: TTr }
+      bao_cao:
+        ten_loai: "BÁO CÁO"
+        abbr: BC
+        noi_nhan_defaults: ["- Như trên;"]
+        default_body_sections:
+          - id: tinh_hinh
+            title: "TÌNH HÌNH"
+            items:
+              - { kind: field, key: tinh_hinh, label: "Tình hình", field_type: long_text, required: true }
+          - id: ket_qua
+            title: "KẾT QUẢ"
+            items:
+              - { kind: field, key: ket_qua, label: "Kết quả", field_type: long_text, required: true }
+          - id: kien_nghi
+            title: "KIẾN NGHỊ"
+            items:
+              - { kind: field, key: kien_nghi, label: "Kiến nghị", field_type: long_text, required: false }
+      to_trinh:
+        ten_loai: "TỜ TRÌNH"
+        abbr: TTr
+        noi_nhan_defaults: ["- Như trên;"]
+        default_body_sections:
+          - id: de_xuat
+            title: ""
+            items:
+              - { kind: fixed, text: "Nội dung đề xuất:" }
+              - { kind: field, key: noi_dung_de_xuat, label: "Nội dung đề xuất", field_type: long_text, required: true, min_length: 20 }
+          - id: kinh_phi
+            title: ""
+            items:
+              - { kind: field, key: kinh_phi_du_kien, label: "Kinh phí dự kiến", field_type: money, currency: VND, prefix: "Kinh phí dự kiến: ", drop_if_empty: true }
+      thong_cao:    { ten_loai: "THÔNG CÁO",    abbr: TC }
+      giay_uy_quyen: { ten_loai: "GIẤY ỦY QUYỀN", abbr: GUQ }
+      phieu_gui:    { ten_loai: "PHIẾU GỬI",    abbr: PG }
+      phieu_chuyen: { ten_loai: "PHIẾU CHUYỂN", abbr: PC }
+      phieu_bao:    { ten_loai: "PHIẾU BÁO",    abbr: PB }
     sections:
       - header
       - { slot: ten_loai, style: ten_loai }
@@ -343,14 +414,19 @@ document_types:
       - { slot: noi_dung, content_structure: van_xuoi }
       - footer
       - address_footer
-    noi_nhan_defaults: ["Như trên;"]
+    noi_nhan_defaults: ["- Như trên;"]
+    default_body_sections:
+      - id: noi_dung
+        title: ""
+        items:
+          - { kind: field, key: noi_dung, label: "Nội dung", field_type: long_text, required: true }
 
   phu_luc:
     name: Phụ lục văn bản hành chính giấy
     attach_to: any
     sections:
       - { auto: so_thu_tu, style: phu_luc_label, condition: appendix_numbering }
-      - { slot: tieu_de, style: phu_luc_title }
+      - { slot: tieu_de, style: phu_luc_title, optional: true }   # tên Phụ lục (nếu có)
       - { auto: chi_dan, style: phu_luc_chi_dan }
       - { slot: noi_dung, content_structure: [van_xuoi, phan_muc] }
 
@@ -382,7 +458,7 @@ unruled:
     - id: vien_dan_lan_dau
       applies_to: [noi_dung]
       check_at: draft
-      criterion: Lần đầu viện dẫn văn bản phải ghi đầy đủ tên loại, số ký hiệu, thời gian, cơ quan ban hành, trích yếu; các lần sau chỉ ghi tên loại và số ký hiệu.
+      criterion: Lần đầu viện dẫn văn bản phải ghi đầy đủ tên loại, số ký hiệu, thời gian, cơ quan ban hành, trích yếu; các lần sau chỉ ghi tên loại và số ký hiệu. Riêng Luật, Pháp lệnh chỉ ghi tên loại và tên Luật, Pháp lệnh (không ghi số, ký hiệu, cơ quan ban hành).
     - id: chi_dan_phu_luc
       applies_to: [noi_dung]
       check_at: draft

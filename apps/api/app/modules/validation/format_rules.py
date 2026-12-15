@@ -27,13 +27,17 @@ def _lines(value: str) -> list[str]:
 
 
 def _so_ky_hieu(label: str, value: str, abbr: str) -> str | None:
-    body = rf"{re.escape(abbr)}-{CODE_PART}" if abbr else rf"{CODE_PART}(?:-{CODE_PART})*"
-    if re.fullmatch(rf"{NUMBER_PART}/{body}", value):
+    # ND30 symbol: <abbr>-<ISSUER[-UNIT]> (always at least one dash, issuer in capitals);
+    # a Công văn has no abbr so it needs <ISSUER>-<UNIT>. The number may be left blank.
+    body = rf"{re.escape(abbr)}-{CODE_PART}" if abbr else rf"{CODE_PART}(?:-{CODE_PART})+"
+    code = value.partition("/")[2]
+    code = code.partition("-")[2] if abbr else code
+    if re.fullmatch(rf"(?:{NUMBER_PART})?/{body}", value) and code == code.upper():
         return None
     example = f"12/{abbr}-ĐHKHTN" if abbr else "12/ĐHKHTN-PĐT"
     return (
         f"{label} phải có dạng {example} (số nhỏ hơn 10 ghi thêm số 0 như 05; "
-        "không gõ chữ “Số:”; có thể để trống số bằng “…”)."
+        "phần ký hiệu cơ quan viết hoa; không gõ chữ “Số:”; có thể để trống số bằng “…”)."
     )
 
 
@@ -57,41 +61,86 @@ def _ends_with(label: str, value: str, argument: str) -> str | None:
     return None if value.endswith(argument) else f"{label} phải kết thúc bằng “{argument}”."
 
 
-def _list_punctuation(label: str, lines: list[str], *, prefix: str = "") -> str | None:
-    """Items end with ";" and the last item with ".", optionally starting with `prefix`."""
+BULLET_MARKERS = ("• ", "– ", "— ", "· ", "* ")
+
+
+def _normalize_bullets(lines: list[str]) -> list[str]:
+    """Tiptap bullet lists store “• ”; ND30 recipient lists use “- ”. Treat them alike."""
+    normalized: list[str] = []
+    for line in lines:
+        for marker in BULLET_MARKERS:
+            if line.startswith(marker):
+                line = "- " + line[len(marker) :].lstrip()
+                break
+        normalized.append(line)
+    return normalized
+
+
+def _list_punctuation(
+    label: str, lines: list[str], *, prefix: str = "", semicolon_end: bool = False
+) -> str | None:
+    """Items end with ";" and the last item with ".", optionally starting with `prefix`.
+
+    With `semicolon_end` every item (also the last) ends with ";" because another line
+    (e.g. “Theo đề nghị của …”) closes the block.
+    """
     for index, line in enumerate(lines, start=1):
         if prefix and not line.startswith(prefix):
             return f"{label} dòng {index} phải bắt đầu bằng “{prefix}”."
         last = index == len(lines)
-        end = "." if last else ";"
+        end = "." if last and not semicolon_end else ";"
         if not line.endswith(end):
             where = "dòng cuối" if last else f"dòng {index}"
             return f"{label} {where} phải kết thúc bằng “{end}”."
     return None
 
 
-def _can_cu(label: str, value: str, _argument: str) -> str | None:
+def _can_cu(label: str, value: str, argument: str) -> str | None:
+    """`can_cu:semicolon_end` is used when a “Theo đề nghị của” line follows the block."""
     lines = _lines(value)
     for index, line in enumerate(lines, start=1):
         if line.casefold().startswith("căn cứ"):
             return f"{label} dòng {index}: không gõ chữ “Căn cứ”, hệ thống đã tự thêm."
-    return _list_punctuation(label, lines)
+    return _list_punctuation(label, lines, semicolon_end=argument == SEMICOLON_END)
+
+
+SEMICOLON_END = "semicolon_end"
 
 
 def _kinh_gui(label: str, value: str, _argument: str) -> str | None:
-    lines = _lines(value)
+    lines = _normalize_bullets(_lines(value))
     if len(lines) <= 1:
+        if lines and lines[0].casefold().startswith("kính gửi"):
+            return f"{label}: không gõ chữ “Kính gửi:”, hệ thống đã tự thêm."
+        if lines and lines[0].endswith(";"):
+            return f"{label}: một nơi nhận không kết thúc bằng “;”."
         return None
+    if lines[0].casefold().startswith("kính gửi"):
+        return f"{label}: không gõ chữ “Kính gửi:”, hệ thống đã tự thêm."
     return _list_punctuation(label, lines, prefix="- ")
 
 
-def _noi_nhan(label: str, value: str, _argument: str) -> str | None:
-    lines = _lines(value)
+def _archival_match(line: str, pattern: str) -> bool:
+    """Match a concrete archival line, or a pattern whose `{tokens}` are free text."""
+    if "{" not in pattern:
+        return line == pattern
+    pieces = re.split(r"\{[^{}]*\}", pattern)
+    expression = ".*?".join(re.escape(piece) for piece in pieces)
+    return re.fullmatch(expression, line) is not None
+
+
+def _noi_nhan(label: str, value: str, argument: str) -> str | None:
+    lines = _normalize_bullets(_lines(value))
     if not lines:
         return None
     message = _list_punctuation(label, lines, prefix="- ")
     if message is not None:
         return message
+    expected = argument.strip()
+    if expected:
+        if _archival_match(lines[-1], expected):
+            return None
+        return f"{label}: dòng cuối phải là “{expected}”."
     if not lines[-1].startswith("- Lưu:"):
         return f"{label}: dòng cuối phải là “- Lưu: VT, …” (nơi lưu văn bản)."
     return None
@@ -116,7 +165,10 @@ DESCRIPTIONS = {
     "ends": "Kết thúc bằng “{arg}”.",
     "can_cu": "Mỗi căn cứ một dòng; cuối dòng “;”, dòng cuối “.”; không gõ chữ “Căn cứ”.",
     "kinh_gui": "Một nơi nhận ghi cùng dòng; nhiều nơi nhận mỗi dòng “- …;”, dòng cuối “.”.",
-    "noi_nhan": "Mỗi dòng “- …;”, dòng cuối “- Lưu: VT, ….” kết thúc bằng “.”.",
+    "noi_nhan": (
+        "Mỗi dòng bắt đầu bằng “- ” và kết thúc bằng “;” (ví dụ “- Như Điều 2;”, "
+        "“- Như trên;”); dòng cuối “- Lưu: VT, ….” kết thúc bằng “.”."
+    ),
 }
 
 
@@ -128,4 +180,16 @@ def describe_format(rule: str | None) -> str | None:
     template = DESCRIPTIONS.get(kind)
     if template is None:
         return None
+    if kind == "vn_long_date" and argument == "all":
+        return "In dạng “ngày 05 tháng 03 năm 2026” (ngày và tháng nhỏ hơn 10 thêm số 0)."
+    if kind == "vn_long_date" and argument:
+        return (
+            "In dạng “ngày 05 tháng 3 năm 2026” "
+            f"(ngày < 10; tháng {argument.replace(',', ', ')} thêm số 0)."
+        )
+    if kind == "noi_nhan" and argument:
+        return (
+            "Mỗi dòng bắt đầu bằng “- ” và kết thúc bằng “;”; "
+            f"dòng cuối theo mẫu “{argument}”."
+        )
     return template.format(abbr=argument or "…", arg=argument)
