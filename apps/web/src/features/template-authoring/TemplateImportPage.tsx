@@ -7,6 +7,15 @@ import { PresetPreview } from "../presets/PresetPreview";
 import { BindingPicker } from "./components/BindingPicker";
 import { FieldEditor } from "./components/FieldEditor";
 import { FieldReviewActions } from "./components/FieldReviewActions";
+import { PresetComposer } from "./components/PresetComposer";
+import { SignerAuthorityFields } from "./components/SignerAuthorityFields";
+import {
+  compositionForSave,
+  DEFAULT_AUTHORITY_PREFIXES,
+  hasStarterOutline,
+  starterComposition,
+  validateComposition,
+} from "./composerModel";
 import {
   clampPreviewZoom,
   computePreviewFitScale,
@@ -28,12 +37,14 @@ import { ApiError } from "../../shared/api/http";
 import {
   createOneOffDraft,
   createPresetTemplate,
+  downloadTemplateSource,
   getPresetDetail,
   getTemplate,
   getTemplateSourcePreview,
   listAvailablePresets,
   publishTemplate,
   saveTemplateReview,
+  updatePresetComposition,
   testCheckTemplate,
   testFillTemplate,
   uploadTemplate,
@@ -44,11 +55,11 @@ import type {
   FieldCandidate,
   FormattingPresetOption,
   PresetDetail,
+  PresetTemplateComposition,
   SourceLocation,
   TemplateDraft,
 } from "./formGeneration";
 
-const SIGNER_AUTHORITY_OPTIONS = ["", "TM.", "Q.", "KT.", "TL.", "TUQ."];
 const REVIEW_STATUS_LABELS: Record<FieldCandidate["status"], string> = {
   proposed: "Chờ duyệt",
   accepted: "Đã duyệt",
@@ -79,6 +90,22 @@ function candidateValues(candidates: FieldCandidate[]): Record<string, string> {
       .filter((candidate) => candidate.status === "accepted")
       .map((candidate) => [candidate.id, candidate.default_value ?? ""]),
   );
+}
+
+function collectOrgConstants(
+  type: { org_constants: Array<{ key: string }>; supports_no_parent_agency: boolean } | null,
+  values: Record<string, string>,
+  noParent: boolean,
+): Record<string, string> {
+  const payload: Record<string, string> = {};
+  for (const constant of type?.org_constants ?? []) {
+    const value = (values[constant.key] ?? "").trim();
+    if (!value) continue;
+    if (constant.key === "governing_org" && noParent) continue;
+    payload[constant.key] = value;
+  }
+  if (noParent && type?.supports_no_parent_agency) payload.no_parent_agency = "true";
+  return payload;
 }
 
 function defaultDraftTitle(loaded: TemplateDraft): string {
@@ -113,12 +140,14 @@ export function TemplateImportPage() {
   const [loadedPresetDetail, setPresetDetail] = useState<PresetDetail | null>(null);
   const [orgValues, setOrgValues] = useState<Record<string, string>>({});
   const [noParentAgency, setNoParentAgency] = useState(false);
+  const [composition, setComposition] = useState<PresetTemplateComposition | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [testValues, setTestValues] = useState<Record<string, string>>({});
   const [testMode, setTestMode] = useState(false);
   const [contentCheck, setContentCheck] = useState<ContentCheck | null>(null);
   const [unsavedReview, setUnsavedReview] = useState(false);
+  const [unsavedComposition, setUnsavedComposition] = useState(false);
   // Bumped after every server round-trip so FieldEditor re-reads normalized text.
   const [editorGeneration, setEditorGeneration] = useState(0);
   const [draftTitle, setDraftTitle] = useState("");
@@ -138,12 +167,45 @@ export function TemplateImportPage() {
         setSelectedId(loaded.review?.candidates[0]?.id ?? null);
         setTestValues(candidateValues(loaded.review?.candidates ?? []));
         setDraftTitle(defaultDraftTitle(loaded));
+        if (loaded.source_type === "preset") {
+          const constants = Object.fromEntries(
+            Object.entries(loaded.org_constants).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+          );
+          setOrgValues(constants);
+          setNoParentAgency(constants.no_parent_agency === "true");
+          setComposition(loaded.preset_composition ?? null);
+          setUnsavedComposition(false);
+        }
       })
       .catch((error: unknown) => active && setMessage(errorMessage(error)));
     return () => {
       active = false;
     };
   }, [templateId]);
+
+  const editingPresetId = template?.source_type === "preset" ? template.preset_id : null;
+  const editingTypeKey = template?.document_type_key ?? null;
+  const editingTemplateId = template?.id ?? null;
+
+  useEffect(() => {
+    if (!editingTemplateId || !editingPresetId) return;
+    let active = true;
+    void getPresetDetail(editingPresetId)
+      .then((detail) => {
+        if (!active) return;
+        setPresetDetail(detail);
+        const type = detail.document_types.find((item) => item.key === editingTypeKey) ?? null;
+        setComposition((current) => {
+          if (current) return current;
+          if (hasStarterOutline(type)) setUnsavedComposition(true);
+          return starterComposition(type);
+        });
+      })
+      .catch((error: unknown) => active && setMessage(errorMessage(error)));
+    return () => {
+      active = false;
+    };
+  }, [editingTemplateId, editingPresetId, editingTypeKey]);
 
   useEffect(() => {
     if (sourceMode !== "preset") return;
@@ -194,19 +256,18 @@ export function TemplateImportPage() {
       : null;
   const selectedPresetType =
     presetDetail?.document_types.find((type) => type.key === presetForm.documentTypeKey) ?? null;
-  const presetConstants = useMemo(() => {
-    const values: Record<string, string> = {};
-    for (const constant of selectedPresetType?.org_constants ?? []) {
-      const value = (orgValues[constant.key] ?? "").trim();
-      if (!value) continue;
-      if (constant.key === "governing_org" && noParentAgency) continue;
-      values[constant.key] = value;
-    }
-    if (noParentAgency && selectedPresetType?.supports_no_parent_agency) {
-      values.no_parent_agency = "true";
-    }
-    return values;
-  }, [selectedPresetType, orgValues, noParentAgency]);
+  const presetConstants = useMemo(
+    () => collectOrgConstants(selectedPresetType, orgValues, noParentAgency),
+    [selectedPresetType, orgValues, noParentAgency],
+  );
+  const composerType =
+    template?.source_type === "preset" && loadedPresetDetail?.id === template.preset_id
+      ? (loadedPresetDetail.document_types.find((type) => type.key === template.document_type_key) ?? null)
+      : null;
+  const composerFormatRules =
+    template?.source_type === "preset" && loadedPresetDetail?.id === template.preset_id
+      ? loadedPresetDetail.format_rules
+      : [];
 
   const previewTemplateId = template?.id;
   const reviewRevision = template?.review?.revision;
@@ -321,8 +382,15 @@ export function TemplateImportPage() {
     // Sample values survive a save; they stay in this tab only and are never persisted.
     setTestValues((current) => ({ ...candidateValues(next.review?.candidates ?? []), ...current }));
     setUnsavedReview(false);
+    setUnsavedComposition(false);
     setEditorGeneration((value) => value + 1);
     setDraftTitle((current) => (current.trim() ? current : defaultDraftTitle(next)));
+  }
+
+  function markCompositionDirty(): void {
+    setUnsavedComposition(true);
+    setTestMode(false);
+    setContentCheck(null);
   }
 
   async function upload(file: File): Promise<void> {
@@ -339,9 +407,68 @@ export function TemplateImportPage() {
     }
   }
 
+  async function applyComposition(): Promise<TemplateDraft | null> {
+    if (!template || !composition) return null;
+    const missing = (composerType?.org_constants ?? []).filter(
+      (constant) => constant.required && !(orgValues[constant.key] || "").trim(),
+    );
+    if (missing.length) {
+      setMessage(`Cần nhập: ${missing.map((constant) => constant.label).join(", ")}.`);
+      return null;
+    }
+    const compositionIssue = validateComposition(composition);
+    if (compositionIssue) {
+      setMessage(compositionIssue);
+      return null;
+    }
+    const payload = compositionForSave(composition);
+    setBusy(true);
+    setMessage(null);
+    try {
+      const saved = await updatePresetComposition(
+        template.id,
+        collectOrgConstants(composerType, orgValues, noParentAgency),
+        payload,
+      );
+      replaceTemplate(saved);
+      setComposition(saved.preset_composition ?? payload);
+      setMessage("Đã áp dụng khung văn bản.");
+      return saved;
+    } catch (error) {
+      setMessage(errorMessage(error));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadFrame(): Promise<void> {
+    if (!template) return;
+    if (template.status === "draft" && template.source_type === "preset" && unsavedComposition) {
+      if (!(await applyComposition())) return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const file = await downloadTemplateSource(template.id);
+      downloadBlob(file.blob, file.filename, "khung.docx");
+    } catch (error) {
+      setMessage(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function createFromPreset(): Promise<void> {
     if (!presetForm.presetId || !presetForm.documentTypeKey || !presetForm.name.trim()) {
       setMessage("Chọn preset, loại văn bản và nhập tên Mẫu biểu.");
+      return;
+    }
+    const missing = (selectedPresetType?.org_constants ?? []).filter(
+      (constant) => constant.required && !(presetConstants[constant.key] || "").trim(),
+    );
+    if (missing.length) {
+      setMessage(`Cần nhập: ${missing.map((constant) => constant.label).join(", ")}.`);
       return;
     }
     setBusy(true);
@@ -352,6 +479,9 @@ export function TemplateImportPage() {
         document_type_key: presetForm.documentTypeKey,
         name: presetForm.name.trim(),
         org_constants: presetConstants,
+        ...(hasStarterOutline(selectedPresetType)
+          ? { composition: compositionForSave(starterComposition(selectedPresetType)) }
+          : {}),
       });
       // The route remounts per Template id and loads it there.
       navigate(`/app/forms/${created.id}`, { replace: true });
@@ -447,7 +577,11 @@ export function TemplateImportPage() {
   }
 
   async function openTestMode(): Promise<void> {
-    if (unsavedReview && !(await saveReview())) return;
+    if (template?.source_type === "preset") {
+      if (unsavedComposition && !(await applyComposition())) return;
+    } else if (unsavedReview && !(await saveReview())) {
+      return;
+    }
     setTestMode(true);
   }
 
@@ -495,7 +629,14 @@ export function TemplateImportPage() {
     ) {
       return;
     }
-    const saved = unsavedReview ? await saveReview() : template;
+    const saved =
+      template.source_type === "preset"
+        ? unsavedComposition
+          ? await applyComposition()
+          : template
+        : unsavedReview
+          ? await saveReview()
+          : template;
     if (!saved) return;
     setBusy(true);
     try {
@@ -528,7 +669,14 @@ export function TemplateImportPage() {
 
   async function completeOneOffDraft(): Promise<void> {
     if (!template || !review || !template.is_one_off || !draftTitle.trim()) return;
-    const saved = unsavedReview ? await saveReview() : template;
+    const saved =
+      template.source_type === "preset"
+        ? unsavedComposition
+          ? await applyComposition()
+          : template
+        : unsavedReview
+          ? await saveReview()
+          : template;
     if (!saved) return;
     setBusy(true);
     setMessage(null);
@@ -650,18 +798,43 @@ export function TemplateImportPage() {
                 <label key={constant.key}>
                   {constant.label}
                   {constant.key === "signer_authority" ? (
-                    <select
-                      value={orgValues[constant.key] ?? ""}
-                      onChange={(event) =>
-                        setOrgValues((current) => ({ ...current, [constant.key]: event.target.value }))
+                    <SignerAuthorityFields
+                      prefixes={
+                        constant.allowed_prefixes?.length
+                          ? constant.allowed_prefixes
+                          : DEFAULT_AUTHORITY_PREFIXES
                       }
-                    >
-                      {SIGNER_AUTHORITY_OPTIONS.map((option) => (
-                        <option key={option} value={option}>
-                          {option || "Ký trực tiếp (không ghi quyền hạn)"}
-                        </option>
-                      ))}
-                    </select>
+                      value={orgValues[constant.key] ?? ""}
+                      onChange={(next) =>
+                        setOrgValues((current) => ({ ...current, [constant.key]: next }))
+                      }
+                    />
+                  ) : constant.key === "place" ? (
+                    <span className="composer-stack">
+                      <select
+                        aria-label="Cách ghi địa danh"
+                        value={(orgValues.place ?? "").trim() ? "fixed" : "fill"}
+                        onChange={(event) =>
+                          setOrgValues((current) => ({
+                            ...current,
+                            place: event.target.value === "fill" ? "" : current.place || "Thành phố Hồ Chí Minh",
+                          }))
+                        }
+                      >
+                        <option value="fixed">Cố định</option>
+                        <option value="fill">Người điền nhập</option>
+                      </select>
+                      {(orgValues.place ?? "").trim() && (
+                        <input
+                          aria-label="Địa danh cố định"
+                          value={orgValues.place ?? ""}
+                          placeholder={constant.placeholder}
+                          onChange={(event) =>
+                            setOrgValues((current) => ({ ...current, place: event.target.value }))
+                          }
+                        />
+                      )}
+                    </span>
                   ) : (
                     <input
                       value={orgValues[constant.key] ?? ""}
@@ -736,7 +909,7 @@ export function TemplateImportPage() {
   }
 
   return (
-    <div className="pa04-shell">
+    <div className={template.source_type === "preset" && composition ? "pa04-shell is-composer" : "pa04-shell"}>
       <header className="pa04-page-header">
         <div>
           <h1>{template.name}</h1>
@@ -749,16 +922,29 @@ export function TemplateImportPage() {
                 : unresolvedCount === 0 && review?.candidates.length
                   ? "Đã duyệt hết Field"
                   : `${unresolvedCount} Field chờ duyệt`}
-              {unsavedReview && " · Chưa lưu cấu hình"}
+              {(unsavedReview || unsavedComposition) &&
+                (template.source_type === "preset" ? " · Chưa áp dụng khung" : " · Chưa lưu cấu hình")}
             </p>
           )}
         </div>
         <div className="pa04-actions">
+          {template.source_type === "preset" && (
+            <button disabled={busy} className="pa04-secondary" onClick={() => void downloadFrame()}>
+              Tải khung .docx
+            </button>
+          )}
+          {template.status === "draft" && template.source_type === "preset" && (
+            <button disabled={busy || !composition} className="pa04-secondary" onClick={() => void applyComposition()}>
+              Áp dụng khung
+            </button>
+          )}
+          {template.status === "draft" && template.source_type !== "preset" && (
+            <button disabled={busy} className="pa04-secondary" onClick={() => void saveReview()}>
+              Lưu cấu hình
+            </button>
+          )}
           {template.status === "draft" && (
             <>
-              <button disabled={busy} className="pa04-secondary" onClick={() => void saveReview()}>
-                Lưu cấu hình
-              </button>
               <button disabled={busy} className="pa04-secondary" onClick={() => void openTestMode()}>
                 Chế độ test
               </button>
@@ -814,6 +1000,47 @@ export function TemplateImportPage() {
           {message}
         </p>
       )}
+      {template.source_type === "preset" && composition ? (
+        <div className="preset-composer-grid">
+          <section className="pa04-card pa04-review-panel">
+            <div className="pa04-review-scroll">
+              <PresetComposer
+                documentType={composerType}
+                orgConstants={orgValues}
+                noParentAgency={noParentAgency}
+                composition={composition}
+                disabled={template.status !== "draft" || busy}
+                formatRules={composerFormatRules}
+                onOrgChange={(key, value) => {
+                  setOrgValues((current) => ({ ...current, [key]: value }));
+                  markCompositionDirty();
+                }}
+                onNoParentAgencyChange={(checked) => {
+                  setNoParentAgency(checked);
+                  markCompositionDirty();
+                }}
+                onCompositionChange={(next) => {
+                  setComposition(next);
+                  markCompositionDirty();
+                }}
+              />
+            </div>
+          </section>
+          <section className="pa04-card pa04-review-panel pa04-source-preview">
+            <header className="pa04-review-heading">
+              <h2>Bản xem trước</h2>
+              <p className="pa04-help">Cập nhật sau khi bấm Áp dụng khung.</p>
+            </header>
+            <div className="pa04-review-scroll pa04-preview-scroll" role="region" aria-label="Bản xem trước DOCX nguồn">
+              {previewHtml ? (
+                <div className="pa04-source-paper" dangerouslySetInnerHTML={previewMarkup} />
+              ) : (
+                <p className="pa04-help">Đang tải bản xem trước…</p>
+              )}
+            </div>
+          </section>
+        </div>
+      ) : (
       <div className="pa04-authoring-grid">
         <section className="pa04-card pa04-review-panel">
           <header className="pa04-review-heading"><h2>Field phát hiện</h2></header>
@@ -959,6 +1186,7 @@ export function TemplateImportPage() {
           </div>
         </section>
       </div>
+      )}
       {template.status === "draft" && testMode && (
         <section className="pa04-card pa04-test-fill">
           <h2>Chế độ test</h2>

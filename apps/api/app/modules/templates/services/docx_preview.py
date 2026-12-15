@@ -514,6 +514,9 @@ class DocxPreviewRenderer:
             raw_color = color.get(f"{{{W}}}val") if color is not None else None
             if isinstance(raw_color, str) and re.fullmatch(r"[0-9a-fA-F]{6}", raw_color):
                 styles.append(f"color:#{raw_color}")
+            caps = properties.find("w:caps", NS)
+            if caps is not None and caps.get(f"{{{W}}}val") not in {"0", "false", "off"}:
+                styles.append("text-transform:uppercase")
         values: list[str] = []
         for node in run.iter():
             if node.tag == f"{{{W}}}t":

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -107,6 +107,7 @@ class FieldCandidate(BaseModel):
     options: list[ChoiceOption] = Field(default_factory=list)
     rules: FieldRules = Field(default_factory=FieldRules)
     section: str | None = Field(default=None, max_length=255)
+    semantic_criteria: list[dict[str, Any]] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def choice_requires_options(self) -> FieldCandidate:

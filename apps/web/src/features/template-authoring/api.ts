@@ -11,6 +11,7 @@ import type {
   PresetDetail,
   PresetImport,
   PresetPreview,
+  PresetTemplateComposition,
   TemplateDraft,
   TemplateSummary,
 } from "./formGeneration";
@@ -116,6 +117,22 @@ export async function saveTemplateReview(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ revision, candidates }),
   });
+}
+
+export async function updatePresetComposition(
+  templateId: number,
+  orgConstants: Record<string, string>,
+  composition: PresetTemplateComposition,
+): Promise<TemplateDraft> {
+  return apiJson<TemplateDraft>(`/api/templates/${templateId}/preset-composition`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ org_constants: orgConstants, composition }),
+  });
+}
+
+export async function downloadTemplateSource(templateId: number) {
+  return apiDownload(`/api/templates/${templateId}/source-docx`);
 }
 
 export async function publishTemplate(templateId: number): Promise<TemplateDraft> {

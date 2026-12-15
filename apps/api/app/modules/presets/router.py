@@ -50,16 +50,8 @@ Database = Annotated[Session, Depends(get_db)]
 
 
 def document_type_keys(document_types: dict[str, Any]) -> list[str]:
-    keys: set[str] = set()
-    for key, value in document_types.items():
-        if not isinstance(value, dict):
-            continue
-        variants = value.get("variants")
-        if isinstance(variants, dict):
-            keys.update(variant for variant in variants if isinstance(variant, str))
-        else:
-            keys.add(key)
-    return sorted(keys)
+    """Document type keys in canonical preset order, not alphabetical order."""
+    return preset_type_keys(document_types)
 
 
 @router.get("", response_model=list[PresetOptionView])
@@ -125,7 +117,11 @@ def preview_preset_document_type(
             )
         try:
             source, generation = generate_preset_source(
-                preset, request.document_type_key, request.org_constants, "preview.docx"
+                preset,
+                request.document_type_key,
+                request.org_constants,
+                "preview.docx",
+                composition=request.composition,
             )
         except TemplatePublishError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -135,6 +131,7 @@ def preview_preset_document_type(
             core=preset.core,
             advanced=preset.advanced,
             document_types=preset.document_types,
+            composition=request.composition,
         )
     try:
         html = DocxPreviewRenderer().render(source, generation)
@@ -212,7 +209,11 @@ def preview_unsaved_preset(
     )
     try:
         source, generation = generate_preset_source(
-            transient, request.document_type_key, request.org_constants, "preview.docx"
+            transient,
+            request.document_type_key,
+            request.org_constants,
+            "preview.docx",
+            composition=request.composition,
         )
         plan = build_plan(
             request.document_type_key,
@@ -220,6 +221,7 @@ def preview_unsaved_preset(
             core=blocks.core,
             advanced=blocks.advanced,
             document_types=blocks.document_types,
+            composition=request.composition,
         )
         html = DocxPreviewRenderer().render(source, generation)
     except (TemplatePublishError, DocxPreviewError) as exc:

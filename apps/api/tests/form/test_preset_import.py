@@ -256,7 +256,7 @@ def test_saving_an_imported_preset_extends_the_base_and_can_build_every_type(
     assert saved.status_code == 201, saved.text
     detail = saved.json()
     assert detail["name"] == "Quyết định của Trường X" and detail["is_builtin"] is False
-    assert len(detail["document_types"]) == 15
+    assert len(detail["document_types"]) == 20
     assert detail["page"]["margin"]["left"] == 30
     styles = {item["role"]: item["properties"] for item in detail["styles"]}
     assert styles["can_cu"]["first_line_indent"] == 12.7
@@ -289,7 +289,14 @@ def test_a_preset_without_a_base_still_builds_templates_for_all_types(client: Te
 
     assert saved.status_code == 201, saved.text
     keys = [item["key"] for item in saved.json()["document_types"]]
-    assert len(keys) == 15 and keys[0] == "quyet_dinh"
+    assert len(keys) == 20 and keys[0] == "quyet_dinh"
+    assert keys[keys.index("to_trinh") + 1 : keys.index("cong_van")] == [
+        "thong_cao",
+        "giay_uy_quyen",
+        "phieu_gui",
+        "phieu_chuyen",
+        "phieu_bao",
+    ]
     created = client.post(
         "/api/templates/from-preset",
         json={
