@@ -5,10 +5,6 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-<<<<<<< HEAD
-import { click, createTestView } from "../../workspaces/__tests__/dom";
-import { createOneOffDraft, getTemplate, getTemplateSourcePreview, listAvailablePresets } from "../api";
-=======
 import { presetDetailFixture } from "../../presets/__tests__/fixtures";
 import { click, createTestView, typeText } from "../../workspaces/__tests__/dom";
 import {
@@ -23,7 +19,6 @@ import {
   publishTemplate,
   updatePresetComposition,
 } from "../api";
->>>>>>> main
 import type { TemplateDraft } from "../formGeneration";
 import { TemplateImportPage } from "../TemplateImportPage";
 
@@ -223,10 +218,6 @@ describe("TemplateImportPage", () => {
     expect(view.container.textContent).toContain("Opened Draft 42");
   });
 
-<<<<<<< HEAD
-  it("shows field list + preview in State 1 and swaps in the configuration panel in State 2", async () => {
-    vi.mocked(getTemplate).mockResolvedValue(makeDraftTemplate("accepted"));
-=======
   it("builds a Template from any preset document type with its own organisation constants", async () => {
     vi.mocked(listAvailablePresets).mockResolvedValue([
       {
@@ -291,19 +282,19 @@ describe("TemplateImportPage", () => {
       document_types: presetDetailFixture.document_types.map((type) =>
         type.key === "quyet_dinh"
           ? {
-              ...type,
-              org_constants: [
-                ...type.org_constants,
-                {
-                  key: "signer_authority",
-                  label: "Quyền hạn người ký",
-                  required: false,
-                  placeholder: "KT.",
-                  help: "Tiền tố và đơn vị.",
-                  allowed_prefixes: ["TM.", "KT."],
-                },
-              ],
-            }
+            ...type,
+            org_constants: [
+              ...type.org_constants,
+              {
+                key: "signer_authority",
+                label: "Quyền hạn người ký",
+                required: false,
+                placeholder: "KT.",
+                help: "Tiền tố và đơn vị.",
+                allowed_prefixes: ["TM.", "KT."],
+              },
+            ],
+          }
           : type,
       ),
     };
@@ -376,31 +367,31 @@ describe("TemplateImportPage", () => {
       document_types: presetDetailFixture.document_types.map((type) =>
         type.key === "quyet_dinh"
           ? {
-              ...type,
-              default_heading_style: "none",
-              default_body_sections: [
-                {
-                  id: "noi_dung",
-                  title: "Nội dung",
-                  items: [
-                    {
-                      kind: "field" as const,
-                      key: "noi_dung",
-                      label: "Nội dung quyết định",
-                      field_type: "long_text" as const,
-                      required: true,
-                      prefix: "",
-                      drop_if_empty: false,
-                      currency: null,
-                      instruction: "",
-                      options: [],
-                      min_length: null,
-                      max_length: null,
-                    },
-                  ],
-                },
-              ],
-            }
+            ...type,
+            default_heading_style: "none",
+            default_body_sections: [
+              {
+                id: "noi_dung",
+                title: "Nội dung",
+                items: [
+                  {
+                    kind: "field" as const,
+                    key: "noi_dung",
+                    label: "Nội dung quyết định",
+                    field_type: "long_text" as const,
+                    required: true,
+                    prefix: "",
+                    drop_if_empty: false,
+                    currency: null,
+                    instruction: "",
+                    options: [],
+                    min_length: null,
+                    max_length: null,
+                  },
+                ],
+              },
+            ],
+          }
           : type,
       ),
     });
@@ -411,7 +402,6 @@ describe("TemplateImportPage", () => {
     });
     const saved = { ...presetTemplate, preset_composition: null };
     vi.mocked(updatePresetComposition).mockResolvedValue(saved);
->>>>>>> main
 
     await view.render(
       <MemoryRouter initialEntries={["/app/forms/7"]}>
@@ -422,38 +412,6 @@ describe("TemplateImportPage", () => {
     );
     await act(async () => {
       await Promise.resolve();
-<<<<<<< HEAD
-    });
-
-    // State 1: field list + preview, no configuration, no highlight.
-    expect(view.container.textContent).toContain("Field phát hiện");
-    expect(view.container.querySelector(".pa04-fields-panel")).not.toBeNull();
-    expect(view.container.querySelector(".pa04-source-preview")).not.toBeNull();
-    expect(view.container.textContent).not.toContain("Thiết lập Field");
-    expect(view.container.querySelector(".pa04-field-row.active")).toBeNull();
-    expect(
-      view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-selecting"),
-    ).toBe(true);
-
-    // State 2: clicking a row hides the field list and opens the field configuration.
-    await click(view.element<HTMLButtonElement>(".pa04-field-row"));
-    expect(view.container.textContent).toContain("Thiết lập Field");
-    expect(view.container.querySelector(".pa04-fields-panel")).toBeNull();
-    expect(view.container.textContent).not.toContain("Field phát hiện");
-    expect(
-      view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-configuring"),
-    ).toBe(true);
-
-    // Back to State 1: configuration hides, field list returns, highlight is kept.
-    await click(view.element<HTMLButtonElement>('button[aria-label="Quay lại danh sách Field"]'));
-    expect(view.container.textContent).not.toContain("Thiết lập Field");
-    expect(view.container.textContent).toContain("Field phát hiện");
-    expect(view.container.querySelector(".pa04-field-row.active")).not.toBeNull();
-    expect(
-      view.container.querySelector('.pa04-field-row[aria-pressed="true"]'),
-    ).not.toBeNull();
-  });
-=======
       await Promise.resolve();
     });
 
@@ -494,31 +452,31 @@ describe("TemplateImportPage", () => {
       document_types: presetDetailFixture.document_types.map((type) =>
         type.key === "quyet_dinh"
           ? {
-              ...type,
-              default_heading_style: "dieu" as const,
-              default_body_sections: [
-                {
-                  id: "dieu_1",
-                  title: "Phê duyệt",
-                  items: [
-                    {
-                      kind: "field" as const,
-                      key: "noi_dung_1",
-                      label: "Nội dung điều 1",
-                      field_type: "long_text" as const,
-                      required: true,
-                      prefix: "",
-                      drop_if_empty: false,
-                      currency: null,
-                      instruction: "",
-                      options: [],
-                      min_length: null,
-                      max_length: null,
-                    },
-                  ],
-                },
-              ],
-            }
+            ...type,
+            default_heading_style: "dieu" as const,
+            default_body_sections: [
+              {
+                id: "dieu_1",
+                title: "Phê duyệt",
+                items: [
+                  {
+                    kind: "field" as const,
+                    key: "noi_dung_1",
+                    label: "Nội dung điều 1",
+                    field_type: "long_text" as const,
+                    required: true,
+                    prefix: "",
+                    drop_if_empty: false,
+                    currency: null,
+                    instruction: "",
+                    options: [],
+                    min_length: null,
+                    max_length: null,
+                  },
+                ],
+              },
+            ],
+          }
           : type,
       ),
     };
@@ -625,5 +583,4 @@ describe("TemplateImportPage", () => {
     confirmSpy.mockRestore();
   });
 
->>>>>>> main
 });
