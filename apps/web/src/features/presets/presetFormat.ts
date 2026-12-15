@@ -124,6 +124,11 @@ export const DEFAULT_DOCUMENT_TYPE_KEYS = [
   "du_an",
   "bao_cao",
   "to_trinh",
+  "thong_cao",
+  "giay_uy_quyen",
+  "phieu_gui",
+  "phieu_chuyen",
+  "phieu_bao",
   "cong_van",
   "phu_luc",
 ];
@@ -142,6 +147,11 @@ export const DOCUMENT_TYPE_LABELS: Record<string, string> = {
   du_an: "Dự án",
   bao_cao: "Báo cáo",
   to_trinh: "Tờ trình",
+  thong_cao: "Thông cáo",
+  giay_uy_quyen: "Giấy ủy quyền",
+  phieu_gui: "Phiếu gửi",
+  phieu_chuyen: "Phiếu chuyển",
+  phieu_bao: "Phiếu báo",
   cong_van: "Công văn",
   phu_luc: "Phụ lục",
 };

@@ -179,4 +179,70 @@ describe("PresetImportPage", () => {
     expect(request.document_type_key).toBe("quyet_dinh");
     expect(view.container.querySelector(".preset-paper")?.textContent).toContain("xem trước");
   });
+
+  it("edits paper size, shows page and font flags, lists advanced styles, and keeps a cleared margin", async () => {
+    vi.mocked(importPresetDocx).mockResolvedValue({
+      ...imported,
+      core: {
+        ...imported.core,
+        page: { ...imported.core.page, size: "Letter" },
+      },
+      advanced: {
+        styles: { phu_luc_label: { size: 13, bold: true, align: "center" } },
+      },
+      flags: [
+        ...imported.flags,
+        { path: "core.page.size", level: "uncertain", message: "Khổ giấy không phải A4" },
+        { path: "core.font.family", level: "uncertain", message: "Nhiều phông trong file" },
+      ],
+    });
+    vi.mocked(savePreset).mockResolvedValue({ id: 9 } as never);
+    await renderPage();
+    await upload(view);
+
+    const size = view.element<HTMLSelectElement>('select[aria-label="Khổ giấy"]');
+    expect(size.value).toBe("Letter");
+    expect([...size.options].map((option) => option.value)).toEqual(
+      expect.arrayContaining(["A4", "A3", "A5", "Letter"]),
+    );
+    expect(view.element<HTMLSelectElement>('select[aria-label="Hướng giấy"]').value).toBe("portrait");
+    const text = view.container.textContent ?? "";
+    expect(text).toContain("Khổ giấy không phải A4");
+    expect(text).toContain("Nhiều phông trong file");
+    expect(text).toContain("Nhãn phụ lục");
+
+    await act(async () => {
+      size.value = "A4";
+      size.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const orientation = view.element<HTMLSelectElement>('select[aria-label="Hướng giấy"]');
+    await act(async () => {
+      orientation.value = "landscape";
+      orientation.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await typeText(view.element<HTMLInputElement>('input[aria-label="Lề trái"]'), "");
+    await act(async () => {
+      view.container.querySelectorAll("form")[1]!.requestSubmit();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const request = vi.mocked(savePreset).mock.calls[0]![0];
+    expect(request.core.page.size).toBe("A4");
+    expect(request.core.page.orientation).toBe("landscape");
+    expect(request.core.page.margin.left).toBeNull();
+    expect(request.core.page.margin.top).toBe(20);
+  });
+
+  it("leaves the base preset unset when the sample uses the Đoàn number style", async () => {
+    vi.mocked(importPresetDocx).mockResolvedValue({
+      ...imported,
+      advanced: { document_number: { style: "doan" } },
+    });
+    await renderPage();
+    await upload(view);
+
+    expect(view.element<HTMLSelectElement>('select[aria-label="Preset gốc"]').value).toBe("");
+  });
 });

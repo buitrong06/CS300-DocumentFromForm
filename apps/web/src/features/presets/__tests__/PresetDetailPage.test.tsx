@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getPresetDetail, previewPresetDocumentType } from "../../template-authoring/api";
@@ -95,5 +95,44 @@ describe("PresetDetailPage", () => {
     expect(view.container.querySelector('[role="alert"]')?.textContent).toContain(
       "Không tìm thấy preset",
     );
+  });
+
+  it("clears the previous preset error when another preset loads", async () => {
+    function GoToFour() {
+      const navigate = useNavigate();
+      return (
+        <button type="button" onClick={() => navigate("/app/presets/4")}>
+          Mở preset khác
+        </button>
+      );
+    }
+
+    vi.mocked(getPresetDetail).mockImplementation(async (presetId: number) => {
+      if (presetId === 4) return { ...presetDetailFixture, id: 4 };
+      throw new Error("Không tìm thấy preset");
+    });
+    await view.render(
+      <MemoryRouter initialEntries={["/app/presets/3"]}>
+        <Routes>
+          <Route
+            path="/app/presets/:presetId"
+            element={
+              <>
+                <GoToFour />
+                <PresetDetailPage />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(view.container.querySelector('[role="alert"]')?.textContent).toContain(
+      "Không tìm thấy preset",
+    );
+
+    await click(view.button("Mở preset khác"));
+
+    expect(view.container.querySelector('[role="alert"]')).toBeNull();
+    expect(view.container.textContent).toContain("Thể thức văn bản hành chính");
   });
 });

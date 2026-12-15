@@ -275,7 +275,7 @@ function ChecksTab({ preset }: { preset: PresetDetail }) {
 export function PresetDetailPage() {
   const { presetId } = useParams();
   const [preset, setPreset] = useState<PresetDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ presetId: number; message: string } | null>(null);
   const [tab, setTab] = useState<TabId>("types");
 
   const id = Number(presetId);
@@ -285,14 +285,24 @@ export function PresetDetailPage() {
     if (invalidId) return;
     let active = true;
     getPresetDetail(id)
-      .then((loaded) => active && setPreset(loaded))
-      .catch((cause: unknown) => active && setError(messageOf(cause)));
+      .then((loaded) => {
+        if (!active) return;
+        setPreset(loaded);
+        setError(null);
+      })
+      .catch((cause: unknown) => {
+        if (active) setError({ presetId: id, message: messageOf(cause) });
+      });
     return () => {
       active = false;
     };
   }, [id, invalidId]);
 
-  const shownError = invalidId ? "Preset không hợp lệ." : error;
+  const shownError = invalidId
+    ? "Preset không hợp lệ."
+    : error?.presetId === id
+      ? error.message
+      : null;
   if (shownError) {
     return (
       <div className="preset-page">
