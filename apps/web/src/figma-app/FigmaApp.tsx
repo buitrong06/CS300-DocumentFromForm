@@ -3,8 +3,7 @@ import { Link, matchPath, Navigate, Route, Routes, useLocation, useParams } from
 import { Sidebar } from './components/Sidebar';
 import { OverviewScreen } from './screens/OverviewScreen';
 import { AssignTaskScreen } from './screens/AssignTaskScreen';
-import { TeamScreen } from './screens/TeamScreen';
-import { ProfileScreen, WorkspaceScreen } from './screens/AccountScreens';
+import { ProfileScreen } from './screens/AccountScreens';
 import { useAuth, userInitials } from '../features/auth/useAuth';
 
 const TemplateImportPage = lazy(async () => {
@@ -86,11 +85,6 @@ function DraftPage() {
 function WorkspaceTaskForm() {
   const { workspaceId } = useParams();
   return <CreateTaskPage key={workspaceId} />;
-}
-
-function TaskPage() {
-  const { taskId } = useParams();
-  return <TaskDetailPage key={taskId} />;
 }
 
 interface PageMeta {
@@ -193,7 +187,7 @@ export function FigmaApp() {
               <Route path="presets" element={<PresetsPage />} />
               <Route path="presets/import" element={<PresetImportPage />} />
               <Route path="presets/:presetId" element={<PresetDetailPage />} />
-              <Route path="team" element={<TeamScreen onNotify={notify} />} />
+              <Route path="team" element={<Navigate to="/app/workspaces" replace />} />
               <Route path="inbox" element={<InboxPage />} />
               <Route path="workspace" element={<Navigate to="/app/workspaces" replace />} />
               <Route path="profile" element={<ProfileScreen />} />

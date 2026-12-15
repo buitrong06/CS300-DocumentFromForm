@@ -137,7 +137,6 @@ export function TemplateImportPage() {
   const [manualPreviewZoom, setManualPreviewZoom] = useState<number | null>(null);
   const [paperNaturalSize, setPaperNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [presetOptions, setPresetOptions] = useState<FormattingPresetOption[]>([]);
-  const [searchParams] = useSearchParams();
   const requestedPresetId = searchParams.get("preset") ?? "";
   const requestedTypeKey = searchParams.get("type") ?? "";
   const [sourceMode, setSourceMode] = useState<"upload" | "preset">(
@@ -238,9 +237,9 @@ export function TemplateImportPage() {
   useEffect(() => {
     if (sourceMode !== "preset" || !presetForm.presetId) return;
     let active = true;
-    void getPresetDetail(Number(presetForm.presetId))
+    void Promise.resolve(getPresetDetail(Number(presetForm.presetId)))
       .then((detail) => {
-        if (!active) return;
+        if (!active || !detail) return;
         setPresetDetail(detail);
         setPresetForm((current) => {
           const keys = detail.document_types.map((type) => type.key);

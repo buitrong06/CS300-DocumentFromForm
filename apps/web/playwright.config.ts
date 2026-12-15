@@ -10,6 +10,10 @@ const PYTHON =
   (process.platform === "win32"
     ? path.join(API_DIR, ".venv/Scripts/python.exe")
     : path.join(API_DIR, ".venv/bin/python"));
+const API_PORT = process.env.E2E_API_PORT ?? "8000";
+const WEB_PORT = process.env.E2E_WEB_PORT ?? "5173";
+const API_BASE = `http://127.0.0.1:${API_PORT}`;
+const WEB_BASE = `http://localhost:${WEB_PORT}`;
 
 /**
  * Browser E2E for the Group B Apply tab and Inbox (TV5).
