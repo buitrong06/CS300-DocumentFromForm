@@ -277,8 +277,8 @@ export function TemplateImportPage() {
   const composerType =
     template?.source_type === "preset" && loadedPresetDetail?.id === template.preset_id
       ? (loadedPresetDetail.document_types.find(
-          (type) => type.key === template.document_type_key,
-        ) ?? null)
+        (type) => type.key === template.document_type_key,
+      ) ?? null)
       : null;
   const composerFormatRules =
     template?.source_type === "preset" && loadedPresetDetail?.id === template.preset_id
@@ -1225,9 +1225,9 @@ export function TemplateImportPage() {
                   style={
                     paperNaturalSize
                       ? {
-                          width: `${Math.round(paperNaturalSize.width * effectivePreviewScale)}px`,
-                          height: `${Math.round(paperNaturalSize.height * effectivePreviewScale)}px`,
-                        }
+                        width: `${Math.round(paperNaturalSize.width * effectivePreviewScale)}px`,
+                        height: `${Math.round(paperNaturalSize.height * effectivePreviewScale)}px`,
+                      }
                       : undefined
                   }
                 >
@@ -1237,10 +1237,10 @@ export function TemplateImportPage() {
                     style={
                       paperNaturalSize
                         ? {
-                            width: `${paperNaturalSize.width}px`,
-                            transform: `scale(${effectivePreviewScale})`,
-                            transformOrigin: "top left",
-                          }
+                          width: `${paperNaturalSize.width}px`,
+                          transform: `scale(${effectivePreviewScale})`,
+                          transformOrigin: "top left",
+                        }
                         : undefined
                     }
                     onClick={handleSourcePreviewClick}
