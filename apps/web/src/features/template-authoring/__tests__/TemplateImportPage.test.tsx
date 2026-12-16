@@ -40,7 +40,7 @@ vi.mock("../api", () => ({
   uploadTemplate: vi.fn(),
 }));
 
-function makeDraftTemplate(status: "rejected" | "accepted"): TemplateDraft {
+function makeDraftTemplate(status: "proposed" | "rejected" | "accepted"): TemplateDraft {
   return {
     id: 7,
     slug: "to-trinh",
@@ -476,10 +476,11 @@ describe("TemplateImportPage", () => {
       setter?.call(prefix, "TM.");
       prefix.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await typeText(
-      view.element<HTMLInputElement>('input[aria-label="Đơn vị hoặc cấp trên"]'),
-      "BAN THƯỜNG VỤ",
-    );
+    const authorityUnit = view.element<HTMLInputElement>('input[aria-label="Đơn vị hoặc cấp trên"]');
+    // Preserves spaces between words while typing incrementally (e.g. "BAN ").
+    await typeText(authorityUnit, "BAN ");
+    expect(authorityUnit.value).toBe("BAN ");
+    await typeText(authorityUnit, "BAN THƯỜNG VỤ");
     await typeText(view.element<HTMLInputElement>("input[required]"), "Quyết định ký thay");
     await typeText(
       view.element<HTMLInputElement>('input[placeholder="TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN"]'),
@@ -561,6 +562,9 @@ describe("TemplateImportPage", () => {
     });
 
     expect(view.container.textContent).toContain("Thông tin cơ quan và người ký");
+    expect(view.element('[aria-label="Thu phóng Bản xem trước"]')).toBeTruthy();
+    expect(view.element<HTMLButtonElement>('[title="Thu nhỏ tài liệu"]')).toBeTruthy();
+    expect(view.element<HTMLButtonElement>('[title="Phóng to tài liệu"]')).toBeTruthy();
     expect(view.element<HTMLInputElement>("input[aria-label='Nhãn trường']").value).toBe(
       "Nội dung quyết định",
     );
@@ -726,6 +730,69 @@ describe("TemplateImportPage", () => {
     );
     expect(publishTemplate).toHaveBeenCalledWith(7);
     confirmSpy.mockRestore();
+  });
+
+  it("keeps the two-column authoring layout with status filter, manual add, and test drawer", async () => {
+    const base = makeDraftTemplate("proposed");
+    const candidate2 = {
+      ...base.review!.candidates[0]!,
+      id: "noi_nhan",
+      label: "Nơi nhận",
+      status: "accepted" as const,
+    };
+    const templateWithTwo: TemplateDraft = {
+      ...base,
+      review: {
+        ...base.review!,
+        candidates: [base.review!.candidates[0]!, candidate2],
+      },
+    };
+    vi.mocked(getTemplate).mockResolvedValue(templateWithTwo);
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const grid = view.element(".pa04-authoring-grid");
+    // Two-column State 1: field list + document preview, no configuration panel.
+    expect(grid.classList.contains("is-selecting")).toBe(true);
+    expect(grid.classList.contains("has-editor")).toBe(false);
+    expect(view.element(".pa04-fields-panel")).toBeTruthy();
+    expect(view.element(".pa04-source-preview")).toBeTruthy();
+
+    // Filter pills filter visible candidates cleanly
+    await click(view.button("Đã duyệt (1)"));
+    expect(view.container.querySelectorAll(".pa04-field-row")).toHaveLength(1);
+    expect(view.container.querySelector(".pa04-field-row")?.textContent).toContain("Nơi nhận");
+
+    await click(view.button("Tất cả (2)"));
+    expect(view.container.querySelectorAll(".pa04-field-row")).toHaveLength(2);
+
+    // Clicking a detected field row swaps to State 2: preview + configuration panel.
+    await click(view.element<HTMLButtonElement>(".pa04-field-row"));
+    expect(grid.classList.contains("is-configuring")).toBe(true);
+    expect(view.container.textContent).toContain("Thiết lập Field");
+    expect(view.container.querySelector(".pa04-fields-panel")).toBeNull();
+    expect(view.container.textContent).not.toContain("Field phát hiện");
+
+    // The manual-add footer button returns to State 2 with the manual editor open.
+    await click(view.element<HTMLButtonElement>('button[aria-label="Quay lại danh sách Field"]'));
+    expect(grid.classList.contains("is-selecting")).toBe(true);
+    await click(view.button("+ Thêm Field thủ công"));
+    expect(view.container.textContent).toContain("Thêm Field thủ công");
+
+    // Chế độ test opens as a dialog drawer and closes cleanly
+    await click(view.button("Chế độ test"));
+    expect(view.container.querySelector('[role="dialog"]')?.textContent).toContain("Chế độ test");
+    await click(view.element<HTMLButtonElement>('[aria-label="Đóng chế độ test"]'));
+    expect(view.container.querySelector('[role="dialog"]')).toBeNull();
   });
 
 });

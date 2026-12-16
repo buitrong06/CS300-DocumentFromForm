@@ -803,6 +803,18 @@
   border-radius: 7px;
 }
 
+.pa04-export-actions .pa04-primary {
+  border-color: #15803d;
+  background: #15803d;
+  color: #ffffff;
+}
+
+.pa04-export-actions .pa04-primary:hover:not(:disabled) {
+  border-color: #166534;
+  background: #166534;
+  color: #ffffff;
+}
+
 .pa04-export-toggle {
   border-color: #d6deed;
   color: #475569;
@@ -936,6 +948,123 @@
 
 .pa04-field-editor .pa04-form-grid {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.pa04-title-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pa04-title-count h2 {
+  margin: 0;
+}
+
+.pa04-count-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pa04-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.pa04-filter-pill {
+  padding: 4px 9px;
+  border: 1px solid #d6deed;
+  border-radius: 999px;
+  background: #fff;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pa04-filter-pill:hover {
+  border-color: #c4b5fd;
+  color: #4f38c7;
+}
+
+.pa04-filter-pill.active {
+  border-color: #d6cafa;
+  background: #ebe3ff;
+  color: #4f38c7;
+}
+
+.pa04-panel-footer {
+  padding: 12px 16px;
+  border-top: 1px solid #d6deed;
+  background: #f8fafc;
+}
+
+.pa04-add-field-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.pa04-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.pa04-danger-btn {
+  align-self: flex-start;
+  padding: 7px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 7px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pa04-danger-btn:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+.pa04-test-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(15 23 42 / 36%);
+}
+
+.pa04-test-drawer {
+  display: flex;
+  flex-direction: column;
+  width: min(460px, 100vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  border-right: 0;
+  border-top: 0;
+  border-bottom: 0;
+  box-shadow: -8px 0 28px rgb(15 23 42 / 14%);
+}
+
+.pa04-test-drawer .pa04-review-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pa04-test-drawer .pa04-draft-fields {
+  margin: 4px 0 14px;
 }
 
 .pa04-test-fill .pa04-draft-fields {

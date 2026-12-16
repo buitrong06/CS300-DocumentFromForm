@@ -20,10 +20,10 @@ from app.modules.rendering.service import (
     DOCX_MEDIA_TYPE,
     PDF_MEDIA_TYPE,
     RenderError,
-    artifact_is_usable,
-    convert_to_pdf,
     output_filename,
     read_snapshot_content,
+    render_filled_document,
+    resolve_cached_or_canonical_render,
     write_artifact,
 )
 from app.modules.submissions.queries import get_visible_submission
@@ -33,8 +33,8 @@ from app.modules.templates.lifecycle import (
     generation_from_template,
     load_source,
 )
-from app.modules.templates.schemas import CandidateStatus, FillRequest
-from app.modules.templates.services.docx_filler import DocxFiller, DocxFillError
+from app.modules.templates.schemas import CandidateStatus
+from app.modules.templates.services.docx_filler import DocxFillError
 from app.shared.errors import raise_api_error
 from app.shared.storage import get_object_store, safe_delete_object
 
@@ -182,7 +182,7 @@ def _require_still_authorized(
         )
 
 
-def render_submission(
+def _render_submission_artifact(
     db: Session,
     user_id: int,
     submission_id: int,
@@ -191,7 +191,7 @@ def render_submission(
     purpose: Literal["preview", "final_export"],
     require_assigner: bool,
     settings: Settings,
-) -> tuple[int, str, FileArtifact]:
+) -> tuple[int, str, FileArtifact, bytes | None]:
     """Execute 3-phase Submission rendering strictly outside DB transactions (AGENTS.md #10)."""
     store = get_object_store(settings)
     suffix = ".docx" if format_name == "docx" else ".pdf"
@@ -246,39 +246,43 @@ def render_submission(
 
     filename = output_filename(template_name, purpose, suffix)
     stale_artifact_ids: set[int] = set()
-    if cached is not None:
-        cached_snap, cached_art = cached
-        if artifact_is_usable(store, cached_art):
-            return cached_snap.id, filename, cached_art
-        stale_artifact_ids.add(cached_art.id)
 
-    if canonical is not None:
-        canon_snap, canon_art = canonical
-        if canon_art.id not in stale_artifact_ids and artifact_is_usable(store, canon_art):
-            if canon_snap.purpose == purpose:
-                return canon_snap.id, filename, canon_art
-            with db.begin():
-                _verify_submission_render_access(
-                    db, user_id, submission_id, require_assigner=require_assigner
-                )
-                db.scalar(
-                    select(Submission.id).where(Submission.id == submission_id).with_for_update()
-                )
-                already = _existing_submission_snapshot(db, submission_id, format_name, purpose)
-                if already is not None and already[1].id not in stale_artifact_ids:
-                    return already[0].id, filename, already[1]
-                reference = RenderSnapshot(
-                    draft_id=None,
-                    submission_id=submission_id,
-                    source_draft_version=None,
-                    format="pdf",
-                    purpose=purpose,
-                    artifact_id=canon_art.id,
-                )
-                db.add(reference)
-                db.flush()
-                return reference.id, filename, canon_art
-        stale_artifact_ids.add(canon_art.id)
+    def link_canonical(
+        canon_art: FileArtifact, stale_ids: set[int]
+    ) -> tuple[RenderSnapshot, FileArtifact] | None:
+        with db.begin():
+            _verify_submission_render_access(
+                db, user_id, submission_id, require_assigner=require_assigner
+            )
+            db.scalar(
+                select(Submission.id).where(Submission.id == submission_id).with_for_update()
+            )
+            already = _existing_submission_snapshot(db, submission_id, format_name, purpose)
+            if already is not None and already[1].id not in stale_ids:
+                return already
+            reference = RenderSnapshot(
+                draft_id=None,
+                submission_id=submission_id,
+                source_draft_version=None,
+                format="pdf",
+                purpose=purpose,
+                artifact_id=canon_art.id,
+            )
+            db.add(reference)
+            db.flush()
+            return reference, canon_art
+
+    cached_hit = resolve_cached_or_canonical_render(
+        store,
+        existing=cached,
+        canonical=canonical,
+        purpose=purpose,
+        stale_artifact_ids=stale_artifact_ids,
+        link_canonical=link_canonical,
+    )
+    if cached_hit is not None:
+        hit_snap, hit_art, hit_bytes = cached_hit
+        return hit_snap.id, filename, hit_art, hit_bytes
 
     try:
         source_bytes = load_source(store, source_storage_key)
@@ -291,22 +295,16 @@ def render_submission(
 
     # Phase 2: Heavy DOCX fill + optional LibreOffice/Gotenberg conversion OUTSIDE DB transaction
     try:
-        docx_bytes = DocxFiller().fill(
+        content = render_filled_document(
             source_bytes,
             generation,
-            FillRequest(values=values),
+            values,
+            format_name=format_name,
             allow_missing_required=True,
-        )
-        content = (
-            docx_bytes
-            if format_name == "docx"
-            else convert_to_pdf(
-                docx_bytes,
-                settings,
-                lambda: _require_still_authorized(
-                    db, user_id, submission_id, require_assigner=require_assigner
-                ),
-            )
+            settings=settings,
+            still_wanted=lambda: _require_still_authorized(
+                db, user_id, submission_id, require_assigner=require_assigner
+            ),
         )
     except (DocxFillError, RenderError, OSError, subprocess.SubprocessError) as exc:
         raise_api_error(
@@ -343,32 +341,20 @@ def render_submission(
             cached_after_lock = _existing_submission_snapshot(
                 db, submission_id, format_name, purpose
             )
-            if cached_after_lock is not None and cached_after_lock[1].id not in stale_artifact_ids:
-                snap, art = cached_after_lock
-                cleanup_uploaded = True
-                result = (snap.id, filename, art)
-            elif format_name == "pdf":
-                shared_after_lock = _reuse_canonical_submission_pdf(
+            shared_after_lock = (
+                _reuse_canonical_submission_pdf(
                     db, submission_id, purpose, ignore_artifact_ids=stale_artifact_ids
                 )
-                if shared_after_lock is not None:
-                    snap, art = shared_after_lock
-                    cleanup_uploaded = True
-                    result = (snap.id, filename, art)
-                else:
-                    db.add(artifact)
-                    db.flush()
-                    snapshot = RenderSnapshot(
-                        draft_id=None,
-                        submission_id=submission_id,
-                        source_draft_version=None,
-                        format=format_name,
-                        purpose=purpose,
-                        artifact_id=artifact.id,
-                    )
-                    db.add(snapshot)
-                    db.flush()
-                    result = (snapshot.id, filename, artifact)
+                if cached_after_lock is None and format_name == "pdf"
+                else None
+            )
+            reused = cached_after_lock if (
+                cached_after_lock is not None and cached_after_lock[1].id not in stale_artifact_ids
+            ) else shared_after_lock
+            if reused is not None:
+                snap, art = reused
+                cleanup_uploaded = True
+                result: tuple[int, str, FileArtifact, bytes | None] = (snap.id, filename, art, None)
             else:
                 db.add(artifact)
                 db.flush()
@@ -382,13 +368,35 @@ def render_submission(
                 )
                 db.add(snapshot)
                 db.flush()
-                result = (snapshot.id, filename, artifact)
+                result = (snapshot.id, filename, artifact, content)
     except Exception:
         safe_delete_object(store, artifact.storage_key)
         raise
     if cleanup_uploaded:
         safe_delete_object(store, artifact.storage_key)
     return result
+
+
+def render_submission(
+    db: Session,
+    user_id: int,
+    submission_id: int,
+    *,
+    format_name: Literal["docx", "pdf"],
+    purpose: Literal["preview", "final_export"],
+    require_assigner: bool,
+    settings: Settings,
+) -> tuple[int, str, FileArtifact]:
+    snapshot_id, filename, artifact, _ = _render_submission_artifact(
+        db,
+        user_id,
+        submission_id,
+        format_name=format_name,
+        purpose=purpose,
+        require_assigner=require_assigner,
+        settings=settings,
+    )
+    return snapshot_id, filename, artifact
 
 
 def preview_submission(
@@ -422,7 +430,7 @@ def export_submission_file(
     format_name: Literal["docx", "pdf"],
     settings: Settings,
 ) -> RenderedSubmissionDownload:
-    snapshot_id, filename, artifact = render_submission(
+    snapshot_id, filename, artifact, prefetched = _render_submission_artifact(
         db,
         user_id,
         submission_id,
@@ -432,7 +440,11 @@ def export_submission_file(
         settings=settings,
     )
     try:
-        content = read_snapshot_content(get_object_store(settings), artifact.storage_key)
+        content = (
+            prefetched
+            if prefetched is not None
+            else read_snapshot_content(get_object_store(settings), artifact.storage_key)
+        )
     except RenderError as exc:
         raise_api_error(
             status.HTTP_422_UNPROCESSABLE_CONTENT,

@@ -232,4 +232,16 @@ describe("My Tasks two-column window", () => {
     }
     expect(view.element(".app-pager-label").textContent).toBe("4/4");
   });
+
+  it("keeps 6-item pages in a row-major list instead of splitting 5 left and 1 right", async () => {
+    vi.mocked(tasksApi.listMyAssignments).mockImplementation(assignments(6));
+
+    await view.render(<MemoryRouter><MyTasksPage /></MemoryRouter>);
+    await settle();
+    await settle();
+
+    const columns = [...view.container.querySelectorAll("ul.app-column")];
+    expect(columns).toHaveLength(2);
+    expect(columns.map((column) => column.querySelectorAll("li.app-task-card").length)).toEqual([6, 0]);
+  });
 });

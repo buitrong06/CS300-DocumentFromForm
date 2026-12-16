@@ -9,7 +9,7 @@ from collections.abc import Callable
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 import httpx
 from lxml import etree
@@ -27,9 +27,10 @@ from app.modules.templates.lifecycle import (
     generation_from_template,
     load_source,
 )
-from app.modules.templates.schemas import FillRequest
+from app.modules.templates.schemas import FillRequest, FormGeneration
 from app.modules.templates.services.docx_filler import DocxFiller, DocxFillError
 from app.modules.validation.service import validate_draft
+from app.shared.docx_zip import read_safe_docx_parts
 from app.shared.storage import (
     ObjectStore,
     coerce_object_store,
@@ -113,16 +114,82 @@ def read_snapshot_content(storage: Path | ObjectStore, artifact: FileArtifact | 
         raise RenderError("Rendered artifact is no longer available") from exc
 
 
+def read_usable_artifact(store: ObjectStore, artifact: FileArtifact) -> tuple[bool, bytes | None]:
+    """Return ``(usable, prefetched_bytes)`` so PDF cache hits read object storage once."""
+    if artifact.mime_type != PDF_MEDIA_TYPE:
+        return store.exists(artifact.storage_key), None
+    try:
+        payload = store.get_bytes(artifact.storage_key)
+    except FileNotFoundError:
+        return False, None
+    if pdf_is_blank(payload):
+        return False, None
+    return True, payload
+
+
 def artifact_is_usable(store: ObjectStore, artifact: FileArtifact) -> bool:
     """A stored render is reusable only if it exists and, for PDFs, is not blank."""
-    if not store.exists(artifact.storage_key):
-        return False
-    if artifact.mime_type != PDF_MEDIA_TYPE:
-        return True
-    try:
-        return not pdf_is_blank(store.get_bytes(artifact.storage_key))
-    except FileNotFoundError:
-        return False
+    usable, _ = read_usable_artifact(store, artifact)
+    return usable
+
+
+def resolve_cached_or_canonical_render(
+    store: ObjectStore,
+    *,
+    existing: tuple[RenderSnapshot, FileArtifact] | None,
+    canonical: tuple[RenderSnapshot, FileArtifact] | None,
+    purpose: str,
+    stale_artifact_ids: set[int],
+    link_canonical: Callable[[FileArtifact, set[int]], tuple[RenderSnapshot, FileArtifact] | None],
+) -> tuple[RenderSnapshot, FileArtifact, bytes | None] | None:
+    """Reuse a verified cached snapshot or link a canonical PDF snapshot once."""
+    if existing is not None:
+        existing_snap, existing_art = existing
+        usable, payload = read_usable_artifact(store, existing_art)
+        if usable:
+            return existing_snap, existing_art, payload
+        stale_artifact_ids.add(existing_art.id)
+
+    if canonical is not None:
+        canon_snap, canon_art = canonical
+        if canon_art.id not in stale_artifact_ids:
+            usable, payload = read_usable_artifact(store, canon_art)
+            if usable:
+                if canon_snap.purpose == purpose:
+                    return canon_snap, canon_art, payload
+                linked = link_canonical(canon_art, stale_artifact_ids)
+                if linked is None:
+                    return None
+                return linked[0], linked[1], payload
+        stale_artifact_ids.add(canon_art.id)
+    return None
+
+
+def render_filled_document(
+    source: bytes,
+    generation: FormGeneration,
+    values: dict[str, str],
+    *,
+    format_name: str,
+    allow_missing_required: bool,
+    settings: Settings,
+    required_field_keys: frozenset[str] | None = None,
+    mark_draft: bool = False,
+    still_wanted: Callable[[], None] | None = None,
+) -> bytes:
+    """Fill a template DOCX and convert to PDF outside any open DB transaction."""
+    docx = DocxFiller().fill(
+        source,
+        generation,
+        FillRequest(values=values),
+        allow_missing_required=allow_missing_required,
+        required_field_keys=required_field_keys,
+    )
+    if mark_draft:
+        docx = mark_as_draft(docx)
+    if format_name == "docx":
+        return docx
+    return convert_to_pdf(docx, settings, still_wanted)
 
 
 def export_filename(template_name: str, purpose: str, format_name: str) -> str:
@@ -154,6 +221,8 @@ def export_draft(
     draft_id: int,
     request: ExportRequest,
     settings: Settings,
+    *,
+    prefetched: list[bytes] | None = None,
 ) -> RenderSnapshotView | None:
     return render_draft(
         db,
@@ -163,6 +232,7 @@ def export_draft(
         format_name=request.format,
         purpose=request.purpose,
         settings=settings,
+        prefetched=prefetched,
     )
 
 
@@ -175,6 +245,7 @@ def render_draft(
     format_name: str,
     purpose: str,
     settings: Settings,
+    prefetched: list[bytes] | None = None,
 ) -> RenderSnapshotView | None:
     store = get_object_store(settings)
     required_field_keys: frozenset[str] | None = None
@@ -222,39 +293,52 @@ def render_draft(
 
     requested_filename = export_filename(template_name, purpose, format_name)
     stale_artifact_ids: set[int] = set()
-    if existing is not None:
-        existing_snap, existing_art = existing
-        if artifact_is_usable(store, existing_art):
-            return snapshot_view(existing_snap, existing_art, filename=requested_filename)
-        stale_artifact_ids.add(existing_art.id)
+    link_failed = False
 
-    if canonical is not None:
-        canon_snap, canon_art = canonical
-        if canon_art.id not in stale_artifact_ids and artifact_is_usable(store, canon_art):
-            if canon_snap.purpose == purpose:
-                return snapshot_view(canon_snap, canon_art, filename=requested_filename)
-            with db.begin():
-                locked_check = resolve_accessible_draft(db, owner_id, draft_id, for_update=True)
-                if locked_check is None:
-                    return None
-                if locked_check.draft.version != draft_version:
-                    raise RenderConflictError(
-                        "This Draft changed elsewhere. Reload before rendering."
-                    )
-                already = existing_snapshot(db, draft_id, draft_version, format_name, purpose)
-                if already is not None and already[1].id not in stale_artifact_ids:
-                    return snapshot_view(*already, filename=requested_filename)
-                reference = RenderSnapshot(
-                    draft_id=draft_id,
-                    source_draft_version=draft_version,
-                    format="pdf",
-                    purpose=purpose,
-                    artifact_id=canon_art.id,
+    def link_canonical(
+        canon_art: FileArtifact, stale_ids: set[int]
+    ) -> tuple[RenderSnapshot, FileArtifact] | None:
+        nonlocal link_failed
+        with db.begin():
+            locked_check = resolve_accessible_draft(db, owner_id, draft_id, for_update=True)
+            if locked_check is None:
+                link_failed = True
+                return None
+            if locked_check.draft.version != draft_version:
+                raise RenderConflictError(
+                    "This Draft changed elsewhere. Reload before rendering."
                 )
-                db.add(reference)
-                db.flush()
-                return snapshot_view(reference, canon_art, filename=requested_filename)
-        stale_artifact_ids.add(canon_art.id)
+            already = existing_snapshot(db, draft_id, draft_version, format_name, purpose)
+            if already is not None and already[1].id not in stale_ids:
+                return already
+            reference = RenderSnapshot(
+                draft_id=draft_id,
+                source_draft_version=draft_version,
+                format="pdf",
+                purpose=purpose,
+                artifact_id=canon_art.id,
+            )
+            db.add(reference)
+            db.flush()
+            return reference, canon_art
+
+    cached_hit = resolve_cached_or_canonical_render(
+        store,
+        existing=existing,
+        canonical=canonical,
+        purpose=purpose,
+        stale_artifact_ids=stale_artifact_ids,
+        link_canonical=link_canonical,
+    )
+    if link_failed:
+        return None
+    if cached_hit is not None:
+        hit_snap, hit_art, hit_bytes = cached_hit
+        if prefetched is not None:
+            prefetched.append(
+                hit_bytes if hit_bytes is not None else read_snapshot_content(store, hit_art)
+            )
+        return snapshot_view(hit_snap, hit_art, filename=requested_filename)
 
     try:
         source = load_source(store, source_storage_key)
@@ -262,21 +346,16 @@ def render_draft(
         raise RenderError(str(exc)) from exc
 
     try:
-        docx = DocxFiller().fill(
+        content = render_filled_document(
             source,
             generation,
-            FillRequest(values=values),
+            values,
+            format_name=format_name,
             allow_missing_required=purpose in {"draft_export", "preview"},
+            settings=settings,
             required_field_keys=required_field_keys,
-        )
-        if purpose == "draft_export":
-            docx = mark_as_draft(docx)
-        content = (
-            docx
-            if format_name == "docx"
-            else convert_to_pdf(
-                docx, settings, lambda: require_draft_version(db, owner_id, draft_id, draft_version)
-            )
+            mark_draft=purpose == "draft_export",
+            still_wanted=lambda: require_draft_version(db, owner_id, draft_id, draft_version),
         )
     except (DocxFillError, OSError, subprocess.SubprocessError) as exc:
         raise RenderError(str(exc)) from exc
@@ -336,6 +415,8 @@ def render_draft(
         raise
     if cleanup_uploaded:
         safe_delete_object(store, artifact.storage_key)
+    elif prefetched is not None and result is not None:
+        prefetched.append(content)
     return result
 
 
@@ -535,8 +616,7 @@ def _run_libreoffice(docx: bytes, settings: Settings) -> bytes:
 
 def mark_as_draft(docx: bytes) -> bytes:
     try:
-        with ZipFile(BytesIO(docx)) as archive:
-            parts = {name: archive.read(name) for name in archive.namelist()}
+        parts = read_safe_docx_parts(docx)
         root = etree.fromstring(parts["word/document.xml"], SAFE_XML_PARSER)
         body = root.find("w:body", NS)
         if body is None:
@@ -558,5 +638,5 @@ def mark_as_draft(docx: bytes) -> bytes:
             for name, payload in parts.items():
                 archive.writestr(name, payload)
         return result.getvalue()
-    except KeyError as exc:
-        raise RenderError("DOCX is missing its document XML") from exc
+    except (KeyError, BadZipFile) as exc:
+        raise RenderError("DOCX is missing its document XML or unreadable") from exc

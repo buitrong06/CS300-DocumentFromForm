@@ -1,6 +1,6 @@
 function splitSignerAuthority(value: string, prefixes: string[]): { prefix: string; unit: string } {
-  const trimmed = value.trim();
-  const upper = trimmed.toLocaleUpperCase("vi");
+  const trimmedStart = value.trimStart();
+  const upper = trimmedStart.toLocaleUpperCase("vi");
   const ordered = [...prefixes].sort((left, right) => right.trim().length - left.trim().length);
   for (const prefix of ordered) {
     const token = prefix.trim();
@@ -8,7 +8,8 @@ function splitSignerAuthority(value: string, prefixes: string[]): { prefix: stri
     if (!tokenUpper) continue;
     if (upper === tokenUpper) return { prefix: token, unit: "" };
     if (upper.startsWith(`${tokenUpper} `)) {
-      return { prefix: token, unit: trimmed.slice(token.length).trim() };
+      // Preserve spaces typed in the unit input (e.g. "BAN ") instead of trimming while typing.
+      return { prefix: token, unit: trimmedStart.slice(token.length + 1) };
     }
   }
   return { prefix: "", unit: "" };
@@ -16,7 +17,7 @@ function splitSignerAuthority(value: string, prefixes: string[]): { prefix: stri
 
 function joinSignerAuthority(prefix: string, unit: string): string {
   const token = prefix.trim();
-  const name = unit.trim();
+  const name = unit.replace(/^\s+/, "");
   if (!token) return "";
   return name ? `${token} ${name}` : token;
 }

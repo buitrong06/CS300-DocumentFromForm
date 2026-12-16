@@ -136,45 +136,50 @@ export function FieldEditor({
         />
         Bắt buộc
       </label>
-      <div className="pa04-bindings">
-        <strong>{field.occurrences.length} Binding</strong>
-        <ul>
-          {field.occurrences.map((binding, index) => (
-            <li key={`${binding.block_id}:${binding.start}:${binding.end}`}>
-              <code>{bindingText(blocks, binding)}</code>
-              {!disabled && field.occurrences.length > 1 && (
-                <button type="button" onClick={() => onRemoveBinding(index)}>
-                  Bỏ vị trí
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </div>
-      {!disabled && otherFields.length > 0 && (
-        <label>
-          Gộp Field này vào
-          <select value="" onChange={(event) => event.target.value && onMergeInto(event.target.value)}>
-            <option value="">Chọn Field đích</option>
-            {otherFields.map((other) => (
-              <option key={other.id} value={other.id}>
-                {other.label}
-              </option>
-            ))}
-          </select>
-          <small className="pa04-help">
-            Các vị trí trong cùng một đoạn được nối thành một vùng liền (ví dụ “ngày … tháng … năm …”).
-          </small>
-        </label>
-      )}
-      {!disabled && (
-        <button type="button" className="pa04-secondary" onClick={onDelete}>
-          Xóa Field
-        </button>
-      )}
-      <p className="pa04-help">
-        {Math.round(field.confidence * 100)}% confidence · nguồn: {field.methods.join(", ")}
-      </p>
+      <details className="pa04-binding-picker">
+        <summary>Nâng cao ({field.occurrences.length} Binding · Gộp · Xóa)</summary>
+        <div className="pa04-advanced-body">
+          <div className="pa04-bindings">
+            <strong>{field.occurrences.length} Binding</strong>
+            <ul>
+              {field.occurrences.map((binding, index) => (
+                <li key={`${binding.block_id}:${binding.start}:${binding.end}`}>
+                  <code>{bindingText(blocks, binding)}</code>
+                  {!disabled && field.occurrences.length > 1 && (
+                    <button type="button" onClick={() => onRemoveBinding(index)}>
+                      Bỏ vị trí
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+          {!disabled && otherFields.length > 0 && (
+            <label>
+              Gộp Field này vào
+              <select value="" onChange={(event) => event.target.value && onMergeInto(event.target.value)}>
+                <option value="">Chọn Field đích</option>
+                {otherFields.map((other) => (
+                  <option key={other.id} value={other.id}>
+                    {other.label}
+                  </option>
+                ))}
+              </select>
+              <small className="pa04-help">
+                Các vị trí trong cùng một đoạn được nối thành một vùng liền (ví dụ “ngày … tháng … năm …”).
+              </small>
+            </label>
+          )}
+          {!disabled && (
+            <button type="button" className="pa04-danger-btn" onClick={onDelete}>
+              Xóa Field
+            </button>
+          )}
+          <p className="pa04-help">
+            {Math.round(field.confidence * 100)}% confidence · nguồn: {field.methods.join(", ")}
+          </p>
+        </div>
+      </details>
     </div>
   );
 }
