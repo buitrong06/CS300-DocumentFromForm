@@ -124,7 +124,9 @@ def test_generated_frame_shows_dots_and_keeps_the_field_key_in_a_bookmark() -> N
     )
     assert paragraphs[subject_index].text.count("…") > 4
     rule = paragraphs[subject_index + 1]
-    assert rule._p.pPr.find(qn("w:pBdr")) is not None
+    rule_properties = rule._p.pPr
+    assert rule_properties is not None
+    assert rule_properties.find(qn("w:pBdr")) is not None
 
     document = fill(
         "quyet_dinh",
