@@ -66,6 +66,35 @@
   vertical-align: top;
 }
 
+.docx-form-field-line {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin: 2px auto;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.docx-preview-rule-line {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  vertical-align: middle;
+  text-align: left;
+}
+
+.docx-preview-rule-line span,
+.docx-preview-rule-line strong {
+  display: contents;
+}
+
+.docx-preview-rule-line .docx-form-field-on-rule {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  max-width: none;
+}
+
 .docx-form-field::placeholder {
   color: #4679a8;
   opacity: .9;
@@ -86,12 +115,24 @@
   font-family: "Times New Roman", Times, serif;
   font-size: 14px;
   line-height: 1.2;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .docx-preview-paragraph {
   margin: 0 0 10px;
   white-space: pre-wrap;
+}
+
+.docx-preview-paragraph[style*="text-align:center"] {
+  text-wrap: balance;
+}
+
+.docx-preview-paragraph span:has(.docx-form-field-line),
+.docx-preview-paragraph span:has(.docx-form-field-area),
+.docx-preview-paragraph strong:has(.docx-form-field-line),
+.docx-preview-paragraph strong:has(.docx-form-field-area) {
+  display: contents;
 }
 
 .docx-preview-table {
@@ -105,7 +146,13 @@
   padding: 3px 4px;
   vertical-align: top;
   border: 1px solid #666;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.docx-preview-table-plain,
+.docx-preview-table-plain td {
+  border: none;
 }
 
 .docx-preview-table .docx-preview-paragraph {
@@ -576,6 +623,55 @@
   font-size: 13px;
   font-weight: 400;
   line-height: 1.45;
+}
+
+.pa04-stack-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin: 0 0 14px;
+  color: #2c3d4d;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.pa04-stack-field select {
+  width: min(100%, 420px);
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #aebfce;
+  border-radius: 6px;
+  background: #fff;
+  color: #17212b;
+  font: inherit;
+  font-weight: 400;
+}
+
+.pa04-compliance-card {
+  margin-top: 16px;
+  padding: 20px 24px 22px;
+}
+
+.pa04-compliance-card h2 {
+  margin: 0 0 12px;
+}
+
+.pa04-compliance-card ul {
+  margin: 8px 0 14px;
+  padding-left: 1.2rem;
+}
+
+.pa04-compliance-card li + li {
+  margin-top: 6px;
+}
+
+.pa04-compliance-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 4px;
 }
 
 .pa04-check-label {

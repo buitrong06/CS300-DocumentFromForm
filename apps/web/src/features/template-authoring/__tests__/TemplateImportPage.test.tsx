@@ -15,6 +15,7 @@ import {
   getTemplate,
   getTemplateSourcePreview,
   listAvailablePresets,
+  normalizeTemplatePageFont,
   previewPresetDocumentType,
   publishTemplate,
   updatePresetComposition,
@@ -30,9 +31,11 @@ vi.mock("../api", () => ({
   getTemplate: vi.fn(),
   getTemplateSourcePreview: vi.fn(),
   listAvailablePresets: vi.fn(),
+  normalizeTemplatePageFont: vi.fn(),
   previewPresetDocumentType: vi.fn(),
   publishTemplate: vi.fn(),
   saveTemplateReview: vi.fn(),
+  setTemplateCompliancePreset: vi.fn(),
   testCheckTemplate: vi.fn(),
   testFillTemplate: vi.fn(),
   updatePresetComposition: vi.fn(),
@@ -93,6 +96,9 @@ describe("TemplateImportPage", () => {
     vi.mocked(getTemplate).mockReset();
     vi.mocked(createOneOffDraft).mockReset();
     vi.mocked(getTemplateSourcePreview).mockResolvedValue("<div>preview</div>");
+    vi.mocked(listAvailablePresets).mockReset();
+    vi.mocked(listAvailablePresets).mockResolvedValue([]);
+    vi.mocked(normalizeTemplatePageFont).mockReset();
   });
 
   it("renders the live canonical Template creation choices", () => {
@@ -108,6 +114,8 @@ describe("TemplateImportPage", () => {
     expect(html).toContain("Tải DOCX");
     expect(html).toContain("Tạo từ Preset");
     expect(html).toContain("Chọn tệp DOCX");
+    expect(html).toContain("Không đối chiếu");
+    expect(html).toContain("Không bắt buộc");
   });
 
   it("opens the preset tab with the preset selected in the library", async () => {
@@ -583,6 +591,101 @@ describe("TemplateImportPage", () => {
     );
     expect(publishTemplate).toHaveBeenCalledWith(7);
     confirmSpy.mockRestore();
+  });
+
+  it("shows compliance deviations and refreshes the source preview after normalize", async () => {
+    const draft = {
+      ...makeDraftTemplate("accepted"),
+      preset_id: 3,
+      compliance: {
+        preset_id: 3,
+        preset_name: "NĐ 30",
+        deviations: [
+          {
+            path: "core.page.margin.top",
+            expected: "20",
+            actual: "12.7",
+            message: "Lề trên là 12.7 mm, preset yêu cầu 20 mm.",
+          },
+        ],
+      },
+    };
+    vi.mocked(getTemplate).mockResolvedValue(draft);
+    vi.mocked(listAvailablePresets).mockResolvedValue([
+      { id: 3, slug: "nd30", name: "NĐ 30", version: 1, document_type_keys: [] },
+    ]);
+    vi.mocked(normalizeTemplatePageFont).mockResolvedValue({
+      ...draft,
+      compliance: { ...draft.compliance, deviations: [] },
+    });
+    vi.mocked(getTemplateSourcePreview).mockResolvedValue("<div>after-normalize</div>");
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(view.container.textContent).toContain("Đối chiếu thể thức");
+    expect(view.container.textContent).toContain("Lề trên là 12.7 mm, preset yêu cầu 20 mm.");
+    await click(view.button("Chuẩn hóa khổ giấy và phông mặc định"));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(normalizeTemplatePageFont).toHaveBeenCalledWith(7);
+    expect(getTemplateSourcePreview).toHaveBeenCalledWith(7);
+    expect(view.container.textContent).toContain("khớp preset");
+    expect(view.container.textContent).not.toContain("Lề trên là 12.7 mm");
+    expect(view.container.textContent).not.toContain("Chuẩn hóa khổ giấy và phông mặc định");
+    expect(view.container.innerHTML).toContain("after-normalize");
+  });
+
+  it("shows a saved compliance report on a published upload without editing controls", async () => {
+    vi.mocked(getTemplate).mockResolvedValue({
+      ...makeDraftTemplate("accepted"),
+      status: "published",
+      preset_id: 3,
+      compliance: {
+        preset_id: 3,
+        preset_name: "NĐ 30",
+        deviations: [
+          {
+            path: "core.page.size",
+            expected: "A4",
+            actual: "Letter",
+            message: "Khổ giấy là Letter, preset yêu cầu A4.",
+          },
+        ],
+      },
+    });
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(view.container.textContent).toContain("Đối chiếu thể thức");
+    expect(view.container.textContent).toContain("Khổ giấy là Letter, preset yêu cầu A4.");
+    expect(view.container.textContent).toContain("Preset: NĐ 30");
+    expect(view.container.querySelector("[aria-label='Preset đối chiếu']")).toBeNull();
+    expect(
+      [...view.container.querySelectorAll("button")].some(
+        (button) => button.textContent?.trim() === "Chuẩn hóa khổ giấy và phông mặc định",
+      ),
+    ).toBe(false);
   });
 
 });

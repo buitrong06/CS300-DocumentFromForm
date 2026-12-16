@@ -9,8 +9,10 @@ import {
   getTemplateSourcePreview,
   previewPresetDocumentType,
   listAvailablePresets,
+  normalizeTemplatePageFont,
   publishTemplate,
   saveTemplateReview,
+  setTemplateCompliancePreset,
   uploadTemplate,
 } from "../api";
 
@@ -41,6 +43,38 @@ describe("canonical Template authoring API", () => {
         headers: expect.objectContaining({ "X-Filename": "mau.docx" }),
       }),
     );
+  });
+
+  it("passes an optional preset id when uploading a DOCX for compliance", async () => {
+    const fetch = vi.fn().mockResolvedValue(jsonResponse({ id: 9 }, 201));
+    vi.stubGlobal("fetch", fetch);
+
+    await uploadTemplate(new File(["DOCX"], "mau.docx"), { presetId: 4 });
+
+    expect(fetch).toHaveBeenCalledWith(
+      "http://localhost:8000/api/templates/uploaded-docx?preset_id=4",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("attaches a compliance preset and normalizes page setup on the template", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ id: 7, compliance: null }))
+      .mockResolvedValueOnce(jsonResponse({ id: 7, compliance: { deviations: [] } }));
+    vi.stubGlobal("fetch", fetch);
+
+    await setTemplateCompliancePreset(7, null);
+    await normalizeTemplatePageFont(7);
+
+    expect(fetch.mock.calls.map(([url, init]) => [url, init.method, init.body])).toEqual([
+      [
+        "http://localhost:8000/api/templates/7/compliance-preset",
+        "PUT",
+        JSON.stringify({ preset_id: null }),
+      ],
+      ["http://localhost:8000/api/templates/7/normalize-page-font", "POST", undefined],
+    ]);
   });
 
   it("percent-encodes a Vietnamese filename so the browser accepts the header", async () => {

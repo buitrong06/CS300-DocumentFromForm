@@ -40,11 +40,13 @@ class FormGenerationStore:
         source: bytes,
         *,
         is_one_off: bool = False,
+        preset_id: int | None = None,
     ) -> FormGeneration:
         return self.create_template(
             generation,
             source,
             source_type=TemplateSourceType.UPLOADED_DOCX,
+            preset_id=preset_id,
             is_one_off=is_one_off,
         )
 

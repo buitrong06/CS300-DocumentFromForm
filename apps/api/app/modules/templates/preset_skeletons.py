@@ -2,7 +2,8 @@
 
 The plan is the single source of truth for both the DOCX generator
 (`preset_renderer`) and the typed Field defaults applied after analysis, so the
-markers written into the DOCX and the Fields reviewed by the user can never drift.
+`{{field_key}}` slots and the Fields reviewed by the user can never drift.
+The renderer draws each slot as a dotted blank and keeps the key in a hidden bookmark.
 Formatting numbers stay in the preset; this module only decides *which blocks* a
 document type contains and which slots become Fields (Decree 30/2020 PL III).
 """

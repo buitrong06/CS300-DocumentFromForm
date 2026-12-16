@@ -1,0 +1,251 @@
+# Preset mẫu - thể thức Đoàn TNCS Hồ Chí Minh.
+# Nguồn: Hướng dẫn 29-HD/TWĐTN-VP ngày 29/10/2013. Chỉ ghi phần khác nd30-2020.
+# Không ghi những điểm engine không biểu diễn được (không thay bằng giá trị gần đúng):
+# khổ A5, lề mặt sau khi in hai mặt, gạch nét rời dưới trích yếu,
+# loại văn bản ngoài danh mục ND30 (Thông tri, Giấy giới thiệu, Phiếu gửi, Phiếu chuyển, ...).
+meta:
+  id: doan-tncs-hcm
+  name: "Đoàn TNCS Hồ Chí Minh (Hướng dẫn 29-HD/TWĐTN-VP)"
+  extends: nd30-2020
+  authored_by: sample
+  provenance:
+    kind: regulation
+    note: "Hướng dẫn 29-HD/TWĐTN-VP ngày 29/10/2013 về thể thức văn bản của Đoàn TNCS Hồ Chí Minh."
+
+core:
+  page:
+    # II.3, trang mặt trước. Các lề còn lại đã trùng ND30 (trên 20, dưới 20, trái 30).
+    margin: { right: 20 }
+  styles:
+    # III.1 + Mẫu 3 dòng 1: cỡ 15, đứng, đậm, viết hoa. size_allowed thu về đúng cỡ bảng
+    # để renderer không kéo tiêu đề xuống cỡ 12 khi dòng quốc hiệu ND30 bị tràn.
+    quoc_hieu:
+      size: 15
+      size_allowed: [15, 15]
+      case: upper
+      bold: true
+      align: center
+      fixed_text: "ĐOÀN TNCS HỒ CHÍ MINH"
+    # Không có tiêu ngữ quốc gia giữa tiêu đề và ngày ban hành.
+    tieu_ngu: { fixed_text: "" }
+    # Mẫu 3 dòng 2: cơ quan ban hành 14, viết hoa, đứng, đậm.
+    co_quan_ban_hanh: { size: 14, size_allowed: [14, 14], case: upper, bold: true }
+    # Mẫu 3 dòng 2: tổ chức cấp trên 14, viết hoa, đứng — không đậm.
+    co_quan_chu_quan: { size: 14, size_allowed: [14, 14], case: upper }
+    # Mẫu 3 dòng 3.
+    so_ky_hieu: { size: 14, size_allowed: [14, 14] }
+    # Mẫu 3 dòng 4. Mẫu ngày (đệm 0) giữ nguyên ND30.
+    dia_danh_ngay: { size: 13, italic: true }
+    # III.5 + Mẫu 3 dòng 5: cỡ 12, nghiêng, không đậm.
+    trich_yeu_cong_van: { size: 12, italic: true, bold: false }
+    # Mẫu 3 dòng 10: cỡ 16, viết hoa, đứng, đậm.
+    ten_loai: { size: 16, size_allowed: [16, 16], case: upper, bold: true }
+    # III.6: giãn dòng tối thiểu single, tối đa 1,2. 1.15 nằm trong khoảng đó (cỡ 14, justify, thụt 12,7 mm đã là ND30).
+    body: { line_spacing: 1.15, line_spacing_allowed: [1.0, 1.2] }
+    # Mẫu 3 dòng 12: nơi nhận công văn, cỡ 14, đứng, đậm.
+    kinh_gui: { size: 14, bold: true }
+    # III.8 + Mẫu 3 dòng 14: "Nơi nhận" cỡ 13, đứng, đậm (ND30 đang nghiêng).
+    noi_nhan_label: { size: 13, size_allowed: [13, 13], bold: true, italic: false }
+    # Mẫu 3 dòng 16: chức vụ cỡ 14, viết hoa, đứng (không đậm). ND30 đang đậm.
+    chuc_vu: { size: 14, case: upper, bold: false }
+    # II.4: cỡ 13–14. Vị trí header giữa, không hiện trang 1 đã là ND30.
+    so_trang: { size: 13, size_allowed: [13, 14] }
+
+advanced:
+  document_number:
+    style: doan
+  decorations:
+    # III.1: đường kẻ dài bằng tiêu đề.
+    quoc_hieu:
+      rule_below: { length: 1.0 }
+    # III.3.1: *** dưới cơ quan; bỏ gạch ngắn ND30.
+    co_quan_ban_hanh:
+      symbol_below: { text: "***" }
+      rule_below: null
+    # III.5 yêu cầu gạch nét rời. Renderer chỉ vẽ nét liền, nên xóa gạch liền ND30, không thay bằng nét liền.
+    trich_yeu:
+      rule_below: null
+  text_rules:
+    # III.7: thể thức đề ký của cơ quan lãnh đạo Đoàn là "TM.".
+    quyen_han:
+      allowed_prefixes: ["TM."]
+
+document_types:
+  # III.3.2, ví dụ 245-CV/TWĐTN-VP. ND30 để trống abbr công văn.
+  cong_van:
+    abbr: "CV"
+  # III.3.4: "Quyết định và quy định: QĐ". quyet_dinh đã là QĐ; quy_dinh ND30 đang là QyĐ.
+  van_ban_co_ten_loai:
+    variants:
+      quy_dinh:
+        abbr: "QĐ"
+
+evidence:
+  core.page.margin.right:
+    kind: regulation
+    ref: { section: "II.3" }
+    locator: section
+    quote: "Lề phải cách mép phải 20 mm."
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  core.styles.quoc_hieu:
+    kind: regulation
+    ref: { section: "III.1" }
+    locator: section
+    quote: "tiêu đề trên văn bản của Đoàn là: \"ĐOÀN TNCS HỒ CHÍ MINH\"."
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  core.styles.tieu_ngu:
+    kind: regulation
+    ref: { section: "III.1" }
+    locator: section
+    quote: "Tiêu đề được trình bày tại trang đầu, góc phải, dòng đầu; phía dưới có đường kẻ ngang để phân cách với địa điểm và ngày, tháng, năm ban hành văn bản."
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  core.styles.co_quan_ban_hanh:
+    kind: regulation
+    ref: { section: "Mẫu 3, dòng 2" }
+    locator: section
+    quote: "Tên cơ quan ban hành văn bản"
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  core.styles.co_quan_chu_quan:
+    kind: regulation
+    ref: { section: "Mẫu 3, dòng 2" }
+    locator: section
+    quote: "Tên tổ chức Đoàn cấp trên trực tiếp"
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  core.styles.so_ky_hieu:
+    kind: regulation
+    ref: { section: "Mẫu 3, dòng 3" }
+    locator: section
+    quote: "Số ký hiệu văn bản, bản sao"
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  core.styles.dia_danh_ngay:
+    kind: regulation
+    ref: { section: "Mẫu 3, dòng 4" }
+    locator: section
+    quote: "Địa điểm và ngày, tháng, năm ban hành văn bản, bản sao"
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  core.styles.trich_yeu_cong_van:
+    kind: regulation
+    ref: { section: "III.5" }
+    locator: paragraph
+    quote: "Riêng công văn thì trích yếu nội dung được ghi dưới số và ký hiệu bằng chữ thường, nghiêng không đậm (ô số 5 - mẫu 1)."
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  core.styles.ten_loai:
+    kind: regulation
+    ref: { section: "Mẫu 3, dòng 10" }
+    locator: section
+    quote: "Tên loại văn bản"
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  core.styles.body:
+    kind: regulation
+    ref: { section: "III.6" }
+    locator: section
+    quote: "khoảng cách giữa các dòng hay cách dòng (line spacing) chọn tối thiểu từ cách dòng đơn (single line spacing) hoặc tối đa đến 1,2."
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  core.styles.kinh_gui:
+    kind: regulation
+    ref: { section: "Mẫu 3, dòng 12" }
+    locator: section
+    quote: "Kính gửi: Ban Thường vụ Tỉnh đoàn Điện Biên"
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  core.styles.noi_nhan_label:
+    kind: regulation
+    ref: { section: "III.8" }
+    locator: section
+    quote: "Chữ “Nơi nhận” được trình bày ngang hàng với chức danh người ký văn bản, kiểu chữ đứng, đậm, cỡ chữ 13."
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  core.styles.chuc_vu:
+    kind: regulation
+    ref: { section: "Mẫu 3, dòng 16" }
+    locator: section
+    quote: "Chức vụ người ký"
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  core.styles.so_trang:
+    kind: regulation
+    ref: { section: "II.4" }
+    locator: section
+    quote: "Số trang được trình bày tại chính giữa ở mép trên của trang giấy (phần header) bằng chữ số Ả-rập, cỡ chữ 13-14, kiểu chữ đứng, không đánh số trang thứ nhất."
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  advanced.decorations.quoc_hieu:
+    kind: regulation
+    ref: { section: "III.1" }
+    locator: section
+    quote: "Đường kẻ có độ dài bằng độ dài tiêu đề (ô số 1- mẫu 1)."
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  advanced.decorations.co_quan_ban_hanh:
+    kind: regulation
+    ref: { section: "III.3.1" }
+    locator: section
+    quote: "phân cách với cơ quan ban hành văn bản bởi 3 dấu sao (***) (ô số 3 - mẫu 1)"
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  advanced.decorations.trich_yeu:
+    kind: regulation
+    ref: { section: "III.5" }
+    locator: section
+    quote: "Dưới tên thể loại văn bản và trích dẫn văn bản là dấu gạch ngang nét rời (-------) để phân biệt với phần nội dung văn bản."
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  advanced.document_number:
+    kind: regulation
+    ref: { section: "III.3.2" }
+    locator: section
+    quote: "Ký hiệu văn bản được viết bằng chữ in hoa, giữa số và ký hiệu có dấu nối ngang (-), giữa tên loại văn bản và tên cơ quan ban hành văn bản có dấu gạch chéo (/)."
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  advanced.text_rules.quyen_han:
+    kind: regulation
+    ref: { section: "III.7" }
+    locator: section
+    quote: "ghi thể thức đề ký là \"TM.\" (thay mặt)."
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  document_types.cong_van.abbr:
+    kind: regulation
+    ref: { section: "III.3.2" }
+    locator: section
+    quote: "Số: 245-CV/TWĐTN-VP"
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
+  document_types.van_ban_co_ten_loai.variants.quy_dinh.abbr:
+    kind: regulation
+    ref: { section: "III.3.4" }
+    locator: section
+    quote: "Quyết định và quy định: QĐ"
+    confidence: 1.0
+    extracted_by: human
+    review: accepted
