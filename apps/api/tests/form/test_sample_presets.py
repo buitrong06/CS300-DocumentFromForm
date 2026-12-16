@@ -41,8 +41,9 @@ def base_preset(owner_id: int) -> FormattingPreset:
     )
 
 
-def test_there_are_four_samples_that_each_extend_nd30() -> None:
+def test_samples_each_extend_nd30() -> None:
     assert sorted(SAMPLES) == [
+        "doan-tncs-hcm",
         "kiem-thu-kho-ngang",
         "nd30-co-nho",
         "nd30-le-rong",
@@ -89,6 +90,63 @@ def test_samples_override_only_what_they_declare() -> None:
     assert landscape["core"]["page"]["orientation"] == "landscape"
     assert small["evidence"]["source"]["kind"] == "regulation"
     assert internal["evidence"]["source"]["kind"] == "convention"
+    assert small["document_types"] == PRESET["document_types"]
+    assert wide["document_types"] == PRESET["document_types"]
+    assert internal["document_types"] == PRESET["document_types"]
+    assert landscape["document_types"] == PRESET["document_types"]
+
+
+def _docx_text(payload: bytes) -> str:
+    document = Document(BytesIO(payload))
+    parts = [paragraph.text for paragraph in document.paragraphs]
+    for table in document.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                parts.append(cell.text)
+    return "\n".join(parts)
+
+
+def test_doan_preset_draws_the_doan_header_and_imports_page_metrics() -> None:
+    blocks = resolve_sample(SAMPLES["doan-tncs-hcm"], base_preset(1))
+    styles = blocks["core"]["styles"]
+    decorations = blocks["advanced"]["decorations"]
+
+    assert blocks["core"]["page"]["margin"]["right"] == 20
+    assert blocks["advanced"]["document_number"]["style"] == "doan"
+    assert styles["quoc_hieu"]["fixed_text"] == "ĐOÀN TNCS HỒ CHÍ MINH"
+    assert styles["tieu_ngu"]["fixed_text"] == ""
+    assert blocks["document_types"]["cong_van"]["abbr"] == "CV"
+    variants = blocks["document_types"]["van_ban_co_ten_loai"]["variants"]
+    assert variants["quy_dinh"]["abbr"] == "QĐ"
+    assert variants["chi_thi"]["abbr"] == "CT"
+    assert blocks["document_types"]["quyet_dinh"]["abbr"] == "QĐ"
+    assert decorations["co_quan_ban_hanh"]["symbol_below"]["text"] == "***"
+    assert "rule_below" not in decorations["co_quan_ban_hanh"]
+    assert "rule_below" not in decorations["trich_yeu"]
+    assert blocks["advanced"]["text_rules"]["quyen_han"]["allowed_prefixes"] == ["TM."]
+    assert blocks["evidence"]["source"]["kind"] == "regulation"
+    quoted = [
+        entry
+        for entry in blocks["evidence"].values()
+        if isinstance(entry, dict)
+        and str(entry.get("quote") or "").strip()
+        and isinstance(entry.get("ref"), dict)
+        and str(entry["ref"].get("section") or "").strip()
+    ]
+    assert quoted
+    assert blocks["evidence"]["core.page.margin.right"]["ref"]["section"] == "II.3"
+
+    docx = render_demo_docx(blocks, "quyet_dinh")
+    text = _docx_text(docx)
+    assert "ĐOÀN TNCS HỒ CHÍ MINH" in text
+    assert "***" in text
+    assert "Độc lập - Tự do - Hạnh phúc" not in text
+
+    # Demo number 05/QĐ-ĐHKHTN is ND30-shaped, so import is not expected to recover style "doan".
+    result = analyze_preset_docx(docx, "doan-tncs-hcm.docx")
+    assert result.core["page"]["margin"]["right"] == 20
+    assert result.core["font"]["family"] == blocks["core"]["font"]["family"]
+    assert result.core["styles"]["body"]["size"] == blocks["core"]["styles"]["body"]["size"]
 
 
 @pytest.mark.parametrize(
@@ -142,12 +200,13 @@ def test_seeding_adds_the_samples_once_and_lists_them_for_everyone(
             )
         )
     with postgres_sessions.begin() as db:
-        assert len(seed_sample_presets(db)) == 4
+        assert len(seed_sample_presets(db)) == 5
     with postgres_sessions.begin() as db:
         assert seed_sample_presets(db) == []
 
     names = [item["name"] for item in client.get("/api/presets").json()]
-    assert "ND30 - cỡ chữ nhỏ (12/13 pt)" in names and len(names) == 5
+    assert "ND30 - cỡ chữ nhỏ (12/13 pt)" in names and len(names) == 6
+    assert "Đoàn TNCS Hồ Chí Minh (Hướng dẫn 29-HD/TWĐTN-VP)" in names
     sample = next(
         item for item in client.get("/api/presets").json() if item["slug"] == "noi-bo-khoa"
     )
