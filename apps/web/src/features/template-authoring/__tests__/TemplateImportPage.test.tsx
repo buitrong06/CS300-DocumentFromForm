@@ -643,6 +643,7 @@ describe("TemplateImportPage", () => {
     expect(getTemplateSourcePreview).toHaveBeenCalledWith(7);
     expect(view.container.textContent).toContain("khớp preset");
     expect(view.container.textContent).not.toContain("Lề trên là 12.7 mm");
+    expect(view.container.textContent).not.toContain("Chuẩn hóa khổ giấy và phông mặc định");
     expect(view.container.innerHTML).toContain("after-normalize");
   });
 

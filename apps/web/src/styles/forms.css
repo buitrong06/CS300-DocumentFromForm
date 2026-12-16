@@ -578,6 +578,55 @@
   line-height: 1.45;
 }
 
+.pa04-stack-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin: 0 0 14px;
+  color: #2c3d4d;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.pa04-stack-field select {
+  width: min(100%, 420px);
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #aebfce;
+  border-radius: 6px;
+  background: #fff;
+  color: #17212b;
+  font: inherit;
+  font-weight: 400;
+}
+
+.pa04-compliance-card {
+  margin-top: 16px;
+  padding: 20px 24px 22px;
+}
+
+.pa04-compliance-card h2 {
+  margin: 0 0 12px;
+}
+
+.pa04-compliance-card ul {
+  margin: 8px 0 14px;
+  padding-left: 1.2rem;
+}
+
+.pa04-compliance-card li + li {
+  margin-top: 6px;
+}
+
+.pa04-compliance-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 4px;
+}
+
 .pa04-check-label {
   flex-direction: row !important;
   align-items: center;

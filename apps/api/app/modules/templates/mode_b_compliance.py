@@ -403,20 +403,36 @@ def _compare(
         )
 
     expected_margins = _mapping(page.get("margin"))
+    allowed_margins = _mapping(page.get("margin_allowed"))
     actual_margins = _mapping(analyzed_page.get("margin"))
     for key, label in _MARGIN_LABELS:
         expected = _number(expected_margins.get(key))
-        if expected is None:
+        allowed = _bounds(allowed_margins.get(key))
+        if expected is None and allowed is None:
             continue
         actual = _number(actual_margins.get(key))
         path = f"core.page.margin.{key}"
-        expected_text = _format_number(expected)
+        expected_text = (
+            _range_text(allowed) if allowed is not None else _format_number(expected or 0)
+        )
         if actual is None:
             deviations.append(
                 _deviation(path, expected_text, UNREADABLE, f"Không đọc được {label.lower()}.")
             )
-        elif abs(actual - expected) > 0.6:
-            actual_text = _format_number(actual)
+            continue
+        actual_text = _format_number(actual)
+        if allowed is not None:
+            low, high = allowed
+            if actual < low - 0.6 or actual > high + 0.6:
+                deviations.append(
+                    _deviation(
+                        path,
+                        expected_text,
+                        actual_text,
+                        f"{label} là {actual_text} mm, preset cho phép {expected_text} mm.",
+                    )
+                )
+        elif abs(actual - (expected or 0)) > 0.6:
             deviations.append(
                 _deviation(
                     path,
@@ -448,12 +464,18 @@ def _compare(
                 )
             )
 
-    expected_body = _number(_mapping(_mapping(core.get("styles")).get("body")).get("size"))
-    if expected_body is not None:
+    body_style = _mapping(_mapping(core.get("styles")).get("body"))
+    expected_body = _number(body_style.get("size"))
+    allowed_body = _bounds(body_style.get("size_allowed"))
+    if expected_body is not None or allowed_body is not None:
         actual_body = _number(
             _mapping(_mapping(analyzed.core.get("styles")).get("body")).get("size")
         )
-        expected_text = _format_points(expected_body)
+        expected_text = (
+            _range_text(allowed_body, points=True)
+            if allowed_body is not None
+            else _format_points(expected_body or 0)
+        )
         if actual_body is None:
             deviations.append(
                 _deviation(
@@ -463,7 +485,20 @@ def _compare(
                     "Không đọc được cỡ chữ nội dung.",
                 )
             )
-        elif _round_half_point(actual_body) != _round_half_point(expected_body):
+        elif allowed_body is not None:
+            low, high = (_round_half_point(allowed_body[0]), _round_half_point(allowed_body[1]))
+            rounded = _round_half_point(actual_body)
+            if rounded < low or rounded > high:
+                actual_text = _format_points(actual_body)
+                deviations.append(
+                    _deviation(
+                        _BODY_SIZE_PATH,
+                        expected_text,
+                        actual_text,
+                        f"Cỡ chữ nội dung là {actual_text} pt, preset cho phép {expected_text} pt.",
+                    )
+                )
+        elif _round_half_point(actual_body) != _round_half_point(expected_body or 0):
             actual_text = _format_points(actual_body)
             deviations.append(
                 _deviation(
@@ -546,6 +581,28 @@ def _number(value: object) -> float | None:
         except ValueError:
             return None
     return None
+
+
+def _bounds(value: object) -> tuple[float, float] | None:
+    """Read a preset ``[min, max]`` allowance. A single target is not a range."""
+    if not isinstance(value, list) or len(value) != 2:
+        return None
+    low = _number(value[0])
+    high = _number(value[1])
+    if low is None or high is None:
+        return None
+    return (min(low, high), max(low, high))
+
+
+def _range_text(bounds: tuple[float, float] | None, *, points: bool = False) -> str:
+    if bounds is None:
+        return ""
+    low, high = bounds
+    if points:
+        low, high = _round_half_point(low), _round_half_point(high)
+    if low == high:
+        return _format_number(low)
+    return f"{_format_number(low)}–{_format_number(high)}"
 
 
 def _round_half_point(value: float) -> float:

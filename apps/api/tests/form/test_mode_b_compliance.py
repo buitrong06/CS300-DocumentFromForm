@@ -277,6 +277,58 @@ def _comments(source: bytes) -> bytes:
         return archive.read("word/comments.xml")
 
 
+def _page_docx(*, left: float, body_half_points: str) -> bytes:
+    document = Document()
+    section = document.sections[0]
+    section.page_width = Mm(210)
+    section.page_height = Mm(297)
+    section.top_margin = Mm(22)
+    section.bottom_margin = Mm(22)
+    section.left_margin = Mm(left)
+    section.right_margin = Mm(18)
+    _clear_normal_font(document)
+    _set_doc_defaults(document, "Times New Roman", body_half_points)
+    document.add_paragraph(BODY_TEXT)
+    buffer = BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
+def test_allowed_ranges_accept_values_between_the_preset_bounds(
+    client: TestClient,
+    owner: User,
+    postgres_sessions: sessionmaker[Session],
+) -> None:
+    core = {
+        "page": {
+            "size": "A4",
+            "orientation": "portrait",
+            "margin": {"top": 20, "bottom": 20, "left": 30, "right": 15},
+            "margin_allowed": {
+                "top": [20, 25],
+                "bottom": [20, 25],
+                "left": [30, 35],
+                "right": [15, 20],
+            },
+        },
+        "font": {"family": "Times New Roman"},
+        "styles": {"body": {"size": 14, "size_allowed": [13, 14]}},
+    }
+    with postgres_sessions.begin() as db:
+        preset_id = _preset(db, owner, name="NĐ 30 khoảng", core=core)
+
+    inside = _upload(client, _page_docx(left=34, body_half_points="26"), preset_id)
+    assert _paths(inside["compliance"]) == set()
+
+    outside = _upload(client, _page_docx(left=40, body_half_points="24"), preset_id)
+    assert _paths(outside["compliance"]) == {
+        "core.page.margin.left",
+        "core.styles.body.size",
+    }
+    assert "30–35" in _deviation(outside["compliance"], "core.page.margin.left")["message"]
+    assert "13–14" in _deviation(outside["compliance"], "core.styles.body.size")["message"]
+
+
 def test_upload_with_preset_is_still_reported_after_reload(
     client: TestClient,
     owner: User,

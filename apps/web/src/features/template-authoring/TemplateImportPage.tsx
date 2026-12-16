@@ -466,7 +466,12 @@ export function TemplateImportPage() {
       replaceTemplate(saved);
       const html = await getTemplateSourcePreview(saved.id);
       setSourcePreview({ templateId: saved.id, html });
-      setMessage("Đã chuẩn hóa khổ giấy và phông mặc định.");
+      const remaining = saved.compliance?.deviations.length ?? 0;
+      setMessage(
+        remaining === 0
+          ? "Đã chuẩn hóa khổ giấy và phông mặc định. Bản đối chiếu khớp preset."
+          : "Đã chỉnh khổ giấy, bốn lề và phông mặc định. Các điểm lệch còn lại được gán trên đoạn văn, nên không bị ghi đè.",
+      );
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -789,7 +794,7 @@ export function TemplateImportPage() {
           {sourceMode === "upload" ? (
             <div className="pa04-card pa04-create-card">
               <h2>DOCX nguồn</h2>
-              <label>
+              <label className="pa04-stack-field">
                 Đối chiếu thể thức
                 <select
                   aria-label="Preset đối chiếu khi tải DOCX"
@@ -804,7 +809,7 @@ export function TemplateImportPage() {
                   ))}
                 </select>
                 <span className="pa04-help">
-                  Không bắt buộc. So sánh khổ giấy, lề và phông với FormattingPreset đã chọn.
+                  Không bắt buộc. So sánh khổ giấy, lề và phông với preset đã chọn.
                 </span>
               </label>
               <button
@@ -1137,11 +1142,11 @@ export function TemplateImportPage() {
       )}
       {template.source_type === "uploaded_docx" &&
         (template.status === "draft" || template.compliance) && (
-          <section className="pa04-card" aria-label="Đối chiếu thể thức">
+          <section className="pa04-card pa04-compliance-card" aria-label="Đối chiếu thể thức">
             <h2>Đối chiếu thể thức</h2>
             {template.status === "draft" ? (
-              <label>
-                FormattingPreset
+              <label className="pa04-stack-field">
+                Preset đối chiếu
                 <select
                   aria-label="Preset đối chiếu"
                   value={template.preset_id ?? ""}
@@ -1176,17 +1181,25 @@ export function TemplateImportPage() {
                 </ul>
               )
             ) : (
-              <p className="pa04-help">Chưa chọn FormattingPreset để đối chiếu.</p>
+              <p className="pa04-help">Chưa chọn preset để đối chiếu.</p>
             )}
-            {template.status === "draft" && template.preset_id !== null && (
-              <button
-                type="button"
-                className="pa04-secondary"
-                disabled={busy}
-                onClick={() => void normalizePageAndFont()}
-              >
-                Chuẩn hóa khổ giấy và phông mặc định
-              </button>
+            {template.status === "draft" &&
+              template.preset_id !== null &&
+              (template.compliance?.deviations.length ?? 0) > 0 && (
+              <div className="pa04-compliance-actions">
+                <button
+                  type="button"
+                  className="pa04-secondary"
+                  disabled={busy}
+                  onClick={() => void normalizePageAndFont()}
+                >
+                  Chuẩn hóa khổ giấy và phông mặc định
+                </button>
+                <p className="pa04-help">
+                  Chỉ sửa khổ giấy, bốn lề và phông mặc định. Phông đã gán trực tiếp trên từng đoạn
+                  được giữ nguyên.
+                </p>
+              </div>
             )}
           </section>
         )}
