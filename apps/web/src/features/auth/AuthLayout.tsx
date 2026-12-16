@@ -17,7 +17,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
     >
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
         <div
-          className="fapp-avatar"
+          className="app-avatar"
           style={{ width: 40, height: 40, fontSize: 15, borderRadius: 12 }}
         >
           DF

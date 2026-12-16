@@ -5,19 +5,20 @@ import { describe, expect, it } from "vitest";
 import { AppRoutes } from "../App";
 
 describe("application shell", () => {
-  it("renders the Figma sidebar before the PA04 authoring page loads", () => {
+  it("renders the shared sidebar for the form pages too", () => {
     const html = renderToString(
       <MemoryRouter initialEntries={["/app/forms/new"]}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
-    expect(html).toContain("fapp-shell fapp-pa04");
+    expect(html).toContain("app-shell");
+    expect(html).not.toContain("app-pa04");
     expect(html).toContain('href="/app/forms"');
     expect(html).not.toContain('href="/prototype"');
   });
 
-  it("links the profile to the live Workspace list outside the PA04 layout", () => {
+  it("links the profile to the live Workspace list", () => {
     const html = renderToString(
       <MemoryRouter initialEntries={["/app/profile"]}>
         <AppRoutes />
@@ -25,7 +26,6 @@ describe("application shell", () => {
     );
 
     expect(html).toMatch(/href="\/app\/workspaces"[^>]*>Mở danh sách workspace<\/a>/);
-    expect(html).not.toContain("fapp-pa04");
   });
 
   it("renders public /login and /signup routes", () => {

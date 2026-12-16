@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 
-import { useDemoMode } from "../../../figma-app/demoMode";
+import { useDemoMode } from "../../../app/demoMode";
 import type { EntityId } from "../../../shared/api/contracts";
 import { loadAllPages } from "../../../shared/demo/mockData";
 import { listWorkspaceMembers } from "../api";

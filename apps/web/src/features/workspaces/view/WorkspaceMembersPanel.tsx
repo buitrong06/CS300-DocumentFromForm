@@ -131,24 +131,24 @@ export function WorkspaceMembersPanel({
   return (
     <section className="ws-members-panel" aria-label="Thành viên">
       {canManage && (
-        <div className="fapp-card" style={{ marginBottom: 16 }}>
+        <div className="app-card" style={{ marginBottom: 16 }}>
           <div style={{ marginBottom: 10 }}>
-            <div className="fapp-section-title">Thêm thành viên</div>
-            <p className="fapp-section-help">
+            <div className="app-section-title">Thêm thành viên</div>
+            <p className="app-section-help">
               Nhập email của người dùng đã có tài khoản để tìm.
             </p>
           </div>
 
           <form
             id="workspace-invite-form"
-            className="fapp-inline-form"
+            className="app-inline-form"
             aria-label="Thêm thành viên"
             onSubmit={(event) => event.preventDefault()}
           >
-            <label className="fapp-field-group">
-              <span className="fapp-field-label">Email thành viên</span>
+            <label className="app-field-group">
+              <span className="app-field-label">Email thành viên</span>
               <input
-                className="fapp-input"
+                className="app-input"
                 type="email"
                 placeholder="thanhvien@example.org"
                 value={email}
@@ -156,7 +156,7 @@ export function WorkspaceMembersPanel({
                 onChange={(event) => setEmail(event.target.value)}
               />
             </label>
-            <label className="fapp-switch">
+            <label className="app-switch">
               <input
                 type="checkbox"
                 checked={canAssign}
@@ -167,7 +167,7 @@ export function WorkspaceMembersPanel({
             </label>
             <button
               type="submit"
-              className="fapp-btn fapp-btn-primary"
+              className="app-btn app-btn-primary"
               // Invitations are not implemented yet, so the action stays unavailable.
               disabled
               title="Chức năng mời chưa được hỗ trợ"
@@ -179,20 +179,20 @@ export function WorkspaceMembersPanel({
           {invitePending && <p role="status">Đang tìm người dùng…</p>}
           {inviteError && <p role="alert">{inviteError}</p>}
           {inviteResults.length > 0 && (
-            <ul className="fapp-user-results" aria-label="Kết quả tìm người dùng">
+            <ul className="app-user-results" aria-label="Kết quả tìm người dùng">
               {inviteResults.map((user) => (
-                <li key={user.user_id} className="fapp-user-result">
-                  <div className="fapp-row-main">
+                <li key={user.user_id} className="app-user-result">
+                  <div className="app-row-main">
                     <MemberAvatar name={user.display_name} small />
                     <div>
-                      <div className="fapp-row-title">{user.display_name}</div>
-                      <div className="fapp-row-sub">{user.email ?? user.display_name}</div>
+                      <div className="app-row-title">{user.display_name}</div>
+                      <div className="app-row-sub">{user.email ?? user.display_name}</div>
                     </div>
                   </div>
                   {alreadyMember(user.user_id) ? (
-                    <span className="fapp-chip fapp-chip-green">Đã là thành viên</span>
+                    <span className="app-chip app-chip-green">Đã là thành viên</span>
                   ) : (
-                    <span className="fapp-chip fapp-chip-gray">Chưa tham gia</span>
+                    <span className="app-chip app-chip-gray">Chưa tham gia</span>
                   )}
                 </li>
               ))}
@@ -204,9 +204,9 @@ export function WorkspaceMembersPanel({
         </div>
       )}
 
-      <div className="fapp-card" style={{ marginBottom: 16 }}>
-        <div className="fapp-toolbar-between" style={{ marginBottom: 10 }}>
-          <div className="fapp-section-title" style={{ margin: 0 }}>Thành viên trong nhóm</div>
+      <div className="app-card" style={{ marginBottom: 16 }}>
+        <div className="app-toolbar-between" style={{ marginBottom: 10 }}>
+          <div className="app-section-title" style={{ margin: 0 }}>Thành viên trong nhóm</div>
           {members.length > 0 && (
             <ListPager
               pageIndex={pageIndex}
@@ -225,7 +225,7 @@ export function WorkspaceMembersPanel({
             <p>{list.error instanceof Error ? list.error.message : "Không thể tải thành viên."}</p>
             <button
               type="button"
-              className="fapp-btn fapp-btn-secondary"
+              className="app-btn app-btn-secondary"
               onClick={() => { list.reload(); onChanged(); }}
             >
               Tải lại
@@ -241,23 +241,23 @@ export function WorkspaceMembersPanel({
               const role = member.role === "admin" ? "admin" : "member";
               const status = memberStatus(member.is_active, "Đã vô hiệu hóa tài khoản");
               return (
-                <li key={member.user_id} className="fapp-row-item">
-                  <div className="fapp-row-main">
+                <li key={member.user_id} className="app-row-item">
+                  <div className="app-row-main">
                     <MemberAvatar name={member.display_name} />
                     <div>
-                      <div className="fapp-row-title">{member.display_name}</div>
-                      <div className="fapp-row-sub">
+                      <div className="app-row-title">{member.display_name}</div>
+                      <div className="app-row-sub">
                         {assignPermissionLabel(role, hasAssignPermission(role, member.can_assign))}
                       </div>
                     </div>
                   </div>
-                  <div className="fapp-toolbar">
-                    <span className={role === "admin" ? "fapp-chip fapp-chip-violet" : "fapp-chip fapp-chip-gray"}>
+                  <div className="app-toolbar">
+                    <span className={role === "admin" ? "app-chip app-chip-violet" : "app-chip app-chip-gray"}>
                       {roleLabel(role)}
                     </span>
                     {!member.is_active && <span className={status.chip}>{status.label}</span>}
                     {role !== "admin" && canManage ? (
-                      <label className="fapp-switch">
+                      <label className="app-switch">
                         <input
                           type="checkbox"
                           checked={member.can_assign}
@@ -274,12 +274,12 @@ export function WorkspaceMembersPanel({
                         <span>Quyền giao việc</span>
                       </label>
                     ) : role !== "admin" && member.can_assign ? (
-                      <span className="fapp-chip fapp-chip-green">Có quyền giao việc</span>
+                      <span className="app-chip app-chip-green">Có quyền giao việc</span>
                     ) : null}
                     {canManage && (
                       <button
                         type="button"
-                        className="fapp-btn fapp-btn-sm fapp-btn-danger"
+                        className="app-btn app-btn-sm app-btn-danger"
                         disabled={pending}
                         aria-label={`Gỡ ${member.display_name}`}
                         onClick={() => setRemoval(member)}
@@ -298,19 +298,19 @@ export function WorkspaceMembersPanel({
 
       {canManage && removal && (
         <div
-          className="fapp-card"
+          className="app-card"
           role="group"
           aria-label="Xác nhận gỡ thành viên"
           style={{ borderColor: "#fecaca" }}
         >
           <p>Gỡ {removal.display_name} khỏi không gian làm việc?</p>
-          <div className="fapp-toolbar">
-            <button type="button" className="fapp-btn fapp-btn-secondary" disabled={pending} onClick={() => setRemoval(null)}>
+          <div className="app-toolbar">
+            <button type="button" className="app-btn app-btn-secondary" disabled={pending} onClick={() => setRemoval(null)}>
               Hủy
             </button>
             <button
               type="button"
-              className="fapp-btn fapp-btn-primary"
+              className="app-btn app-btn-primary"
               disabled={pending}
               onClick={() => void mutate(
                 () => removeWorkspaceMember(id, removal.user_id), "Đã gỡ thành viên.",

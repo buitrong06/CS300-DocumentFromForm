@@ -6,7 +6,7 @@ import { LoginPage } from "../features/auth/LoginPage";
 import { RequireAuth } from "../features/auth/RequireAuth";
 import { SignUpPage } from "../features/auth/SignUpPage";
 import { useAuth } from "../features/auth/useAuth";
-import { FigmaApp } from "../figma-app/FigmaApp";
+import { AppShell } from "./AppShell";
 
 const PrototypeApp = lazy(async () => {
   const module = await import("../prototype/PrototypeApp");
@@ -55,7 +55,7 @@ export function AppRoutes() {
           path="/app/*"
           element={
             <RequireAuth>
-              <FigmaApp />
+              <AppShell />
             </RequireAuth>
           }
         />

@@ -42,8 +42,8 @@ export interface WorkspaceOverviewProps {
 function CardHeader({ title, help }: { title: string; help: string }) {
   return (
     <div style={{ marginBottom: 10 }}>
-      <div className="fapp-section-title">{title}</div>
-      <p className="fapp-section-help">{help}</p>
+      <div className="app-section-title">{title}</div>
+      <p className="app-section-help">{help}</p>
     </div>
   );
 }
@@ -59,8 +59,8 @@ export function WorkspaceOverview({
   const hiddenMembers = members.members.length - shownMembers.length;
 
   return (
-    <section className="fapp-overview-grid" aria-label="Tổng quan Workspace">
-      <div className="fapp-card" aria-label="Thành viên Workspace">
+    <section className="app-overview-grid" aria-label="Tổng quan Workspace">
+      <div className="app-card" aria-label="Thành viên Workspace">
         <CardHeader title="Thành viên" help="Tóm tắt thành viên, vai trò và quyền giao việc." />
         {members.loading && <p role="status">Đang tải thành viên…</p>}
         {Boolean(members.error) && <p role="alert">{members.error}</p>}
@@ -68,23 +68,23 @@ export function WorkspaceOverview({
           <p>Chưa có thành viên.</p>
         )}
         {shownMembers.length > 0 && (
-          <div className="fapp-row-list">
+          <div className="app-row-list">
             {shownMembers.map((member) => (
               <WorkspaceMemberRow key={member.userId} member={member} />
             ))}
           </div>
         )}
-        <div className="fapp-toolbar" style={{ marginTop: 12 }}>
+        <div className="app-toolbar" style={{ marginTop: 12 }}>
           {hiddenMembers > 0 && (
-            <span className="fapp-section-help">và {hiddenMembers} thành viên khác</span>
+            <span className="app-section-help">và {hiddenMembers} thành viên khác</span>
           )}
-          <Link to={membersPath} className="fapp-btn fapp-btn-secondary fapp-btn-sm">
+          <Link to={membersPath} className="app-btn app-btn-secondary app-btn-sm">
             Xem tất cả thành viên
           </Link>
         </div>
       </div>
 
-      <div className="fapp-card" aria-label="Công việc gần đây">
+      <div className="app-card" aria-label="Công việc gần đây">
         <CardHeader title="Công việc gần đây" help={""} />
         {tasks.loading && <p role="status">Đang tải công việc…</p>}
         {Boolean(tasks.error) && <p role="alert">{tasks.error}</p>}
@@ -92,27 +92,27 @@ export function WorkspaceOverview({
           <p>Chưa có công việc nào trong Workspace này.</p>
         )}
         {!tasks.loading && tasks.tasks.length > 0 && (
-          <div className="fapp-row-list">
+          <div className="app-row-list">
             {tasks.tasks.slice(0, OVERVIEW_TASK_LIMIT).map((task) => (
-              <div key={task.id} className="fapp-row-item">
-                <div className="fapp-row-activity">
+              <div key={task.id} className="app-row-item">
+                <div className="app-row-activity">
                   <Link
                     to={tasks.taskHref ? tasks.taskHref(task) : `/app/tasks/${task.id}`}
                     state={tasks.taskHref ? undefined : { backTo: tasksPath, backLabel: workspace.name }}
-                    className="fapp-row-title fapp-row-activity-title"
+                    className="app-row-title app-row-activity-title"
                   >
                     {task.title}
                   </Link>
-                  {task.sub && <div className="fapp-row-activity-time">{task.sub}</div>}
-                  {task.dueLabel && <div className="fapp-row-activity-time">{task.dueLabel}</div>}
+                  {task.sub && <div className="app-row-activity-time">{task.sub}</div>}
+                  {task.dueLabel && <div className="app-row-activity-time">{task.dueLabel}</div>}
                 </div>
                 <span className={task.statusChip}>{task.statusLabel}</span>
               </div>
             ))}
           </div>
         )}
-        <div className="fapp-toolbar" style={{ marginTop: 12 }}>
-          <Link to={tasksPath} className="fapp-btn fapp-btn-secondary fapp-btn-sm">
+        <div className="app-toolbar" style={{ marginTop: 12 }}>
+          <Link to={tasksPath} className="app-btn app-btn-secondary app-btn-sm">
             Xem tất cả công việc
           </Link>
         </div>

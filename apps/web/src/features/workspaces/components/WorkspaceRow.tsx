@@ -21,17 +21,17 @@ export interface WorkspaceRowView {
  */
 export function WorkspaceRow({ workspace }: { workspace: WorkspaceRowView }) {
   const to = `/app/workspaces/${workspace.id}`;
-  // Same two columns as the `.fapp-double-column-header` above the list.
+  // Same two columns as the `.app-double-column-header` above the list.
   return (
-    <li className="fapp-row-item fapp-row-grid">
-      <div className="fapp-row-main">
+    <li className="app-row-item app-row-grid">
+      <div className="app-row-main">
         <MemberAvatar name={workspace.name} />
         <div>
-          <Link to={to} className="fapp-row-title">{workspace.name}</Link>
-          {workspace.sub && <div className="fapp-row-sub">{workspace.sub}</div>}
+          <Link to={to} className="app-row-title">{workspace.name}</Link>
+          {workspace.sub && <div className="app-row-sub">{workspace.sub}</div>}
         </div>
       </div>
-      <div className="fapp-toolbar" style={{ justifyContent: "flex-end" }}>
+      <div className="app-toolbar" style={{ justifyContent: "flex-end" }}>
         {workspace.trailing}
         <span className={roleChip(workspace.role)}>{roleLabel(workspace.role)}</span>
       </div>

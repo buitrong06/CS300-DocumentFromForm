@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Link, matchPath, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
-import { Sidebar } from "./components/Sidebar";
+import { PageHeader } from "./PageHeader";
+import { Sidebar } from "./Sidebar";
 import { OverviewScreen } from "./screens/OverviewScreen";
 import { AssignTaskScreen } from "./screens/AssignTaskScreen";
 import { ProfileScreen } from "./screens/AccountScreens";
@@ -163,38 +164,38 @@ function resolvePageMeta(pathname: string): PageMeta {
   return META_BY_PATH["/app/overview"];
 }
 
-export function FigmaApp() {
+// The form pages (template authoring and Draft editing) render their own
+// PageHeader because their title and actions come from page state, not route meta.
+function pageOwnsHeader(pathname: string): boolean {
+  return Boolean(matchPath("/app/forms/*", pathname) || matchPath("/app/drafts/:id", pathname));
+}
+
+export function AppShell() {
   const { pathname } = useLocation();
   const { user } = useAuth();
-  const isPA04 = Boolean(
-    matchPath("/app/forms/*", pathname) || matchPath("/app/drafts/:id", pathname),
-  );
   const meta = resolvePageMeta(pathname);
   const avatarInitials = userInitials(user?.display_name);
   const avatarTitle = user?.display_name ? `${user.display_name} · Hồ sơ cá nhân` : "Hồ sơ cá nhân";
 
   return (
-    <div className={isPA04 ? "fapp-shell fapp-pa04" : "fapp-shell"} lang="vi">
+    <div className="app-shell" lang="vi">
       <Sidebar />
 
-      <main className="fapp-main">
-        {!isPA04 && (
-          <header className="fapp-page-header">
-            <div>
-              <div className="fapp-breadcrumb">{meta.breadcrumb}</div>
-              <h1 className="fapp-heading">{meta.title}</h1>
-              {meta.sub && <p className="fapp-subheading">{meta.sub}</p>}
-            </div>
-
-            <div className="fapp-header-right">
-              <Link to="/app/profile" className="fapp-avatar" title={avatarTitle}>
+      <main className="app-main">
+        {!pageOwnsHeader(pathname) && (
+          <PageHeader
+            breadcrumb={meta.breadcrumb}
+            title={meta.title}
+            sub={meta.sub}
+            right={
+              <Link to="/app/profile" className="app-avatar" title={avatarTitle}>
                 {avatarInitials}
               </Link>
-            </div>
-          </header>
+            }
+          />
         )}
 
-        <div className="fapp-page-body">
+        <div className="app-page-body">
           <Suspense fallback={<p role="status">Đang tải…</p>}>
             <Routes>
               <Route index element={<OverviewScreen />} />
@@ -237,4 +238,4 @@ export function FigmaApp() {
   );
 }
 
-export default FigmaApp;
+export default AppShell;

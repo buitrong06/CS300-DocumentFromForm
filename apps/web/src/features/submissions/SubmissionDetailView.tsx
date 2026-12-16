@@ -48,23 +48,23 @@ export function SubmissionDetailView({
       aria-label={`Chi tiết bài nộp ${submission.public_code}`}
       data-latest={String(is_latest)}
     >
-      <header className="fapp-card fapp-stack">
+      <header className="app-card app-stack">
         <div className="tsk-header-top">
           <div className="tsk-title-group">
             <h2>{submission.public_code}</h2>
-            <span className={is_latest ? "fapp-chip fapp-chip-violet" : "fapp-chip fapp-chip-gray"}>
+            <span className={is_latest ? "app-chip app-chip-violet" : "app-chip app-chip-gray"}>
               {is_latest ? "Bản nộp mới nhất" : "Bản nộp lịch sử"}
             </span>
-            <span className="fapp-chip fapp-chip-gray">
+            <span className="app-chip app-chip-gray">
               Phiên bản nháp v{submission.source_draft_version}
             </span>
           </div>
 
-          <div className="fapp-toolbar">
+          <div className="app-toolbar">
             {onOpenPreview ? (
               <button
                 type="button"
-                className="fapp-btn fapp-btn-secondary fapp-btn-sm"
+                className="app-btn app-btn-secondary app-btn-sm"
                 onClick={onOpenPreview}
                 disabled={busy}
               >
@@ -75,7 +75,7 @@ export function SubmissionDetailView({
               <>
                 <button
                   type="button"
-                  className="fapp-btn fapp-btn-secondary fapp-btn-sm"
+                  className="app-btn app-btn-secondary app-btn-sm"
                   onClick={() => onExport?.("docx")}
                   disabled={busy}
                 >
@@ -83,7 +83,7 @@ export function SubmissionDetailView({
                 </button>
                 <button
                   type="button"
-                  className="fapp-btn fapp-btn-secondary fapp-btn-sm"
+                  className="app-btn app-btn-secondary app-btn-sm"
                   onClick={() => onExport?.("pdf")}
                   disabled={busy}
                 >
@@ -109,12 +109,12 @@ export function SubmissionDetailView({
         ) : null}
       </header>
 
-      <section className="fapp-card fapp-stack" aria-label="Giá trị các trường đã chụp">
-        <h3 className="fapp-section-title" style={{ margin: 0 }}>
+      <section className="app-card app-stack" aria-label="Giá trị các trường đã chụp">
+        <h3 className="app-section-title" style={{ margin: 0 }}>
           Dữ liệu bản chụp bất biến
         </h3>
         {entries.length === 0 ? (
-          <p className="fapp-section-help">Không có trường dữ liệu nào trong phạm vi nộp.</p>
+          <p className="app-section-help">Không có trường dữ liệu nào trong phạm vi nộp.</p>
         ) : (
           <dl className="tsk-snapshot-grid">
             {entries.map(([key, val]) => (
@@ -128,21 +128,21 @@ export function SubmissionDetailView({
       </section>
 
       {findings.length > 0 ? (
-        <section className="fapp-card fapp-stack" aria-label="Kết quả kiểm tra lúc nộp">
-          <h3 className="fapp-section-title" style={{ margin: 0 }}>
+        <section className="app-card app-stack" aria-label="Kết quả kiểm tra lúc nộp">
+          <h3 className="app-section-title" style={{ margin: 0 }}>
             Ghi chú kiểm tra
           </h3>
-          <ul className="fapp-row-list">
+          <ul className="app-row-list">
             {findings.map((finding) => (
-              <li key={finding.code} className="fapp-row-item">
+              <li key={finding.code} className="app-row-item">
                 <span>{finding.message}</span>
                 <span
                   className={
                     finding.status === "failed"
-                      ? "fapp-chip fapp-chip-red"
+                      ? "app-chip app-chip-red"
                       : finding.status === "passed"
-                        ? "fapp-chip fapp-chip-green"
-                        : "fapp-chip fapp-chip-yellow"
+                        ? "app-chip app-chip-green"
+                        : "app-chip app-chip-yellow"
                   }
                 >
                   {finding.status === "failed"
@@ -158,9 +158,9 @@ export function SubmissionDetailView({
       ) : null}
 
       {review ? (
-        <section className="fapp-card fapp-stack" aria-label="Kết quả duyệt">
+        <section className="app-card app-stack" aria-label="Kết quả duyệt">
           <div className="tsk-header-top">
-            <h3 className="fapp-section-title" style={{ margin: 0 }}>
+            <h3 className="app-section-title" style={{ margin: 0 }}>
               Kết quả duyệt
             </h3>
             <span className={decisionChip(review.decision).className} data-decision={review.decision}>
@@ -172,17 +172,17 @@ export function SubmissionDetailView({
       ) : null}
 
       {capabilities.can_review ? (
-        <section className="fapp-card fapp-stack" aria-label="Đánh giá bài nộp">
-          <h3 className="fapp-section-title" style={{ margin: 0 }}>
+        <section className="app-card app-stack" aria-label="Đánh giá bài nộp">
+          <h3 className="app-section-title" style={{ margin: 0 }}>
             Duyệt bài nộp
           </h3>
-          <div className="fapp-field-group">
-            <label className="fapp-field-label" htmlFor="submission-review-feedback">
+          <div className="app-field-group">
+            <label className="app-field-label" htmlFor="submission-review-feedback">
               Nhận xét / Yêu cầu chỉnh sửa
             </label>
             <textarea
               id="submission-review-feedback"
-              className="fapp-input"
+              className="app-input"
               value={feedback}
               onChange={(event) => onFeedbackChange?.(event.target.value)}
               disabled={busy}
@@ -190,10 +190,10 @@ export function SubmissionDetailView({
               placeholder="Nhập nhận xét hoặc lý do cần chỉnh sửa…"
             />
           </div>
-          <div className="fapp-toolbar">
+          <div className="app-toolbar">
             <button
               type="button"
-              className="fapp-btn fapp-btn-primary"
+              className="app-btn app-btn-primary"
               onClick={() => onReviewDecision?.("approved")}
               disabled={busy}
             >
@@ -201,7 +201,7 @@ export function SubmissionDetailView({
             </button>
             <button
               type="button"
-              className="fapp-btn fapp-btn-danger"
+              className="app-btn app-btn-danger"
               onClick={() => onReviewDecision?.("revision_requested")}
               disabled={busy}
             >
