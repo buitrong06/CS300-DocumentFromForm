@@ -111,9 +111,12 @@ def test_blank_org_constants_fall_back_to_visible_placeholders() -> None:
         "to_trinh", {"governing_org": "", "issuing_org": "  ", "signer_title": ""}
     )
 
-    text = [item.text for item in Document(BytesIO(source)).paragraphs]
+    paragraphs = Document(BytesIO(source)).paragraphs
+    text = [item.text for item in paragraphs]
     assert text[:2] == ["CƠ QUAN CHỦ QUẢN", "CƠ QUAN BAN HÀNH"]
-    assert text[-2:] == ["NGƯỜI KÝ", "{{ho_ten}}"]
+    assert text[-2] == "NGƯỜI KÝ"
+    assert text[-1].startswith("…")
+    assert "docfill_field_ho_ten_" in paragraphs[-1]._p.xml
 
 
 def assert_run_properties_in_schema_order(root: etree._Element) -> None:
@@ -384,13 +387,17 @@ def test_to_trinh_aligns_proposal_bullets_and_includes_noi_nhan_field() -> None:
     texts = [paragraph.text for paragraph in document.paragraphs]
     label_index = texts.index("Nội dung đề xuất:")
     proposal = document.paragraphs[label_index + 1]
-    assert proposal.text == "{{noi_dung_de_xuat}}"
+    assert proposal.text.startswith("…")
+    assert "{{" not in proposal.text
+    assert "docfill_field_noi_dung_de_xuat_" in proposal._p.xml
     assert proposal.paragraph_format.left_indent is not None
     assert round(proposal.paragraph_format.left_indent.mm, 1) == 12.7
     assert proposal.paragraph_format.first_line_indent == 0
 
-    footer_texts = [p.text for p in document.tables[-1].cell(0, 0).paragraphs]
-    assert footer_texts == ["Nơi nhận:", "{{noi_nhan}}"]
+    footer = document.tables[-1].cell(0, 0).paragraphs
+    assert [p.text for p in footer][0] == "Nơi nhận:"
+    assert footer[1].text.startswith("…")
+    assert "docfill_field_noi_nhan_" in footer[1]._p.xml
 
 
 @pytest.mark.parametrize(

@@ -32,6 +32,11 @@ from app.modules.templates.preset_skeletons import (
 )
 
 MARKER_RE = re.compile(r"\{\{[^{}]+\}\}")
+# Preset slots use snake_case keys. Anything else stays as a visible {{marker}}.
+MARKER_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
+# Shown in place of {{field_key}}. The key itself is a hidden bookmark on this run.
+_INLINE_BLANK = "…" * 4
+_LINE_BLANK = "…" * 12
 PPR_SUCCESSORS = (
     "w:shd", "w:tabs", "w:suppressAutoHyphens", "w:kinsoku", "w:wordWrap", "w:overflowPunct",
     "w:topLinePunct", "w:autoSpaceDE", "w:autoSpaceDN", "w:bidi", "w:adjustRightInd",
@@ -237,11 +242,24 @@ def _write_item(
     _apply_paragraph_style(paragraph, style)
     has_marker = bool(MARKER_RE.search(item.text))
     case = style.get("case")
-    text = item.text if has_marker else _apply_case(item.text, case)
-    run = paragraph.add_run(text)
-    _apply_run_style(run, style, context.default_font)
-    if has_marker and case == "upper":
-        run.font.all_caps = True
+    decoration = _as_mapping(context.decorations.get(item.role))
+    rule = _as_mapping(decoration.get("rule_below"))
+    if has_marker:
+        # Paper forms show a dotted blank. The field key stays in a bookmark the
+        # analyzer reads back, so filling still replaces this exact span.
+        # A blank that sits above a rule is as long as that rule.
+        inline_blank = _blank_matching_rule(style, rule, width_emu) if rule else None
+        _write_marked_text(
+            context,
+            paragraph,
+            item.text,
+            style,
+            caps=case == "upper",
+            inline_blank=inline_blank,
+        )
+    else:
+        run = paragraph.add_run(_apply_case(item.text, case))
+        _apply_run_style(run, style, context.default_font)
     if item.left_indent_mm is not None:
         paragraph.paragraph_format.left_indent = Mm(item.left_indent_mm)
     if item.block_indent:
@@ -253,15 +271,82 @@ def _write_item(
         paragraph.paragraph_format.space_before = Pt(item.space_before_pt)
     if item.mode in LINE_MODE_BOOKMARKS:
         _add_bookmark(context, paragraph, LINE_MODE_BOOKMARKS[item.mode])
-    decoration = _as_mapping(context.decorations.get(item.role))
     if _as_mapping(decoration.get("rule_above")):
         _set_border(paragraph, "top")
-    rule = _as_mapping(decoration.get("rule_below"))
     if rule:
         _add_rule_below(context, item, style, rule, width_emu, in_cell)
     symbol = _as_mapping(decoration.get("symbol_below"))
     if symbol:
         _add_symbol_below(context, symbol, style, in_cell)
+
+
+def _blank_matching_rule(style: dict[str, Any], rule: dict[str, Any], width_emu: int) -> str:
+    """Dotted run whose estimated width meets the rule drawn under a still-empty field."""
+    ratio = _number(rule.get("length")) or 1.0
+    ratio = min(max(ratio, 1 / 3), 1 / 2)
+    line_emu = min(float(width_emu), width_emu * 0.6 * ratio)
+    size = _number(style.get("size")) or 13
+    if size <= 0:
+        return _INLINE_BLANK
+    # Times New Roman draws "…" at about one em, so count ems across the rule.
+    count = max(len(_INLINE_BLANK), round(line_emu / 12700 / size))
+    return "…" * count
+
+
+def _write_marked_text(
+    context: _Context,
+    paragraph: Paragraph,
+    text: str,
+    style: dict[str, Any],
+    *,
+    caps: bool,
+    inline_blank: str | None = None,
+) -> None:
+    cursor = 0
+    for match in MARKER_RE.finditer(text):
+        if match.start() > cursor:
+            _add_styled_run(context, paragraph, text[cursor : match.start()], style, caps=caps)
+        inner = match.group(0)[2:-2].strip()
+        if MARKER_KEY_RE.fullmatch(inner):
+            blank = (
+                _LINE_BLANK
+                if not (text[: match.start()].strip() or text[match.end() :].strip())
+                else inline_blank or _INLINE_BLANK
+            )
+            run = _add_styled_run(context, paragraph, blank, style, caps=caps)
+            _bookmark_run(context, run, inner)
+        else:
+            _add_styled_run(context, paragraph, match.group(0), style, caps=caps)
+        cursor = match.end()
+    if cursor < len(text):
+        _add_styled_run(context, paragraph, text[cursor:], style, caps=caps)
+
+
+def _add_styled_run(
+    context: _Context,
+    paragraph: Paragraph,
+    text: str,
+    style: dict[str, Any],
+    *,
+    caps: bool,
+) -> Run:
+    run = paragraph.add_run(text)
+    _apply_run_style(run, style, context.default_font)
+    if caps:
+        run.font.all_caps = True
+    return run
+
+
+def _bookmark_run(context: _Context, run: Run, key: str) -> None:
+    """Name the dotted run without showing the field key on the page."""
+    context.bookmark_id += 1
+    start = OxmlElement("w:bookmarkStart")
+    start.set(qn("w:id"), str(context.bookmark_id))
+    start.set(qn("w:name"), f"docfill_field_{key}_{context.bookmark_id}")
+    end = OxmlElement("w:bookmarkEnd")
+    end.set(qn("w:id"), str(context.bookmark_id))
+    run._r.addprevious(start)
+    run._r.addnext(end)
 
 
 def _add_rule_below(
