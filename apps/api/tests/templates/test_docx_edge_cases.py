@@ -459,4 +459,56 @@ def test_issue_36_style_inherited_numbering_and_none_format() -> None:
     assert ">Đoạn không số<" in html
 
 
+def test_b04_iso_date_fill_does_not_duplicate_ngay() -> None:
+    document = Document()
+    document.add_paragraph("Hà Nội, ngày ... tháng ... năm 2026")
+    payload = _save_docx(document)
+
+    generation = DocxAnalyzer().analyze(payload, "b04-iso.docx")
+    field = generation.candidates[0]
+    filled = _fill_accepted(payload, generation, {field.id: "2026-08-30"})
+    text = "\n".join(p.text for p in Document(BytesIO(filled)).paragraphs)
+    assert "Hà Nội, ngày 30 tháng 8 năm 2026" in text
+    assert "ngày ngày" not in text.casefold()
+
+
+def test_sdt_and_mergefield_preserve_surrounding_labels_on_fill() -> None:
+    document = Document()
+    p_sdt = document.add_paragraph("Họ và tên: ")
+    p_sdt._p.append(
+        parse_xml(
+            f'<w:sdt {W_NS}><w:sdtPr><w:alias w:val="Họ tên"/></w:sdtPr>'
+            "<w:sdtContent><w:r><w:t>Nhập họ tên</w:t></w:r></w:sdtContent></w:sdt>"
+        )
+    )
+    p_merge = document.add_paragraph("Kính gửi: ")
+    p_merge._p.append(parse_xml(f'<w:r {W_NS}><w:fldChar w:fldCharType="begin"/></w:r>'))
+    p_merge._p.append(
+        parse_xml(f'<w:r {W_NS}><w:instrText> MERGEFIELD "nguoi_nhan" </w:instrText></w:r>')
+    )
+    p_merge._p.append(parse_xml(f'<w:r {W_NS}><w:fldChar w:fldCharType="separate"/></w:r>'))
+    p_merge._p.append(parse_xml(f"<w:r {W_NS}><w:t>«nguoi_nhan»</w:t></w:r>"))
+    p_merge._p.append(parse_xml(f'<w:r {W_NS}><w:fldChar w:fldCharType="end"/></w:r>'))
+    payload = _save_docx(document)
+
+    generation = DocxAnalyzer().analyze(payload, "inline-structural.docx")
+    by_label = {field.label: field.id for field in generation.candidates}
+    filled = _fill_accepted(
+        payload,
+        generation,
+        {
+            by_label["Họ tên"]: "Nguyễn Văn A",
+            by_label["nguoi_nhan"]: "Sở Nội vụ",
+        },
+    )
+    text = "\n".join(
+        "".join(str(part) for part in p._p.itertext())
+        for p in Document(BytesIO(filled)).paragraphs
+    )
+    assert "Họ và tên: Nguyễn Văn A" in text
+    assert "Nhập họ tên" not in text
+    assert "Kính gửi: Sở Nội vụ" in text
+
+
+
 

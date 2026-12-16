@@ -211,11 +211,29 @@ class DocxFiller:
             elif field.type is FieldType.DATE:
                 assert isinstance(value, str)
                 kind, _, argument = (field.rules.format or "").partition(":")
-                value = (
+                formatted_date = (
                     format_vn_long_date(value, argument)
                     if kind == "vn_long_date"
                     else format_date_value(value)
                 )
+                for occurrence in field.occurrences:
+                    occurrence_value = formatted_date
+                    if (
+                        kind == "vn_long_date"
+                        and occurrence_value.casefold().startswith("ngày ")
+                    ):
+                        paragraph = paragraphs.get(occurrence.block_id)
+                        preceding = (
+                            self._plain_paragraph_text(paragraph)[: occurrence.start]
+                            if paragraph is not None
+                            else ""
+                        )
+                        if re.search(r"\bngày\s*$", preceding, flags=re.IGNORECASE):
+                            occurrence_value = occurrence_value[5:]
+                    replacements[occurrence.block_id].append(
+                        (occurrence.start, occurrence.end, occurrence_value)
+                    )
+                continue
             elif field.type is FieldType.MONEY:
                 assert isinstance(value, str)
                 for occurrence in field.occurrences:

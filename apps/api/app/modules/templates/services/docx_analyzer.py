@@ -319,37 +319,39 @@ class DocxAnalyzer:
         self, paragraph: etree._Element, block_id: str, text: str
     ) -> list[StructuralField]:
         fields: list[StructuralField] = []
-        for sdt in paragraph.iter(f"{{{W}}}sdt"):
-            properties = sdt.find("w:sdtPr", NS)
-            alias = properties.find("w:alias", NS) if properties is not None else None
-            tag = properties.find("w:tag", NS) if properties is not None else None
-            label = (alias if alias is not None else tag)
-            label_text = label.get(f"{{{W}}}val", "") if label is not None else ""
-            visible = self._element_text(sdt)
-            fields.append(
-                StructuralField(
-                    block_id,
-                    DetectionMethod.CONTENT_CONTROL,
-                    label_text,
-                    visible,
-                )
-            )
-        for instruction in paragraph.iter(f"{{{W}}}instrText"):
-            match = re.search(
-                r"\bMERGEFIELD\s+(?:\\\S+\s+)*[\"']?([^\s\\\"']+)",
-                instruction.text or "",
-                flags=re.IGNORECASE,
-            )
-            if match is None:
-                continue
-            merge_label = match.group(1).strip("«»")
-            visible = f"«{merge_label}»"
-            fields.append(
-                StructuralField(block_id, DetectionMethod.MERGE_FIELD, merge_label, visible)
-            )
+        sdt_starts: dict[int, tuple[etree._Element, int]] = {}
+        field_stack: list[tuple[int, str | None]] = []
         offset = 0
         for node in paragraph.iter():
-            if node.tag == f"{{{W}}}t":
+            if node.tag == f"{{{W}}}sdt":
+                sdt_starts[id(node)] = (node, offset)
+            elif node.tag == f"{{{W}}}fldChar":
+                fld_type = node.get(f"{{{W}}}fldCharType")
+                if fld_type == "begin":
+                    field_stack.append((offset, None))
+                elif fld_type == "end" and field_stack:
+                    field_start, merge_label = field_stack.pop()
+                    if merge_label is not None:
+                        fields.append(
+                            StructuralField(
+                                block_id,
+                                DetectionMethod.MERGE_FIELD,
+                                merge_label,
+                                f"«{merge_label}»",
+                                start=field_start,
+                                end=offset,
+                            )
+                        )
+            elif node.tag == f"{{{W}}}instrText" and field_stack:
+                match = re.search(
+                    r"\bMERGEFIELD\s+(?:\\\S+\s+)*[\"']?([^\s\\\"']+)",
+                    node.text or "",
+                    flags=re.IGNORECASE,
+                )
+                if match is not None:
+                    field_start, _ = field_stack[-1]
+                    field_stack[-1] = (field_start, match.group(1).strip("«»"))
+            elif node.tag == f"{{{W}}}t":
                 value = node.text or ""
                 parent = node.getparent()
                 run = parent if parent is not None and parent.tag == f"{{{W}}}r" else None
@@ -373,6 +375,24 @@ class DocxAnalyzer:
                 offset += 1
             elif node.tag in {f"{{{W}}}br", f"{{{W}}}cr", f"{{{W}}}sym"}:
                 offset += 1
+
+        for sdt, sdt_start in sdt_starts.values():
+            properties = sdt.find("w:sdtPr", NS)
+            alias = properties.find("w:alias", NS) if properties is not None else None
+            tag = properties.find("w:tag", NS) if properties is not None else None
+            label = alias if alias is not None else tag
+            label_text = label.get(f"{{{W}}}val", "") if label is not None else ""
+            visible = self._element_text(sdt)
+            fields.append(
+                StructuralField(
+                    block_id,
+                    DetectionMethod.CONTENT_CONTROL,
+                    label_text,
+                    visible,
+                    start=sdt_start,
+                    end=sdt_start + len(visible),
+                )
+            )
         return fields
 
     def _paragraph_text_and_anchors(
