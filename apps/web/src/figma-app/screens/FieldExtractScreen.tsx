@@ -17,19 +17,19 @@ export function FieldExtractScreen({ fields, onToggleFieldStatus, onAddField }: 
 
   return (
     <>
-      <div className="app-two-col-wide">
+      <div className="fapp-two-col-wide">
         {/* Source document preview */}
-        <div className="app-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="fapp-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div>
-              <div className="app-section-title">Tài liệu nguồn</div>
-              <div className="app-section-help">Bản khai đăng ký tên định danh</div>
+              <div className="fapp-section-title">Tài liệu nguồn</div>
+              <div className="fapp-section-help">Bản khai đăng ký tên định danh</div>
             </div>
-            <span className="app-chip app-chip-violet">DOCX</span>
+            <span className="fapp-chip fapp-chip-violet">DOCX</span>
           </div>
 
-          <div className="app-paper">
-            <div className="app-paper-heading">BẢN KHAI ĐĂNG KÝ TÊN ĐỊNH DANH</div>
+          <div className="fapp-paper">
+            <div className="fapp-paper-heading">BẢN KHAI ĐĂNG KÝ TÊN ĐỊNH DANH</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {fields.map((f) => (
                 <div
@@ -38,7 +38,7 @@ export function FieldExtractScreen({ fields, onToggleFieldStatus, onAddField }: 
                   tabIndex={0}
                   onClick={() => setSelectedId(f.id)}
                   onKeyDown={(e) => e.key === 'Enter' && setSelectedId(f.id)}
-                  className={`app-paper-span${selectedId === f.id ? ' active' : ''}`}
+                  className={`fapp-paper-span${selectedId === f.id ? ' active' : ''}`}
                 >
                   {f.sourceSpan}
                 </div>
@@ -48,13 +48,13 @@ export function FieldExtractScreen({ fields, onToggleFieldStatus, onAddField }: 
         </div>
 
         {/* Detected fields review */}
-        <div className="app-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="fapp-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div>
-              <div className="app-section-title">Trường đã phát hiện</div>
-              <div className="app-section-help">Xác nhận tên, kiểu dữ liệu và vị trí nguồn.</div>
+              <div className="fapp-section-title">Trường đã phát hiện</div>
+              <div className="fapp-section-help">Xác nhận tên, kiểu dữ liệu và vị trí nguồn.</div>
             </div>
-            <span className="app-chip app-chip-gray">{fields.length}/8 hiển thị</span>
+            <span className="fapp-chip fapp-chip-gray">{fields.length}/8 hiển thị</span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -65,7 +65,7 @@ export function FieldExtractScreen({ fields, onToggleFieldStatus, onAddField }: 
                 tabIndex={0}
                 onClick={() => setSelectedId(f.id)}
                 onKeyDown={(e) => e.key === 'Enter' && setSelectedId(f.id)}
-                className={`app-proposal-row${selectedId === f.id ? ' selected' : ''}`}
+                className={`fapp-proposal-row${selectedId === f.id ? ' selected' : ''}`}
               >
                 <div>
                   <div style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>{f.label}</div>
@@ -79,7 +79,7 @@ export function FieldExtractScreen({ fields, onToggleFieldStatus, onAddField }: 
                     e.stopPropagation();
                     onToggleFieldStatus(f.id);
                   }}
-                  className={`app-chip ${f.status === 'approved' ? 'app-chip-green' : 'app-chip-yellow'}`}
+                  className={`fapp-chip ${f.status === 'approved' ? 'fapp-chip-green' : 'fapp-chip-yellow'}`}
                   style={{ border: 'none', cursor: 'pointer' }}
                 >
                   {f.status === 'approved' ? 'Đã duyệt' : 'Cần xem'}
@@ -88,11 +88,11 @@ export function FieldExtractScreen({ fields, onToggleFieldStatus, onAddField }: 
             ))}
           </div>
 
-          <div className="app-footer-bar" style={{ marginTop: 8 }}>
-            <button type="button" className="app-btn app-btn-secondary" onClick={onAddField}>
+          <div className="fapp-footer-bar" style={{ marginTop: 8 }}>
+            <button type="button" className="fapp-btn fapp-btn-secondary" onClick={onAddField}>
               Thêm trường
             </button>
-            <Link to="/app/forms/config" className="app-btn app-btn-primary">
+            <Link to="/app/forms/config" className="fapp-btn fapp-btn-primary">
               Cấu hình trường
             </Link>
           </div>

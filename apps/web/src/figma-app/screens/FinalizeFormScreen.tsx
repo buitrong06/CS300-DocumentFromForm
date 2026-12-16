@@ -13,15 +13,15 @@ export function FinalizeFormScreen() {
   return (
     <>
       <div>
-        <div className="app-section-title" style={{ fontSize: 20 }}>Biểu mẫu đã sẵn sàng để giao việc.</div>
-        <p className="app-section-help">Biểu mẫu được lưu trong workspace và có thể giao cho thành viên.</p>
+        <div className="fapp-section-title" style={{ fontSize: 20 }}>Biểu mẫu đã sẵn sàng để giao việc.</div>
+        <p className="fapp-section-help">Biểu mẫu được lưu trong workspace và có thể giao cho thành viên.</p>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 260px', gap: 28, alignItems: 'start' }}>
-        <div className="app-card">
-          <div className="app-row-list">
+        <div className="fapp-card">
+          <div className="fapp-row-list">
             {SUMMARY.map((s) => (
-              <div key={s.label} className="app-row-item">
+              <div key={s.label} className="fapp-row-item">
                 <span style={{ fontSize: 13.5, color: '#64748b', minWidth: 160 }}>{s.label}</span>
                 <span style={{ fontSize: 14, fontWeight: 600, color: '#111827', flex: 1 }}>{s.value}</span>
               </div>
@@ -29,15 +29,15 @@ export function FinalizeFormScreen() {
           </div>
         </div>
 
-        <div className="app-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div className="app-section-title">Tiếp theo</div>
-          <p className="app-section-help">Giao biểu mẫu cùng bộ tài liệu cần thiết.</p>
+        <div className="fapp-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="fapp-section-title">Tiếp theo</div>
+          <p className="fapp-section-help">Giao biểu mẫu cùng bộ tài liệu cần thiết.</p>
         </div>
       </div>
 
-      <div className="app-footer-bar">
-        <Link to="/app/forms/checklist" className="app-btn app-btn-secondary">Quay lại kiểm tra</Link>
-        <Link to="/app/tasks/assign" className="app-btn app-btn-primary">Giao việc</Link>
+      <div className="fapp-footer-bar">
+        <Link to="/app/forms/checklist" className="fapp-btn fapp-btn-secondary">Quay lại kiểm tra</Link>
+        <Link to="/app/tasks/assign" className="fapp-btn fapp-btn-primary">Giao việc</Link>
       </div>
     </>
   );

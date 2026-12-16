@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setDemoMode, setDevEnabled } from "../../../app/demoMode";
+import { setDemoMode, setDevEnabled } from "../../../figma-app/demoMode";
 import type { WorkspaceView } from "../../../shared/api/contracts";
 import { WorkspaceDetailPage } from "../WorkspaceDetailPage";
 import { WorkspacesPage } from "../WorkspacesPage";
@@ -60,10 +60,10 @@ describe("Workspaces demo list", () => {
   it("renders the MOCK_DATA badge on each row of the shared list card", async () => {
     setDemoMode(true);
     await view.render(<MemoryRouter><WorkspacesPage /></MemoryRouter>);
-    const row = view.element("ul.app-row-list > li.app-row-item");
-    expect(row.querySelector(".app-demo-badge")?.textContent).toContain("MOCK_DATA");
-    expect(row.querySelector(".app-row-sub")?.textContent).toBe("5 thành viên");
-    expect(row.querySelector("a.app-row-title")?.getAttribute("href")).toBe("/app/workspaces/1");
+    const row = view.element("ul.fapp-row-list > li.fapp-row-item");
+    expect(row.querySelector(".fapp-demo-badge")?.textContent).toContain("MOCK_DATA");
+    expect(row.querySelector(".fapp-row-sub")?.textContent).toBe("5 thành viên");
+    expect(row.querySelector("a.fapp-row-title")?.getAttribute("href")).toBe("/app/workspaces/1");
   });
 
   it("adds a locally created workspace to the same rows", async () => {
@@ -71,11 +71,11 @@ describe("Workspaces demo list", () => {
     await view.render(<MemoryRouter><WorkspacesPage /></MemoryRouter>);
     await typeText(view.element<HTMLInputElement>('[aria-label="Tên không gian làm việc mới"]'), "Nhóm thử");
     await click(view.button("Tạo"));
-    const rows = [...view.container.querySelectorAll("ul.app-row-list > li.app-row-item")];
+    const rows = [...view.container.querySelectorAll("ul.fapp-row-list > li.fapp-row-item")];
     expect(rows).toHaveLength(2);
     // A workspace created in the demo is prepended and marked as demo data too.
     expect(rows[0]?.textContent).toContain("Nhóm thử");
-    expect(rows[0]?.querySelector(".app-chip-violet")?.textContent).toBe("Quản trị viên");
+    expect(rows[0]?.querySelector(".fapp-chip-violet")?.textContent).toBe("Quản trị viên");
   });
 });
 
@@ -107,10 +107,10 @@ describe("Workspace demo detail", () => {
     expect(view.container.textContent).toContain("Ban Tổ chức");
     // The header chip counts the demo member feed (2 rows), not the list card's count.
     expect(view.container.textContent).toContain("2 thành viên");
-    // The mock-only role select rides on the same app row classes.
+    // The mock-only role select rides on the same fapp row classes.
     const roleSelect = view.element<HTMLSelectElement>('select[aria-label="Vai trò của Trưởng ban Bình"]');
     expect(roleSelect.value).toBe("admin");
-    expect(roleSelect.closest("li.app-row-item")).not.toBeNull();
+    expect(roleSelect.closest("li.fapp-row-item")).not.toBeNull();
   });
 
   it("follows the demo cursors so all 20 workspaces load", async () => {
@@ -145,8 +145,8 @@ describe("Workspace demo detail", () => {
       await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
       expect(urls.filter((url) => url.includes("/api/workspaces/mock"))).toHaveLength(3);
       // All 20 workspaces are loaded, but the card shows one page of five.
-      expect(container.querySelectorAll("li.app-row-item")).toHaveLength(5);
-      expect(container.querySelector(".app-pager-label")?.textContent).toBe("1/4");
+      expect(container.querySelectorAll("li.fapp-row-item")).toHaveLength(5);
+      expect(container.querySelector(".fapp-pager-label")?.textContent).toBe("1/4");
     } finally {
       await act(async () => root.unmount());
     }
@@ -169,9 +169,9 @@ describe("Workspace demo detail", () => {
     await render();
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     await render();
-    expect(view.element(".app-overview-grid")).not.toBeNull();
+    expect(view.element(".fapp-overview-grid")).not.toBeNull();
     expect(view.container.textContent).toContain("Trưởng ban Bình");
-    expect(view.container.querySelector(".app-table")).toBeNull();
+    expect(view.container.querySelector(".fapp-table")).toBeNull();
     expect(view.container.textContent).toContain("MOCK_DATA");
   });
 });

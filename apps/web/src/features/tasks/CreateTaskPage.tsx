@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
-import { useDemoMode } from "../../app/demoMode";
+import { useDemoMode } from "../../figma-app/demoMode";
 import type { EntityId, WorkspaceMemberView } from "../../shared/api/contracts";
 import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 import { ApiError } from "../../shared/api/http";
@@ -115,7 +115,7 @@ export function CreateTaskPage() {
   if (loadError) {
     return (
       <section className="tsk-page" aria-label="Giao việc mới">
-        <Link className="app-back" to={`/app/workspaces/${workspaceId ?? ""}`}>
+        <Link className="fapp-back" to={`/app/workspaces/${workspaceId ?? ""}`}>
           ← Quay lại Workspace
         </Link>
         <p className="tsk-alert-notice" role="alert">
@@ -127,13 +127,13 @@ export function CreateTaskPage() {
 
   return (
     <section className="tsk-page" aria-label="Giao việc mới">
-      <Link className="app-back" to={`/app/workspaces/${parsedWorkspaceId}`}>
+      <Link className="fapp-back" to={`/app/workspaces/${parsedWorkspaceId}`}>
         ← Quay lại Workspace
       </Link>
 
-      <div className="app-card app-stack" style={{ maxWidth: 720 }}>
-        <div className="app-toolbar">
-          <h2 className="app-section-title" style={{ margin: 0 }}>
+      <div className="fapp-card fapp-stack" style={{ maxWidth: 720 }}>
+        <div className="fapp-toolbar">
+          <h2 className="fapp-section-title" style={{ margin: 0 }}>
             Giao việc mới trong Workspace #{parsedWorkspaceId}
           </h2>
           {demoMode && <MockBadge />}
@@ -150,14 +150,14 @@ export function CreateTaskPage() {
           </p>
         )}
 
-        <form className="app-stack" onSubmit={(e) => void handleSubmit(e)}>
-          <div className="app-field-group">
-            <label className="app-field-label" htmlFor="task-template-select">
+        <form className="fapp-stack" onSubmit={(e) => void handleSubmit(e)}>
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="task-template-select">
               Mẫu tài liệu (đã xuất bản)
             </label>
             <select
               id="task-template-select"
-              className="app-input"
+              className="fapp-input"
               value={templateId}
               onChange={(e) => setTemplateId(e.target.value)}
               required
@@ -176,13 +176,13 @@ export function CreateTaskPage() {
             )}
           </div>
 
-          <div className="app-field-group">
-            <label className="app-field-label" htmlFor="task-title-input">
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="task-title-input">
               Tiêu đề công việc
             </label>
             <input
               id="task-title-input"
-              className="app-input"
+              className="fapp-input"
               type="text"
               placeholder="Ví dụ: Lập tờ trình kinh phí…"
               value={title}
@@ -197,13 +197,13 @@ export function CreateTaskPage() {
             )}
           </div>
 
-          <div className="app-field-group">
-            <label className="app-field-label" htmlFor="task-instructions-input">
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="task-instructions-input">
               Hướng dẫn (tùy chọn)
             </label>
             <textarea
               id="task-instructions-input"
-              className="app-input"
+              className="fapp-input"
               placeholder="Ghi chú phạm vi hoặc yêu cầu thực hiện…"
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
@@ -211,13 +211,13 @@ export function CreateTaskPage() {
             />
           </div>
 
-          <div className="app-field-group">
-            <label className="app-field-label" htmlFor="task-due-input">
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="task-due-input">
               Hạn hoàn thành (tùy chọn)
             </label>
             <input
               id="task-due-input"
-              className="app-input"
+              className="fapp-input"
               type="datetime-local"
               value={dueAt}
               onChange={(e) => setDueAt(e.target.value)}
@@ -232,11 +232,11 @@ export function CreateTaskPage() {
           <fieldset className="tsk-fieldset">
             <legend>Người nhận (chọn ít nhất 1 thành viên)</legend>
             {members.length === 0 ? (
-              <p className="app-section-help">Không có thành viên đang hoạt động.</p>
+              <p className="fapp-section-help">Không có thành viên đang hoạt động.</p>
             ) : (
               <div className="tsk-checkbox-grid">
                 {members.map((member) => (
-                  <label key={member.user_id} className="app-switch">
+                  <label key={member.user_id} className="fapp-switch">
                     <input
                       type="checkbox"
                       checked={selectedAssigneeIds.includes(member.user_id)}
@@ -259,7 +259,7 @@ export function CreateTaskPage() {
           <div>
             <button
               type="submit"
-              className="app-btn app-btn-primary"
+              className="fapp-btn fapp-btn-primary"
               disabled={submitting || !templateId || !title.trim() || selectedAssigneeIds.length === 0}
             >
               {submitting ? "Đang giao việc…" : "Giao việc"}

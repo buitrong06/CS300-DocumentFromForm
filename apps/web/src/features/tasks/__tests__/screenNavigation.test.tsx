@@ -16,7 +16,7 @@ describe("back to the fixed parent", () => {
     );
 
     expect(html).toContain("Đang tải chi tiết công việc…");
-    expect(html).toContain('class="app-back"');
+    expect(html).toContain('class="fapp-back"');
     expect(html).toContain('href="/app/tasks"');
     expect(html).toContain("Việc của tôi");
   });

@@ -26,22 +26,22 @@ export function WorkspaceDetailView({
 }: WorkspaceDetailViewProps) {
   return (
     <section aria-label="Không gian làm việc" className="ws-page">
-      <Link to="/app/workspaces" className="app-back">← Không gian làm việc</Link>
+      <Link to="/app/workspaces" className="fapp-back">← Không gian làm việc</Link>
 
-      <div className="app-card" style={{ marginBottom: 16 }}>
-        <div className="app-toolbar-between">
-          <div className="app-row-main">
-            <div className="app-avatar" aria-hidden="true">{initialOf(workspace.name)}</div>
+      <div className="fapp-card" style={{ marginBottom: 16 }}>
+        <div className="fapp-toolbar-between">
+          <div className="fapp-row-main">
+            <div className="fapp-avatar" aria-hidden="true">{initialOf(workspace.name)}</div>
             <div>
-              <div className="app-section-title" style={{ margin: 0 }}>{workspace.name}</div>
-              <div className="app-row-sub">
+              <div className="fapp-section-title" style={{ margin: 0 }}>{workspace.name}</div>
+              <div className="fapp-row-sub">
                 {workspace.capabilities.can_manage_members
                   ? "Bạn có thể quản lý thành viên của không gian này."
                   : "Bạn là thành viên của không gian này."}
               </div>
             </div>
             {memberCount !== null && (
-              <span className="app-chip app-chip-gray">{memberCountText(memberCount)}</span>
+              <span className="fapp-chip fapp-chip-gray">{memberCountText(memberCount)}</span>
             )}
             <span className={roleChip(workspace.role)}>{roleLabel(workspace.role)}</span>
           </div>
@@ -50,7 +50,7 @@ export function WorkspaceDetailView({
         {notice}
       </div>
 
-      <div className="app-toolbar" role="tablist" aria-label="Mục không gian làm việc">
+      <div className="fapp-toolbar" role="tablist" aria-label="Mục không gian làm việc">
         {WORKSPACE_TABS.map((tab) => (
           <Link
             key={tab.id}
@@ -59,7 +59,7 @@ export function WorkspaceDetailView({
             aria-selected={activeTab === tab.id}
             aria-controls="workspace-tab-panel"
             to={workspaceTabHref(workspace.id, tab.id)}
-            className={`app-btn app-btn-sm ${activeTab === tab.id ? "app-btn-primary" : "app-btn-secondary"}`}
+            className={`fapp-btn fapp-btn-sm ${activeTab === tab.id ? "fapp-btn-primary" : "fapp-btn-secondary"}`}
           >
             {tab.label}
           </Link>

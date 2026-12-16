@@ -44,15 +44,15 @@ export function ForgotPasswordPage() {
   return (
     <AuthLayout>
       <form
-        className="app-card"
+        className="fapp-card"
         style={{ width: "100%", maxWidth: 420 }}
         onSubmit={onSubmit}
         noValidate
       >
-          <h1 className="app-heading" style={{ fontSize: 26 }}>
+          <h1 className="fapp-heading" style={{ fontSize: 26 }}>
             Quên mật khẩu
           </h1>
-          <p className="app-subheading" style={{ marginBottom: 24 }}>
+          <p className="fapp-subheading" style={{ marginBottom: 24 }}>
             Nhập email tài khoản của bạn để nhận liên kết đặt lại mật khẩu.
           </p>
 
@@ -91,13 +91,13 @@ export function ForgotPasswordPage() {
             </div>
           )}
 
-          <div className="app-field-group">
-            <label className="app-field-label" htmlFor="reset-email">
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="reset-email">
               Email
             </label>
             <input
               id="reset-email"
-              className="app-input"
+              className="fapp-input"
               type="email"
               autoComplete="email"
               placeholder="ban@donvi.gov.vn"
@@ -111,7 +111,7 @@ export function ForgotPasswordPage() {
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 24 }}>
-            <button type="submit" className="app-btn app-btn-primary" disabled={isSubmitting}>
+            <button type="submit" className="fapp-btn fapp-btn-primary" disabled={isSubmitting}>
               {isSubmitting ? "Đang gửi yêu cầu…" : "Gửi liên kết đặt lại mật khẩu"}
             </button>
           </div>

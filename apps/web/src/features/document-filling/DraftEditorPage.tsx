@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
-import { PageHeader } from "../../app/PageHeader";
 import { apiDownload, ApiError } from "../../shared/api/http";
 import { SubmitAssignmentAction } from "../submissions/SubmitAssignmentAction";
 import { exportDraft, getDraft, requestPreview, saveDraft } from "./api";
@@ -327,17 +326,15 @@ export function DraftEditorPage() {
 
   if (!editor) {
     return (
-      <>
-        <PageHeader
-          title="Đang tải Bản nháp…"
-          back={
-            <Link className="app-back" to="/app/tasks">
-              ← Việc của tôi
-            </Link>
-          }
-        />
-        {message && <p className="pa04-message">{message}</p>}
-      </>
+      <div className="pa04-shell">
+        <section className="pa04-hero">
+          <Link className="fapp-back" to="/app/tasks">
+            ← Việc của tôi
+          </Link>
+          <h1>Đang tải Bản nháp…</h1>
+          {message && <p className="pa04-message">{message}</p>}
+        </section>
+      </div>
     );
   }
 
@@ -360,28 +357,25 @@ export function DraftEditorPage() {
   );
 
   return (
-    <>
-      <PageHeader
-        title={editor.draft.title}
-        back={
-          assignmentContext ? (
-            <Link className="app-back" to={`/app/tasks/${assignmentContext.task_id}`}>
+    <div className="pa04-shell">
+      <header className="pa04-page-header">
+        <div>
+          {assignmentContext ? (
+            <Link className="fapp-back" to={`/app/tasks/${assignmentContext.task_id}`}>
               ← Công việc #{assignmentContext.task_id}
             </Link>
           ) : (
-            <Link className="app-back" to="/app/forms">
+            <Link className="fapp-back" to="/app/forms">
               ← Thư viện biểu mẫu
             </Link>
-          )
-        }
-        sub={
-          <span className="pa04-draft-meta">
+          )}
+          <h1>{editor.draft.title}</h1>
+          <p className="pa04-draft-meta">
             Mẫu: {editor.template_name} · Bản nháp v{editor.draft.version}
-          </span>
-        }
-        right={
-          <div className="pa04-header-right">
-            <div className="pa04-actions">
+          </p>
+        </div>
+        <div className="pa04-header-right">
+          <div className="pa04-actions">
             <span className={`pa04-save-state ${saveState}`} aria-live="polite">
               {saveLabel(saveState)}
             </span>
@@ -425,9 +419,8 @@ export function DraftEditorPage() {
               Chưa thể nộp: {submitBlockedReason}
             </button>
           )}
-          </div>
-        }
-      />
+        </div>
+      </header>
 
       {message && (
         <section
@@ -631,6 +624,6 @@ export function DraftEditorPage() {
           </ul>
         )}
       </section>
-    </>
+    </div>
   );
 }

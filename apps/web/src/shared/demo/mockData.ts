@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 
 import { apiJson } from "../api/http";
-import { demoPath } from "../../app/demoMode";
+import { demoPath } from "../../figma-app/demoMode";
 
 export interface MockEnvelope {
   mock_data: boolean;

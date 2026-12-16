@@ -2,13 +2,13 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
-import { AppShell } from "../AppShell";
+import { FigmaApp } from "../FigmaApp";
 import { SIDEBAR_NAV_ITEMS } from "../navigation";
 
 function renderApp(path: string) {
   return renderToString(
     <MemoryRouter initialEntries={[path]}>
-      <AppShell />
+      <FigmaApp />
     </MemoryRouter>,
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { FillDocumentValues } from './state';
+import type { FillDocumentValues } from '../state';
 
 interface DocumentPreviewCardProps {
   values: FillDocumentValues;
@@ -15,13 +15,13 @@ export function DocumentPreviewCard({ values, title = 'Xem trước tài liệu'
   const [zoom, setZoom] = useState<100 | 90 | 110>(100);
 
   return (
-    <div className="app-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="fapp-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <div className="app-section-title" style={{ margin: 0 }}>{title}</div>
+        <div className="fapp-section-title" style={{ margin: 0 }}>{title}</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
-            className="app-btn app-btn-secondary app-btn-sm"
+            className="fapp-btn fapp-btn-secondary fapp-btn-sm"
             onClick={() => setZoom((z) => (z === 110 ? 100 : 90))}
             aria-label="Thu nhỏ xem trước"
           >
@@ -30,7 +30,7 @@ export function DocumentPreviewCard({ values, title = 'Xem trước tài liệu'
           <span style={{ fontSize: 12, color: '#64748b', minWidth: 38, textAlign: 'center' }}>{zoom}%</span>
           <button
             type="button"
-            className="app-btn app-btn-secondary app-btn-sm"
+            className="fapp-btn fapp-btn-secondary fapp-btn-sm"
             onClick={() => setZoom((z) => (z === 90 ? 100 : 110))}
             aria-label="Phóng to xem trước"
           >
@@ -40,7 +40,7 @@ export function DocumentPreviewCard({ values, title = 'Xem trước tài liệu'
       </div>
 
       <div
-        className="app-paper"
+        className="fapp-paper"
         style={{
           fontSize: compact ? 12.5 : Math.round(13.5 * (zoom / 100)),
           minHeight: compact ? 240 : 320,
@@ -49,7 +49,7 @@ export function DocumentPreviewCard({ values, title = 'Xem trước tài liệu'
         <div style={{ textAlign: 'center', fontSize: 12, marginBottom: 14, color: '#334155' }}>
           CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
         </div>
-        <div className="app-paper-heading">BẢN KHAI ĐĂNG KÝ TÊN ĐỊNH DANH</div>
+        <div className="fapp-paper-heading">BẢN KHAI ĐĂNG KÝ TÊN ĐỊNH DANH</div>
         <p style={{ margin: '0 0 10px' }}>
           <strong>Họ và tên:</strong>{' '}
           <span style={{ color: values.fullName ? '#111827' : '#b91c1c' }}>

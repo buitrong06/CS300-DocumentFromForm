@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import type { EntityId } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
-import { useDemoMode } from "../../app/demoMode";
+import { useDemoMode } from "../../figma-app/demoMode";
 import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 import { WorkspaceTasksList } from "../tasks/WorkspaceTasksList";
 import { WorkspaceSignIn } from "./WorkspaceSignIn";
@@ -66,7 +66,7 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
   if (!workspace) {
     return (
       <section aria-label="Không gian làm việc">
-        <Link to="/app/workspaces" className="app-back">
+        <Link to="/app/workspaces" className="fapp-back">
           ← Không gian làm việc
         </Link>
         {failure ? (
@@ -74,7 +74,7 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
             <p>
               {failure instanceof Error ? failure.message : "Không thể tải không gian làm việc."}
             </p>
-            <button type="button" className="app-btn app-btn-secondary" onClick={refresh}>
+            <button type="button" className="fapp-btn fapp-btn-secondary" onClick={refresh}>
               Tải lại
             </button>
           </div>
@@ -107,7 +107,7 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
         workspace.capabilities.can_manage_members ? (
           <Link
             to={workspaceTabHref(workspace.id, "members")}
-            className="app-btn app-btn-primary"
+            className="fapp-btn fapp-btn-primary"
           >
             + Mời thành viên
           </Link>
@@ -124,7 +124,7 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
         />
       )}
       {tab === "tasks" && (
-        <div className="app-card">
+        <div className="fapp-card">
           <WorkspaceTasksList workspace={workspace} />
         </div>
       )}

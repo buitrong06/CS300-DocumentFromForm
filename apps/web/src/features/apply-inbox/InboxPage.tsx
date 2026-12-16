@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { NotificationView } from "../../shared/api/contracts";
-import { useDemoMode } from "../../app/demoMode";
+import { useDemoMode } from "../../figma-app/demoMode";
 import { InboxPageMock } from "./InboxPage.mock";
 import { listNotifications } from "./api";
 import { eventLabel } from "./eventLabels";
@@ -63,7 +63,7 @@ function InboxPageReal() {
     <section className="ai-inbox" aria-label="Thông báo">
       <header className="ai-inbox-header">
         <h2>Thông báo gần đây</h2>
-        <button type="button" className="app-btn app-btn-secondary app-btn-sm" onClick={() => void loadFirstPage()}>
+        <button type="button" className="fapp-btn fapp-btn-secondary fapp-btn-sm" onClick={() => void loadFirstPage()}>
           Làm mới
         </button>
       </header>
@@ -73,9 +73,9 @@ function InboxPageReal() {
           {error}
         </p>
       )}
-      {items === null && !error && <p className="app-section-help">Đang tải thông báo…</p>}
+      {items === null && !error && <p className="fapp-section-help">Đang tải thông báo…</p>}
       {items?.length === 0 && !error && (
-        <p className="app-section-help">Chưa có thông báo nào dành cho bạn.</p>
+        <p className="fapp-section-help">Chưa có thông báo nào dành cho bạn.</p>
       )}
 
       {items && items.length > 0 && (
@@ -97,7 +97,7 @@ function InboxPageReal() {
       {nextCursor && (
         <button
           type="button"
-          className="app-btn app-btn-secondary app-btn-sm"
+          className="fapp-btn fapp-btn-secondary fapp-btn-sm"
           disabled={loadingMore}
           onClick={() => void loadMore()}
         >

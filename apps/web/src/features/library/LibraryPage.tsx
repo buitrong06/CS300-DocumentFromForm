@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { PageHeader } from "../../app/PageHeader";
 import { deleteDraft, listDrafts, renameDraft } from "../document-filling/api";
 import type { DraftSummary } from "../document-filling/types";
 import { listTemplates, uploadTemplate } from "../template-authoring/api";
@@ -111,15 +110,15 @@ export function LibraryPage() {
   }
 
   return (
-    <>
-      <PageHeader
-        title="Thư viện biểu mẫu"
-        right={
-          <Link className="app-btn app-btn-primary" to="/app/forms/new">
-            Tạo mẫu biểu
-          </Link>
-        }
-      />
+    <div className="pa04-shell">
+      <header className="pa04-page-header">
+        <div>
+          <h1>Thư viện biểu mẫu</h1>
+        </div>
+        <Link className="fapp-btn fapp-btn-primary" to="/app/forms/new">
+          Tạo mẫu biểu
+        </Link>
+      </header>
       {error && (
         <p className="pa04-message" role="alert">
           {error}
@@ -146,7 +145,7 @@ export function LibraryPage() {
             <h2>Bản nháp cá nhân</h2>
             <button
               type="button"
-              className="app-btn app-btn-secondary"
+              className="fapp-btn fapp-btn-secondary"
               disabled={importingPersonalDoc}
               onClick={() => personalFileInput.current?.click()}
             >
@@ -191,14 +190,14 @@ export function LibraryPage() {
                       />
                       <button
                         type="submit"
-                        className="app-btn app-btn-primary"
+                        className="fapp-btn fapp-btn-primary"
                         disabled={isBusy || !editingTitle.trim()}
                       >
                         Lưu
                       </button>
                       <button
                         type="button"
-                        className="app-btn app-btn-secondary"
+                        className="fapp-btn fapp-btn-secondary"
                         onClick={cancelRename}
                         disabled={isBusy}
                       >
@@ -215,7 +214,7 @@ export function LibraryPage() {
                       <div className="pa04-actions">
                         <button
                           type="button"
-                          className="app-btn app-btn-secondary"
+                          className="fapp-btn fapp-btn-secondary"
                           onClick={() => startRename(draft)}
                           disabled={isBusy}
                         >
@@ -223,7 +222,7 @@ export function LibraryPage() {
                         </button>
                         <button
                           type="button"
-                          className="app-btn app-btn-secondary"
+                          className="fapp-btn fapp-btn-secondary"
                           onClick={() => void handleDelete(draft)}
                           disabled={isBusy}
                         >
@@ -238,6 +237,6 @@ export function LibraryPage() {
           </ul>
         </section>
       </div>
-    </>
+    </div>
   );
 }

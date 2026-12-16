@@ -4,7 +4,7 @@ import { initialOf } from "./initialOf";
 export function MemberAvatar({ name, small = false }: { name: string; small?: boolean }) {
   return (
     <div
-      className={`app-avatar app-avatar-circle${small ? " app-avatar-sm" : ""}`}
+      className={`fapp-avatar fapp-avatar-circle${small ? " fapp-avatar-sm" : ""}`}
       aria-hidden="true"
     >
       {initialOf(name)}

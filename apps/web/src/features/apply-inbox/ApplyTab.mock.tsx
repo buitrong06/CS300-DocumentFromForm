@@ -72,7 +72,7 @@ export function ApplyTabMock({ taskId }: { taskId: EntityId }) {
 
   return (
     <section aria-label="Tích hợp kết quả">
-      <div className="app-toolbar">
+      <div className="fapp-toolbar">
         <h2>Tích hợp kết quả cho công việc #{taskId}</h2>
         <MockBadge label={data?.mock_label} />
       </div>
@@ -86,12 +86,12 @@ export function ApplyTabMock({ taskId }: { taskId: EntityId }) {
 
       {data && (
         <>
-          <div className="app-card">
-            <h3 className="app-section-title">Nguồn đã duyệt</h3>
-            <ul className="app-row-list">
+          <div className="fapp-card">
+            <h3 className="fapp-section-title">Nguồn đã duyệt</h3>
+            <ul className="fapp-row-list">
               {data.sources.map((source) => (
-                <li className="app-row-item" key={source.submission_id}>
-                  <label className="app-switch">
+                <li className="fapp-row-item" key={source.submission_id}>
+                  <label className="fapp-switch">
                     <input
                       type="checkbox"
                       checked={selectedSources.includes(source.submission_id)}
@@ -99,7 +99,7 @@ export function ApplyTabMock({ taskId }: { taskId: EntityId }) {
                     />
                     <span>{source.label}</span>
                   </label>
-                  <span className="app-chip app-chip-green">
+                  <span className="fapp-chip fapp-chip-green">
                     Duyệt {new Date(source.approved_at).toLocaleDateString("vi-VN")}
                   </span>
                 </li>
@@ -107,14 +107,14 @@ export function ApplyTabMock({ taskId }: { taskId: EntityId }) {
             </ul>
           </div>
 
-          <div className="app-card" style={{ marginTop: 12 }}>
-            <div className="app-toolbar">
-              <label className="app-field-label" htmlFor="apply-target-field">
+          <div className="fapp-card" style={{ marginTop: 12 }}>
+            <div className="fapp-toolbar">
+              <label className="fapp-field-label" htmlFor="apply-target-field">
                 Trường đích
               </label>
               <select
                 id="apply-target-field"
-                className="app-input"
+                className="fapp-input"
                 value={fieldKey}
                 onChange={(event) => setChosenField(event.target.value)}
               >
@@ -125,12 +125,12 @@ export function ApplyTabMock({ taskId }: { taskId: EntityId }) {
                 ))}
               </select>
 
-              <label className="app-field-label" htmlFor="apply-mode">
+              <label className="fapp-field-label" htmlFor="apply-mode">
                 Cách tích hợp
               </label>
               <select
                 id="apply-mode"
-                className="app-input"
+                className="fapp-input"
                 value={mode}
                 onChange={(event) => setMode(event.target.value as ApplyMode)}
               >
@@ -143,24 +143,24 @@ export function ApplyTabMock({ taskId }: { taskId: EntityId }) {
 
               <button
                 type="button"
-                className="app-btn app-btn-primary"
+                className="fapp-btn fapp-btn-primary"
                 disabled={selectedSources.length === 0}
                 onClick={handleApply}
               >
                 Tích hợp
               </button>
             </div>
-            <p className="app-section-help">
+            <p className="fapp-section-help">
               Giá trị hiện tại: {state.targetValues[fieldKey] || "(trống)"}
             </p>
           </div>
 
-          <div className="app-card" style={{ marginTop: 12 }}>
-            <h3 className="app-section-title">Lịch sử tích hợp</h3>
+          <div className="fapp-card" style={{ marginTop: 12 }}>
+            <h3 className="fapp-section-title">Lịch sử tích hợp</h3>
             {state.provenance.length === 0 ? (
-              <p className="app-section-help">Chưa có lần tích hợp nào.</p>
+              <p className="fapp-section-help">Chưa có lần tích hợp nào.</p>
             ) : (
-              <table className="app-table">
+              <table className="fapp-table">
                 <thead>
                   <tr>
                     <th scope="col">Thời điểm</th>
