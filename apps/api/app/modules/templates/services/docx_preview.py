@@ -37,6 +37,63 @@ def _parse_ooxml_int(value: str | None, default: int) -> int:
     return default if parsed is None else parsed
 
 
+def _is_rpr_toggle_enabled(
+    properties: etree._Element | None,
+    tag: str,
+    off_values: set[str] | None = None,
+) -> bool:
+    if properties is None:
+        return False
+    element = properties.find(tag, NS)
+    if element is None:
+        return False
+    raw = element.get(f"{{{W}}}val")
+    if raw is None:
+        return True
+    disabled = off_values or {"0", "false", "off"}
+    return raw.strip().casefold() not in disabled
+
+
+def _format_list_counter(value: int, num_fmt: str) -> str:
+    if num_fmt == "decimal":
+        return str(value)
+    if num_fmt in {"upperRoman", "lowerRoman"}:
+        numerals = (
+            (1000, "M"),
+            (900, "CM"),
+            (500, "D"),
+            (400, "CD"),
+            (100, "C"),
+            (90, "XC"),
+            (50, "L"),
+            (40, "XL"),
+            (10, "X"),
+            (9, "IX"),
+            (5, "V"),
+            (4, "IV"),
+            (1, "I"),
+        )
+        n = max(1, value)
+        parts: list[str] = []
+        for arabic, roman in numerals:
+            while n >= arabic:
+                parts.append(roman)
+                n -= arabic
+        out = "".join(parts)
+        return out if num_fmt == "upperRoman" else out.lower()
+    if num_fmt in {"upperLetter", "lowerLetter"}:
+        n = max(1, value) - 1
+        chars: list[str] = []
+        while True:
+            chars.append(chr(ord("A") + (n % 26)))
+            n = n // 26 - 1
+            if n < 0:
+                break
+        out = "".join(reversed(chars))
+        return out if num_fmt == "upperLetter" else out.lower()
+    return str(value)
+
+
 class DocxPreviewError(ValueError):
     pass
 
@@ -53,17 +110,32 @@ class DocxPreviewRenderer:
         return type(self)()._render(source, generation)
 
     def _render(self, source: bytes, generation: FormGeneration) -> str:
+        numbering_root: etree._Element | None = None
+        styles_root: etree._Element | None = None
         try:
             with ZipFile(BytesIO(source)) as archive:
+                names = set(archive.namelist())
                 document = etree.fromstring(archive.read("word/document.xml"), SAFE_XML_PARSER)
+                if "word/numbering.xml" in names:
+                    numbering_root = etree.fromstring(
+                        archive.read("word/numbering.xml"), SAFE_XML_PARSER
+                    )
+                if "word/styles.xml" in names:
+                    styles_root = etree.fromstring(
+                        archive.read("word/styles.xml"), SAFE_XML_PARSER
+                    )
         except (KeyError, BadZipFile, etree.XMLSyntaxError) as exc:
             raise DocxPreviewError("The source DOCX cannot be rendered") from exc
 
+        self._init_numbering(numbering_root, styles_root)
+
         highlights: dict[str, list[tuple[int, int, str, str]]] = defaultdict(list)
         long_text_field_ids: set[str] = set()
+        known_field_ids: set[str] = set()
         for field in generation.candidates:
             if field.status.value == "rejected":
                 continue
+            known_field_ids.add(field.id)
             if field.type.value == "long_text":
                 long_text_field_ids.add(field.id)
             for location in field.occurrences:
@@ -90,6 +162,7 @@ class DocxPreviewRenderer:
         suppressed_paragraphs = self._add_unlabeled_dotted_blanks(
             body, "body", highlights, area_heights
         )
+        self._known_field_ids = known_field_ids
         self._long_text_field_ids = long_text_field_ids
         self._area_heights = area_heights
         return f'<div class="docx-preview-page" style="{page_style}">{self._container_html(body, "body", highlights, suppressed_paragraphs)}</div>'
@@ -372,6 +445,9 @@ class DocxPreviewRenderer:
                     paragraph_style += f";border-{edge}:1px solid #000"
         text_offset = 0
         runs: list[str] = []
+        list_prefix = self._list_prefix(ppr)
+        if list_prefix:
+            runs.append(f'<span class="docx-list-prefix">{escape(list_prefix)} </span>')
         floating: list[str] = []
         rendered_controls: set[tuple[int, int, str]] = set()
         has_vml_entry = bool(paragraph.findall(".//v:rect", NS))
@@ -493,6 +569,140 @@ class DocxPreviewRenderer:
                 style.append(f"{key}:{value}{unit}")
         return ";".join(style)
 
+    def _init_numbering(
+        self,
+        numbering_root: etree._Element | None,
+        styles_root: etree._Element | None,
+    ) -> None:
+        self._num_levels: dict[str, dict[str, tuple[str, str, int]]] = {}
+        self._style_numpr: dict[str, tuple[str, str]] = {}
+        self._list_counters: dict[tuple[str, str], int] = {}
+
+        if styles_root is not None:
+            raw_styles: dict[str, tuple[str | None, str | None, str | None]] = {}
+            for style in styles_root.findall("w:style", NS):
+                style_id = style.get(f"{{{W}}}styleId")
+                if not style_id:
+                    continue
+                based_on_el = style.find("w:basedOn", NS)
+                based_on = based_on_el.get(f"{{{W}}}val") if based_on_el is not None else None
+                num_pr = style.find("w:pPr/w:numPr", NS)
+                num_id = None
+                ilvl = None
+                if num_pr is not None:
+                    num_el = num_pr.find("w:numId", NS)
+                    lvl_el = num_pr.find("w:ilvl", NS)
+                    num_id = num_el.get(f"{{{W}}}val") if num_el is not None else None
+                    ilvl = lvl_el.get(f"{{{W}}}val") if lvl_el is not None else None
+                raw_styles[style_id] = (num_id, ilvl, based_on)
+
+            for style_id in raw_styles:
+                cur: str | None = style_id
+                seen: set[str] = set()
+                while cur and cur not in seen and cur in raw_styles:
+                    seen.add(cur)
+                    num_id, ilvl, based_on = raw_styles[cur]
+                    if num_id:
+                        self._style_numpr[style_id] = (num_id, ilvl or "0")
+                        break
+                    cur = based_on
+
+        if numbering_root is None:
+            return
+        abstracts: dict[str, dict[str, tuple[str, str, int]]] = {}
+        for abstract in numbering_root.findall("w:abstractNum", NS):
+            aid = abstract.get(f"{{{W}}}abstractNumId")
+            if not aid:
+                continue
+            levels: dict[str, tuple[str, str, int]] = {}
+            for lvl in abstract.findall("w:lvl", NS):
+                ilvl = lvl.get(f"{{{W}}}ilvl") or "0"
+                fmt_el = lvl.find("w:numFmt", NS)
+                txt_el = lvl.find("w:lvlText", NS)
+                start_el = lvl.find("w:start", NS)
+                num_fmt = (fmt_el.get(f"{{{W}}}val") if fmt_el is not None else None) or "decimal"
+                lvl_text = (txt_el.get(f"{{{W}}}val") if txt_el is not None else None) or "%1."
+                start = _parse_ooxml_int(
+                    start_el.get(f"{{{W}}}val") if start_el is not None else None, 1
+                )
+                levels[ilvl] = (num_fmt, lvl_text, start)
+            abstracts[aid] = levels
+
+        for num in numbering_root.findall("w:num", NS):
+            num_id = num.get(f"{{{W}}}numId")
+            aid_el = num.find("w:abstractNumId", NS)
+            aid = aid_el.get(f"{{{W}}}val") if aid_el is not None else None
+            if not num_id or not aid or aid not in abstracts:
+                continue
+            resolved = dict(abstracts[aid])
+            for override in num.findall("w:lvlOverride", NS):
+                ilvl = override.get(f"{{{W}}}ilvl") or "0"
+                start_ov = override.find("w:startOverride", NS)
+                if start_ov is not None and ilvl in resolved:
+                    fmt, txt, _ = resolved[ilvl]
+                    resolved[ilvl] = (
+                        fmt,
+                        txt,
+                        _parse_ooxml_int(start_ov.get(f"{{{W}}}val"), 1),
+                    )
+            self._num_levels[num_id] = resolved
+
+    def _list_prefix(self, ppr: etree._Element | None) -> str:
+        if ppr is None:
+            return ""
+        num_id: str | None = None
+        ilvl = "0"
+        num_pr = ppr.find("w:numPr", NS)
+        if num_pr is not None:
+            num_el = num_pr.find("w:numId", NS)
+            lvl_el = num_pr.find("w:ilvl", NS)
+            num_id = num_el.get(f"{{{W}}}val") if num_el is not None else None
+            if lvl_el is not None and lvl_el.get(f"{{{W}}}val") is not None:
+                ilvl = lvl_el.get(f"{{{W}}}val") or "0"
+        if num_id is None:
+            style_el = ppr.find("w:pStyle", NS)
+            style_id = style_el.get(f"{{{W}}}val") if style_el is not None else None
+            if style_id and style_id in self._style_numpr:
+                num_id, ilvl = self._style_numpr[style_id]
+        if not num_id or num_id == "0":
+            return ""
+        levels = self._num_levels.get(num_id)
+        if not levels or ilvl not in levels:
+            return ""
+        num_fmt, lvl_text, start = levels[ilvl]
+        key = (num_id, ilvl)
+        current = (
+            self._list_counters[key] + 1 if key in self._list_counters else start
+        )
+        self._list_counters[key] = current
+        try:
+            cur_int = int(ilvl)
+        except ValueError:
+            cur_int = 0
+        for other_num, other_lvl in list(self._list_counters):
+            if other_num == num_id:
+                try:
+                    if int(other_lvl) > cur_int:
+                        del self._list_counters[(other_num, other_lvl)]
+                except ValueError:
+                    pass
+        if num_fmt == "none":
+            return ""
+        if num_fmt == "bullet":
+            if lvl_text in {"-", "–", "•", "o", "▪"}:
+                return lvl_text
+            return "•"
+        rendered = lvl_text
+        for lvl_idx in range(cur_int + 1):
+            lvl_key = str(lvl_idx)
+            if lvl_key in levels:
+                fmt_i, _, start_i = levels[lvl_key]
+                val_i = self._list_counters.get((num_id, lvl_key), start_i)
+                rendered = rendered.replace(
+                    f"%{lvl_idx + 1}", _format_list_counter(val_i, fmt_i)
+                )
+        return rendered
+
     def _run_html(
         self,
         run: etree._Element,
@@ -501,9 +711,9 @@ class DocxPreviewRenderer:
         rendered_controls: set[tuple[int, int, str]],
     ) -> tuple[str, int]:
         properties = run.find("w:rPr", NS)
-        bold = properties is not None and properties.find("w:b", NS) is not None
-        italic = properties is not None and properties.find("w:i", NS) is not None
-        underline = properties is not None and properties.find("w:u", NS) is not None
+        bold = _is_rpr_toggle_enabled(properties, "w:b")
+        italic = _is_rpr_toggle_enabled(properties, "w:i")
+        underline = _is_rpr_toggle_enabled(properties, "w:u", {"none", "0", "false", "off"})
         styles = []
         if properties is not None:
             size = properties.find("w:sz", NS)
@@ -584,7 +794,10 @@ class DocxPreviewRenderer:
 
     def _form_control(self, label: str, field_id: str, *, source_length: int = 0) -> str:
         area_height = getattr(self, "_area_heights", {}).get(field_id)
-        if area_height:
+        if area_height and (
+            field_id in getattr(self, "_long_text_field_ids", set())
+            or field_id not in getattr(self, "_known_field_ids", set())
+        ):
             return (
                 f'<textarea class="docx-form-field docx-form-field-area" data-field-id="{escape(field_id)}" '
                 f'aria-label="{escape(label)}" title="{escape(label)}" style="height:{area_height}px"></textarea>'
@@ -596,10 +809,7 @@ class DocxPreviewRenderer:
                 f'<textarea class="docx-form-field docx-form-field-area" data-field-id="{escape(field_id)}" '
                 f'aria-label="{escape(label)}" title="{escape(label)}" style="height:{height}px"></textarea>'
             )
-        if field_id in getattr(self, "_long_text_field_ids", set()) or any(
-            term in label.casefold()
-            for term in ("nội dung", "mô tả", "lý do", "trình bày", "ý kiến")
-        ):
+        if field_id in getattr(self, "_long_text_field_ids", set()):
             return (
                 f'<textarea class="docx-form-field docx-form-field-area" data-field-id="{escape(field_id)}" '
                 f'aria-label="{escape(label)}" title="{escape(label)}" style="height:120px"></textarea>'
