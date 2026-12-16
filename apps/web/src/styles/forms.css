@@ -292,7 +292,23 @@
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 24px;
+  margin-bottom: 8px;
+}
+
+/* "← Lưu và quay lại thư viện": a top-left back control that is a real button
+   because it first flushes the unsaved review/composition, then navigates. */
+.pa04-save-back {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.pa04-save-back:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .pa04-actions,
@@ -320,7 +336,7 @@
   align-items: start;
 }
 
-.preset-composer-grid > .pa04-review-panel > .pa04-review-scroll {
+.preset-composer-grid>.pa04-review-panel>.pa04-review-scroll {
   padding: 20px 22px 28px;
 }
 
@@ -334,14 +350,14 @@
 }
 
 @media (min-width: 981px) {
-  .preset-composer-grid > .pa04-source-preview {
+  .preset-composer-grid>.pa04-source-preview {
     position: sticky;
     top: 128px;
     max-height: calc(100dvh - 144px);
     overflow: hidden;
   }
 
-  .preset-composer-grid > .pa04-source-preview .pa04-preview-scroll {
+  .preset-composer-grid>.pa04-source-preview .pa04-preview-scroll {
     overflow: auto;
     max-height: calc(100dvh - 224px);
   }
