@@ -9,10 +9,14 @@ lấy từ preset gốc. Dùng để thử tạo Mẫu biểu, dựng thử, so 
 | `nd30-le-rong.yaml` | Quy định (biên của các khoảng `*_allowed`) | Lề 25/25/35/20, giãn dòng 1,5, thụt đầu dòng 10 mm |
 | `noi-bo-khoa.yaml` | **Quy ước kiểm thử**, không phải quy định | Phông Arial 12 pt, lề 20/20/25/15, cột 38/62, số trang bên phải |
 | `kiem-thu-kho-ngang.yaml` | **Quy ước kiểm thử**, không phải quy định | Khổ ngang, lề 15/15/20/15 |
+| `doan-tncs-hcm.yaml` | Hướng dẫn 29-HD/TWĐTN-VP (29/10/2013) | Tiêu đề Đoàn, không tiêu ngữ, dấu `***`, số kiểu Đoàn, lề phải 20 mm |
 
-Không có preset nào ở đây là thể thức Đoàn hay thể thức của một tổ chức cụ thể: repo chưa có văn bản
-nguồn cho các thể thức đó. Khi có văn bản, tạo preset bằng **Import preset từ DOCX mẫu** rồi bổ sung
-`evidence` trích dẫn nguồn.
+`doan-tncs-hcm.yaml` là thể thức Đoàn TNCS Hồ Chí Minh theo Hướng dẫn 29-HD/TWĐTN-VP ngày 29/10/2013:
+kế thừa `nd30-2020`, chỉ ghi phần khác, mỗi đường dẫn ghi đè có `evidence` trích dẫn điều khoản.
+
+Chưa thêm preset Hội Sinh viên Việt Nam. Chưa thấy văn bản thể thức chính thức của Trung ương Hội
+Sinh viên có điều khoản đánh số để trích nguyên văn; các trang tìm được là bài tập huấn, photocopy
+của trường, hoặc công văn mẫu.
 
 ## Nạp vào ứng dụng
 
