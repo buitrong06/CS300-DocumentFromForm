@@ -106,7 +106,7 @@ describe("two-column tasks lists", () => {
     await settle();
     await settle();
 
-    const columns = [...view.container.querySelectorAll("ul.fapp-column")];
+    const columns = [...view.container.querySelectorAll("ul.app-column")];
     expect(columns).toHaveLength(2);
     expect(columns.map((column) => column.querySelectorAll("li").length)).toEqual([5, 5]);
 
@@ -125,9 +125,9 @@ describe("two-column tasks lists", () => {
     await settle();
     await settle();
 
-    const list = view.element(".fapp-two-column-list");
+    const list = view.element(".app-two-column-list");
     expect(list.getAttribute("style")).toBeNull();
-    expect(view.container.querySelector(".fapp-scroll")).toBeNull();
+    expect(view.container.querySelector(".app-scroll")).toBeNull();
     expect(view.container.textContent).not.toContain("Tải thêm");
     expect(view.container.querySelectorAll("li").length).toBe(10);
   });
@@ -150,7 +150,22 @@ describe("two-column tasks lists", () => {
     await settle();
     // Page 2 was already buffered by the prefetch.
     expect(load.mock.calls.length).toBe(before);
-    expect(view.container.querySelector("ul.fapp-column li h3")?.textContent).toBe("Công việc 11");
+    expect(view.container.querySelector("ul.app-column li h3")?.textContent).toBe("Công việc 11");
+  });
+
+  it("keeps a short page column-wise: all rows in the left column", async () => {
+    vi.mocked(tasksApi.listWorkspaceTasks).mockImplementation(async (_id, query) => {
+      const next = await feed(3)(query?.cursor ?? null);
+      return { items: next.items.map(taskCard), next_cursor: next.next_cursor };
+    });
+
+    await view.render(<MemoryRouter><WorkspaceTasksList workspace={workspace} /></MemoryRouter>);
+    await settle();
+
+    // Column-wise: 1-3 fill the left column top-to-bottom; the right one stays empty.
+    const columns = [...view.container.querySelectorAll("ul.app-column")];
+    expect(columns).toHaveLength(2);
+    expect(columns.map((column) => column.querySelectorAll("li").length)).toEqual([3, 0]);
   });
 
   it("puts the pager above the list, matching My Tasks", async () => {
@@ -162,8 +177,8 @@ describe("two-column tasks lists", () => {
     await view.render(<MemoryRouter><WorkspaceTasksList workspace={workspace} /></MemoryRouter>);
     await settle();
 
-    const pager = view.element(".fapp-pager");
-    const list = view.element(".fapp-two-column-list");
+    const pager = view.element(".app-pager");
+    const list = view.element(".app-two-column-list");
     // DOCUMENT_POSITION_FOLLOWING: the list comes after the pager.
     expect(pager.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -189,8 +204,8 @@ describe("two-column tasks lists", () => {
 
     // An empty feed shows the empty state, and never a pager or a load-more button.
     expect(view.container.textContent).toContain("Chưa có công việc nào trong Workspace này.");
-    expect(view.container.querySelector(".fapp-column")).toBeNull();
-    expect(view.container.querySelector(".fapp-pager")).toBeNull();
+    expect(view.container.querySelector(".app-column")).toBeNull();
+    expect(view.container.querySelector(".app-pager")).toBeNull();
     expect(view.container.textContent).not.toContain("Tải thêm");
   });
 });
@@ -204,17 +219,17 @@ describe("My Tasks two-column window", () => {
     await settle();
     await settle();
 
-    expect(view.container.querySelectorAll("ul.fapp-column")).toHaveLength(2);
-    expect(view.container.querySelectorAll("li.fapp-task-card").length).toBe(10);
+    expect(view.container.querySelectorAll("ul.app-column")).toHaveLength(2);
+    expect(view.container.querySelectorAll("li.app-task-card").length).toBe(10);
     expect(view.container.textContent).not.toContain("Tải thêm");
     // The feed is longer than the prefetch window, so the total is still unknown.
-    expect(view.element(".fapp-pager-label").textContent).toBe("1/…");
+    expect(view.element(".app-pager-label").textContent).toBe("1/…");
 
     // Walking to the end settles the real page count.
     for (let page = 0; page < 3; page += 1) {
       view.button("Trang sau").click();
       await settle();
     }
-    expect(view.element(".fapp-pager-label").textContent).toBe("4/4");
+    expect(view.element(".app-pager-label").textContent).toBe("4/4");
   });
 });

@@ -44,7 +44,7 @@ function matchesFilter(name: string, filter: string): boolean {
 
 /**
  * `/app/workspaces` body shared by the real and demo data sources: the page
- * header comes from FigmaApp, this renders the create card, the searchable
+ * header comes from AppShell, this renders the create card, the searchable
  * workspace card and the workspace rows.
  */
 export function WorkspacesListView({
@@ -97,17 +97,17 @@ export function WorkspacesListView({
   };
 
   return (
-    <section aria-label="Quản lí không gian làm việc" className="fapp-page-body ws-page">
+    <section aria-label="Quản lí không gian làm việc" className="app-page-body ws-page">
       {notice}
 
-      <div className="fapp-card">
-        <div className="fapp-section-title" style={{ marginBottom: 10 }}>
+      <div className="app-card">
+        <div className="app-section-title" style={{ marginBottom: 10 }}>
           Tạo không gian làm việc mới
         </div>
-        <form className="fapp-inline-form" aria-label="Tạo không gian làm việc" onSubmit={submit}>
-          <label className="fapp-field-group">
+        <form className="app-inline-form" aria-label="Tạo không gian làm việc" onSubmit={submit}>
+          <label className="app-field-group">
             <input
-              className="fapp-input"
+              className="app-input"
               required
               maxLength={255}
               aria-label="Tên không gian làm việc mới"
@@ -119,7 +119,7 @@ export function WorkspacesListView({
           </label>
           <button
             type="submit"
-            className="fapp-btn fapp-btn-primary"
+            className="app-btn app-btn-primary"
             disabled={create.pending || !create.value.trim()}
           >
             {create.pending ? "Đang tạo…" : "Tạo"}
@@ -128,13 +128,13 @@ export function WorkspacesListView({
         {create.error && <p role="alert">{create.error}</p>}
       </div>
 
-      <div className="fapp-card">
-        <div className="fapp-list-header">
-          <div className="fapp-section-title">Các không gian đang có</div>
+      <div className="app-card">
+        <div className="app-list-header">
+          <div className="app-section-title">Các không gian đang có</div>
         </div>
-        <div className="fapp-toolbar" style={{ marginTop: 12, flexWrap: "wrap" }}>
+        <div className="app-toolbar" style={{ marginTop: 12, flexWrap: "wrap" }}>
           <input
-            className="fapp-input"
+            className="app-input"
             type="search"
             maxLength={255}
             aria-label="Tìm không gian làm việc"
@@ -144,7 +144,7 @@ export function WorkspacesListView({
             style={{ flex: "10 1 220px" }}
           />
           <select
-            className="fapp-input"
+            className="app-input"
             aria-label="Lọc theo vai trò của bạn"
             value={roleFilter}
             onChange={(event) => setRoleFilter(event.target.value as "" | WorkspaceRole)}
@@ -162,7 +162,7 @@ export function WorkspacesListView({
         {Boolean(error) && (
           <div role="alert">
             <p>{error}</p>
-            <button type="button" className="fapp-btn fapp-btn-secondary" onClick={onRetry}>
+            <button type="button" className="app-btn app-btn-secondary" onClick={onRetry}>
               Tải lại
             </button>
           </div>
@@ -172,7 +172,7 @@ export function WorkspacesListView({
         )}
 
         {pageRows.length > 0 && (
-          <div className="fapp-list-header" style={{ marginTop: 12 }}>
+          <div className="app-list-header" style={{ marginTop: 12 }}>
             <ListPager
               pageIndex={current}
               pageCount={pageCount}
@@ -184,11 +184,11 @@ export function WorkspacesListView({
 
         {pageRows.length > 0 && (
           <>
-            <div className="fapp-double-column-header">
+            <div className="app-double-column-header">
               <div>Tên</div>
               <div>Vai trò của bạn</div>
             </div>
-            <ul className="fapp-row-list">
+            <ul className="app-row-list">
               {pageRows.map((workspace) => (
                 <WorkspaceRow key={workspace.id} workspace={workspace} />
               ))}
@@ -205,10 +205,10 @@ export function WorkspacesListView({
 
         {/* Rows are paged above; this only pulls more pages into the search window. */}
         {hasMore && searching && (
-          <div className="fapp-toolbar" style={{ marginTop: 12 }}>
+          <div className="app-toolbar" style={{ marginTop: 12 }}>
             <button
               type="button"
-              className="fapp-btn fapp-btn-secondary fapp-btn-sm"
+              className="app-btn app-btn-secondary app-btn-sm"
               disabled={loadingMore}
               onClick={onLoadMore}
             >

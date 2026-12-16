@@ -36,17 +36,17 @@ export interface TaskCardProps {
 export function TaskCard({ task, assignment = null }: TaskCardProps) {
   const statusTone =
     assignment?.status === "approved" || (!assignment && task.status === "active")
-      ? "fapp-status fapp-status-green"
+      ? "app-status app-status-green"
       : assignment?.status === "revision_needed" ||
           assignment?.status === "cancelled" ||
           (!assignment && task.status === "cancelled")
-        ? "fapp-status fapp-status-red"
-        : "fapp-status fapp-status-gray";
+        ? "app-status app-status-red"
+        : "app-status app-status-gray";
 
   return (
-    <li className="fapp-task-card tsk-card">
+    <li className="app-task-card tsk-card">
       <div className="tsk-card-head">
-        <Link className="fapp-task-title" to={`/app/tasks/${task.id}`}>
+        <Link className="app-task-title" to={`/app/tasks/${task.id}`}>
           <h3>{task.title}</h3>
         </Link>
         <div className="tsk-card-badges">
@@ -57,11 +57,11 @@ export function TaskCard({ task, assignment = null }: TaskCardProps) {
               {task.status === "active" ? "Đang hoạt động" : "Đã huỷ"}
             </span>
           )}
-          {assignment?.overdue && <span className="fapp-status fapp-status-red">Quá hạn nộp</span>}
+          {assignment?.overdue && <span className="app-status app-status-red">Quá hạn nộp</span>}
         </div>
       </div>
 
-      <div className="fapp-task-meta tsk-card-meta">
+      <div className="app-task-meta tsk-card-meta">
         <span>{task.template_name}</span>
         <span>
           Từ <strong>{task.workspace_name}</strong>
@@ -77,13 +77,13 @@ export function TaskCard({ task, assignment = null }: TaskCardProps) {
         <span className="tsk-card-due">
           {task.due_at ? `Hạn: ${formatDue(task.due_at)}` : "Không giới hạn hạn nộp"}
         </span>
-        <div className="fapp-task-actions">
-          <Link className="fapp-btn fapp-btn-secondary fapp-btn-sm" to={`/app/tasks/${task.id}`}>
+        <div className="app-task-actions">
+          <Link className="app-btn app-btn-secondary app-btn-sm" to={`/app/tasks/${task.id}`}>
             Chi tiết
           </Link>
           {assignment?.draft_id != null && (
             <Link
-              className="fapp-btn fapp-btn-primary fapp-btn-sm"
+              className="app-btn app-btn-primary app-btn-sm"
               to={`/app/drafts/${assignment.draft_id}`}
             >
               Điền biểu mẫu

@@ -17,7 +17,6 @@ export type FigmaRoutePath =
   | '/app/inbox'
   | '/app/workspace'
   | '/app/workspaces'
-  | '/app/team'
   | '/app/profile'
   | '/app/login';
 

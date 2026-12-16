@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 import type { AssignmentStatus, AssignmentView, EntityId } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
-import { useDemoMode } from "../../figma-app/demoMode";
+import { useDemoMode } from "../../app/demoMode";
 import { decisionChip } from "./mockLabels";
 import { SubmissionsTabMock } from "./SubmissionsTab.mock";
 import {
@@ -178,20 +178,20 @@ function SubmissionsTabReal({
   }
 
   return (
-    <section aria-label="Lịch sử bài nộp" className="fapp-card fapp-stack">
-      <div className="fapp-toolbar-between">
-        <h2 className="fapp-section-title" style={{ margin: 0 }}>
+    <section aria-label="Lịch sử bài nộp" className="app-card app-stack">
+      <div className="app-toolbar-between">
+        <h2 className="app-section-title" style={{ margin: 0 }}>
           Bài nộp của công việc #{taskId}
         </h2>
 
         {assignments.length > 1 ? (
-          <div className="fapp-toolbar">
-            <label htmlFor="submission-assignment-select" className="fapp-section-help">
+          <div className="app-toolbar">
+            <label htmlFor="submission-assignment-select" className="app-section-help">
               Người nhận:
             </label>
             <select
               id="submission-assignment-select"
-              className="fapp-input"
+              className="app-input"
               style={{ width: "auto", maxWidth: "100%" }}
               value={selectedAssignmentId ?? ""}
               onChange={(event) => setUserSelectedId(Number(event.target.value))}
@@ -211,31 +211,31 @@ function SubmissionsTabReal({
           {errorMessage}
         </div>
       ) : null}
-      {initialLoading ? <p className="fapp-section-help" role="status">Đang tải…</p> : null}
+      {initialLoading ? <p className="app-section-help" role="status">Đang tải…</p> : null}
 
       {!initialLoading && !errorMessage && currentItems.length === 0 ? (
-        <p className="fapp-section-help">Chưa có bài nộp nào cho phân công này.</p>
+        <p className="app-section-help">Chưa có bài nộp nào cho phân công này.</p>
       ) : null}
 
       {currentItems.length > 0 ? (
-        <ul className="fapp-row-list">
+        <ul className="app-row-list">
           {currentItems.map((item) => {
             const chip = decisionChip(item.review?.decision ?? null);
             return (
-              <li key={item.id} className="fapp-row-item" data-latest={String(item.is_latest)}>
-                <div className="fapp-row-main">
-                  <Link className="fapp-row-title" to={`/app/tasks/${taskId}/submissions/${item.id}`}>
+              <li key={item.id} className="app-row-item" data-latest={String(item.is_latest)}>
+                <div className="app-row-main">
+                  <Link className="app-row-title" to={`/app/tasks/${taskId}/submissions/${item.id}`}>
                     {item.public_code}
                   </Link>
-                  <span className="fapp-chip fapp-chip-gray">v{item.source_draft_version}</span>
+                  <span className="app-chip app-chip-gray">v{item.source_draft_version}</span>
                   {item.is_latest ? (
-                    <span className="fapp-chip fapp-chip-violet">Mới nhất</span>
+                    <span className="app-chip app-chip-violet">Mới nhất</span>
                   ) : null}
                 </div>
-                <div className="fapp-toolbar">
+                <div className="app-toolbar">
                   <span className={chip.className}>{chip.label}</span>
                   <Link
-                    className="fapp-btn fapp-btn-secondary fapp-btn-sm"
+                    className="app-btn app-btn-secondary app-btn-sm"
                     to={`/app/tasks/${taskId}/submissions/${item.id}`}
                   >
                     Xem chi tiết
@@ -251,7 +251,7 @@ function SubmissionsTabReal({
         <div>
           <button
             type="button"
-            className="fapp-btn fapp-btn-secondary fapp-btn-sm"
+            className="app-btn app-btn-secondary app-btn-sm"
             onClick={() => void handleLoadMore()}
             disabled={loadingMore}
           >

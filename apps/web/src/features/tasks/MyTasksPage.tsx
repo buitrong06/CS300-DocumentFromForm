@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 
-import { useDemoMode } from "../../figma-app/demoMode";
+import { useDemoMode } from "../../app/demoMode";
 import type { AssignmentStatus } from "../../shared/api/contracts";
 import { MockBadge } from "../../shared/demo/MockBadge";
 import { listMyAssignments } from "./api";
@@ -96,7 +96,7 @@ export function MyTasksPage() {
   return (
     <section className="tsk-page" aria-label="Việc của tôi">
       {demoMode && (
-        <div className="fapp-toolbar">
+        <div className="app-toolbar">
           <MockBadge />
         </div>
       )}
@@ -104,7 +104,7 @@ export function MyTasksPage() {
       <div className="tsk-controls">
         <div className="tsk-filter-row">
           <select
-            className="fapp-input"
+            className="app-input"
             aria-label="Lọc theo trạng thái"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as "" | AssignmentStatus)}
@@ -118,7 +118,7 @@ export function MyTasksPage() {
 
           <input
             type="search"
-            className="fapp-input"
+            className="app-input"
             aria-label="Tìm kiếm theo tên công việc"
             placeholder="Tìm theo tên công việc, workspace, mẫu…"
             value={searchText}
@@ -127,7 +127,7 @@ export function MyTasksPage() {
           {searchText && (
             <button
               type="button"
-              className="fapp-btn fapp-btn-ghost fapp-btn-sm"
+              className="app-btn app-btn-ghost app-btn-sm"
               onClick={() => setSearchText("")}
             >
               Xóa lọc
@@ -150,8 +150,8 @@ export function MyTasksPage() {
               aria-pressed={sortField === "name"}
               className={
                 sortField === "name"
-                  ? "fapp-btn fapp-btn-secondary fapp-btn-sm"
-                  : "fapp-btn fapp-btn-ghost fapp-btn-sm"
+                  ? "app-btn app-btn-secondary app-btn-sm"
+                  : "app-btn app-btn-ghost app-btn-sm"
               }
               onClick={() => handleSortClick("name")}
             >
@@ -162,8 +162,8 @@ export function MyTasksPage() {
               aria-pressed={sortField === "due_at"}
               className={
                 sortField === "due_at"
-                  ? "fapp-btn fapp-btn-secondary fapp-btn-sm"
-                  : "fapp-btn fapp-btn-ghost fapp-btn-sm"
+                  ? "app-btn app-btn-secondary app-btn-sm"
+                  : "app-btn app-btn-ghost app-btn-sm"
               }
               onClick={() => handleSortClick("due_at")}
             >
@@ -174,8 +174,8 @@ export function MyTasksPage() {
               aria-pressed={sortField === "assigned_at"}
               className={
                 sortField === "assigned_at"
-                  ? "fapp-btn fapp-btn-secondary fapp-btn-sm"
-                  : "fapp-btn fapp-btn-ghost fapp-btn-sm"
+                  ? "app-btn app-btn-secondary app-btn-sm"
+                  : "app-btn app-btn-ghost app-btn-sm"
               }
               onClick={() => handleSortClick("assigned_at")}
             >

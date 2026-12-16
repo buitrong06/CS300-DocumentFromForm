@@ -66,10 +66,10 @@ test.describe("Firebase Auth End-to-End (Playwright + Auth Emulator + PostgreSQL
 
     // 2. F5 persistence on /app/forms/new stays on /app/forms/new without bouncing to /login
     await page.goto("/app/forms/new");
-    await expect(page.locator(".fapp-pa04")).toBeVisible();
+    await expect(page.locator(".app-shell")).toBeVisible();
     await page.reload();
     await expect(page).toHaveURL(/\/app\/forms\/new$/);
-    await expect(page.locator(".fapp-pa04")).toBeVisible();
+    await expect(page.locator(".app-shell")).toBeVisible();
 
     // 3. Sign-out -> Deep-link to /app/workspaces -> Login returns straight to /app/workspaces
     await page.goto("/app/profile");

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { useDemoMode } from "../../../figma-app/demoMode";
+import { useDemoMode } from "../../../app/demoMode";
 import type { EntityId } from "../../../shared/api/contracts";
 import { loadMock } from "../../../shared/demo/mockData";
 import type { OverviewTaskRow } from "../components/WorkspaceOverview";
