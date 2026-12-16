@@ -71,10 +71,16 @@ export async function getTemplate(templateId: number): Promise<TemplateDraft> {
 
 export async function uploadTemplate(
   file: File,
-  options?: { oneOff?: boolean },
+  options?: { oneOff?: boolean; presetId?: number | null },
 ): Promise<TemplateDraft> {
-  const path = options?.oneOff
-    ? "/api/templates/uploaded-docx?one_off=true"
+  const params = new URLSearchParams();
+  if (options?.oneOff) params.set("one_off", "true");
+  if (typeof options?.presetId === "number" && options.presetId > 0) {
+    params.set("preset_id", String(options.presetId));
+  }
+  const query = params.toString();
+  const path = query
+    ? `/api/templates/uploaded-docx?${query}`
     : "/api/templates/uploaded-docx";
   return apiJson<TemplateDraft>(path, {
     method: "POST",
@@ -137,6 +143,23 @@ export async function downloadTemplateSource(templateId: number) {
 
 export async function publishTemplate(templateId: number): Promise<TemplateDraft> {
   return apiJson<TemplateDraft>(`/api/templates/${templateId}/publish`, { method: "POST" });
+}
+
+export async function setTemplateCompliancePreset(
+  templateId: number,
+  presetId: number | null,
+): Promise<TemplateDraft> {
+  return apiJson<TemplateDraft>(`/api/templates/${templateId}/compliance-preset`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ preset_id: presetId }),
+  });
+}
+
+export async function normalizeTemplatePageFont(templateId: number): Promise<TemplateDraft> {
+  return apiJson<TemplateDraft>(`/api/templates/${templateId}/normalize-page-font`, {
+    method: "POST",
+  });
 }
 
 export async function getTemplateSourcePreview(templateId: number): Promise<string> {

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, cast
 from urllib.parse import quote, unquote
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -33,6 +33,14 @@ from app.modules.templates.lifecycle import (
     test_fill,
     update_preset_composition,
 )
+from app.modules.templates.mode_b_compliance import (
+    ModeBComplianceError,
+    SetCompliancePresetRequest,
+    attach_compliance,
+    ensure_published_preset,
+    normalize_uploaded_page_font,
+    set_uploaded_compliance_preset,
+)
 from app.modules.templates.router import filler, preview_renderer
 from app.modules.templates.schemas import FillRequest, GenerationPatch
 from app.modules.templates.services.docx_analyzer import DocxAnalysisError
@@ -49,6 +57,10 @@ Database = Annotated[Session, Depends(get_db)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
+def _with_compliance(db: Session, settings: Settings, view: TemplateDraftView) -> TemplateDraftView:
+    return cast(TemplateDraftView, attach_compliance(db, get_object_store(settings), view))
+
+
 @router.post(
     "/uploaded-docx",
     response_model=TemplateDraftView,
@@ -61,6 +73,7 @@ def create_uploaded_docx_template(
     settings: AppSettings,
     x_filename: Annotated[str | None, Header(alias="X-Filename")] = None,
     one_off: bool = False,
+    preset_id: Annotated[int | None, Query(gt=0)] = None,
 ) -> TemplateDraftView:
     filename = unquote(x_filename or "template.docx")
     if "\x00" in filename or not filename.lower().endswith(".docx"):
@@ -68,16 +81,22 @@ def create_uploaded_docx_template(
     if len(content) > 25 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="The DOCX file must be 25 MB or smaller")
     try:
-        return create_uploaded_template(
+        if preset_id is not None:
+            ensure_published_preset(db, owner_id, preset_id)
+        created = create_uploaded_template(
             db,
             owner_id,
             get_object_store(settings),
             content,
             filename,
             is_one_off=one_off,
+            preset_id=preset_id,
         )
     except DocxAnalysisError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ModeBComplianceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return _with_compliance(db, settings, created)
 
 
 @router.post("/from-preset", response_model=TemplateDraftView, status_code=status.HTTP_201_CREATED)
@@ -88,9 +107,10 @@ def create_preset_template_draft(
     settings: AppSettings,
 ) -> TemplateDraftView:
     try:
-        return create_preset_template(db, owner_id, get_object_store(settings), request)
+        created = create_preset_template(db, owner_id, get_object_store(settings), request)
     except TemplatePublishError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _with_compliance(db, settings, created)
 
 
 @router.get("", response_model=list[TemplateSummary])
@@ -106,13 +126,16 @@ def get_mock_templates(_: Annotated[None, Depends(require_mock_mode)]) -> list[T
 
 
 @router.get("/{template_id}", response_model=TemplateDraftView)
-def get_template(template_id: int, owner_id: CurrentUserId, db: Database) -> TemplateDraftView:
+def get_template(
+    template_id: int, owner_id: CurrentUserId, db: Database, settings: AppSettings
+) -> TemplateDraftView:
     with db.begin():
         row = owned_template(db, owner_id, template_id)
         if row is None:
             raise HTTPException(status_code=404, detail="Template not found")
         template, artifact = row
-        return template_view(db, template, artifact)
+        view = template_view(db, template, artifact)
+    return _with_compliance(db, settings, view)
 
 
 @router.put("/{template_id}/preset-composition", response_model=TemplateDraftView)
@@ -131,7 +154,7 @@ def put_preset_composition(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if saved is None:
         raise HTTPException(status_code=404, detail="Template not found")
-    return saved
+    return _with_compliance(db, settings, saved)
 
 
 @router.get("/{template_id}/source-docx")
@@ -202,7 +225,39 @@ def update_template_field_review(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if saved is None:
         raise HTTPException(status_code=404, detail="Template not found")
-    return saved
+    return _with_compliance(db, settings, saved)
+
+
+@router.put("/{template_id}/compliance-preset", response_model=TemplateDraftView)
+def put_compliance_preset(
+    template_id: int,
+    request: SetCompliancePresetRequest,
+    owner_id: CurrentUserId,
+    db: Database,
+    settings: AppSettings,
+) -> TemplateDraftView:
+    try:
+        saved = set_uploaded_compliance_preset(db, owner_id, template_id, request.preset_id)
+    except ModeBComplianceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Template not found")
+    return _with_compliance(db, settings, saved)
+
+
+@router.post("/{template_id}/normalize-page-font", response_model=TemplateDraftView)
+def post_normalize_page_font(
+    template_id: int, owner_id: CurrentUserId, db: Database, settings: AppSettings
+) -> TemplateDraftView:
+    try:
+        saved = normalize_uploaded_page_font(
+            db, owner_id, get_object_store(settings), template_id
+        )
+    except ModeBComplianceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Template not found")
+    return _with_compliance(db, settings, saved)
 
 
 @router.post("/{template_id}/test-fill")
@@ -262,7 +317,7 @@ def publish_template_draft(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if published is None:
         raise HTTPException(status_code=404, detail="Template not found")
-    return published
+    return _with_compliance(db, settings, published)
 
 
 @router.post(
