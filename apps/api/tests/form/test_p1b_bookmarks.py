@@ -64,9 +64,15 @@ def _bookmark_names(data: bytes) -> list[str]:
 def test_line_mode_bookmark_names_are_unique_and_prefixed() -> None:
     data = render_plan(_plan(["each", "each", "label", "drop"]), {}, {})
     names = _bookmark_names(data)
-    assert len(names) == 4
-    assert len(set(names)) == 4
-    assert all(re.fullmatch(r"docfill_(each|label|drop)_\d+", n) for n in names)
+    line_names = [name for name in names if re.fullmatch(r"docfill_(each|label|drop)_\d+", name)]
+    field_names = [name for name in names if name.startswith("docfill_field_")]
+    assert len(line_names) == 4
+    assert len(set(line_names)) == 4
+    assert len(field_names) == 4
+    assert all(re.fullmatch(r"docfill_field_f\d+_\d+", name) for name in field_names)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        xml = archive.read("word/document.xml").decode("utf-8")
+    assert "{{" not in xml
 
 
 def test_doc_defaults_zero_space_after_and_full_rfonts() -> None:

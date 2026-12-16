@@ -43,8 +43,10 @@ import {
   getTemplate,
   getTemplateSourcePreview,
   listAvailablePresets,
+  normalizeTemplatePageFont,
   publishTemplate,
   saveTemplateReview,
+  setTemplateCompliancePreset,
   updatePresetComposition,
   testCheckTemplate,
   testFillTemplate,
@@ -168,6 +170,7 @@ export function TemplateImportPage() {
     documentTypeKey: "",
     name: "",
   });
+  const [uploadPresetId, setUploadPresetId] = useState("");
 
   useEffect(() => {
     if (!templateId) return;
@@ -223,13 +226,18 @@ export function TemplateImportPage() {
     };
   }, [editingTemplateId, editingPresetId, editingTypeKey]);
 
+  const creatingTemplate = templateId === undefined;
+  const editingUploadedDraft =
+    template?.source_type === "uploaded_docx" && template.status === "draft";
+
   useEffect(() => {
-    if (sourceMode !== "preset") return;
+    if (sourceMode !== "preset" && !creatingTemplate && !editingUploadedDraft) return;
     let active = true;
     void listAvailablePresets()
       .then((options) => {
         if (!active) return;
         setPresetOptions(options);
+        if (sourceMode !== "preset" || !creatingTemplate) return;
         setPresetForm((current) => {
           const wanted = current.presetId || requestedPresetId;
           const chosen = options.find((option) => String(option.id) === wanted) ?? options[0];
@@ -241,7 +249,7 @@ export function TemplateImportPage() {
     return () => {
       active = false;
     };
-  }, [sourceMode, requestedPresetId]);
+  }, [sourceMode, requestedPresetId, creatingTemplate, editingUploadedDraft]);
 
   useEffect(() => {
     if (sourceMode !== "preset" || !presetForm.presetId) return;
@@ -528,9 +536,47 @@ export function TemplateImportPage() {
     setBusy(true);
     setMessage(null);
     try {
-      const created = await uploadTemplate(file);
+      const presetId = uploadPresetId ? Number(uploadPresetId) : undefined;
+      const created = await uploadTemplate(file, presetId ? { presetId } : undefined);
       // The route remounts per Template id and loads it there.
       navigate(`/app/forms/${created.id}`, { replace: true });
+    } catch (error) {
+      setMessage(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeCompliancePreset(presetId: number | null): Promise<void> {
+    if (!template || template.status !== "draft" || template.source_type !== "uploaded_docx") {
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      replaceTemplate(await setTemplateCompliancePreset(template.id, presetId));
+    } catch (error) {
+      setMessage(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function normalizePageAndFont(): Promise<void> {
+    if (!template || template.status !== "draft" || template.preset_id === null) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const saved = await normalizeTemplatePageFont(template.id);
+      replaceTemplate(saved);
+      const html = await getTemplateSourcePreview(saved.id);
+      setSourcePreview({ templateId: saved.id, html });
+      const remaining = saved.compliance?.deviations.length ?? 0;
+      setMessage(
+        remaining === 0
+          ? "Đã chuẩn hóa khổ giấy và phông mặc định. Bản đối chiếu khớp preset."
+          : "Đã chỉnh khổ giấy, bốn lề và phông mặc định. Các điểm lệch còn lại được gán trên đoạn văn, nên không bị ghi đè.",
+      );
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -882,6 +928,24 @@ export function TemplateImportPage() {
           {sourceMode === "upload" ? (
             <div className="pa04-card pa04-create-card">
               <h2>DOCX nguồn</h2>
+              <label className="pa04-stack-field">
+                Đối chiếu thể thức
+                <select
+                  aria-label="Preset đối chiếu khi tải DOCX"
+                  value={uploadPresetId}
+                  onChange={(event) => setUploadPresetId(event.target.value)}
+                >
+                  <option value="">Không đối chiếu</option>
+                  {presetOptions.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.name} · v{preset.version}
+                    </option>
+                  ))}
+                </select>
+                <span className="pa04-help">
+                  Không bắt buộc. So sánh khổ giấy, lề và phông với preset đã chọn.
+                </span>
+              </label>
               <button
                 disabled={busy}
                 onClick={() => fileInput.current?.click()}
@@ -1218,6 +1282,69 @@ export function TemplateImportPage() {
           {message}
         </p>
       )}
+      {template.source_type === "uploaded_docx" &&
+        (template.status === "draft" || template.compliance) && (
+          <section className="pa04-card pa04-compliance-card" aria-label="Đối chiếu thể thức">
+            <h2>Đối chiếu thể thức</h2>
+            {template.status === "draft" ? (
+              <label className="pa04-stack-field">
+                Preset đối chiếu
+                <select
+                  aria-label="Preset đối chiếu"
+                  value={template.preset_id ?? ""}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const raw = event.target.value;
+                    void changeCompliancePreset(raw === "" ? null : Number(raw));
+                  }}
+                >
+                  <option value="">Không đối chiếu</option>
+                  {presetOptions.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.name} · v{preset.version}
+                    </option>
+                  ))}
+                </select>
+                <span className="pa04-help">
+                  Gắn preset để đối chiếu khổ giấy, bốn lề, phông và cỡ chữ nội dung.
+                </span>
+              </label>
+            ) : (
+              <p>Preset: {template.compliance?.preset_name}</p>
+            )}
+            {template.compliance ? (
+              template.compliance.deviations.length === 0 ? (
+                <p>Khổ giấy, bốn lề và phông mặc định khớp preset.</p>
+              ) : (
+                <ul>
+                  {template.compliance.deviations.map((item) => (
+                    <li key={item.path}>{item.message}</li>
+                  ))}
+                </ul>
+              )
+            ) : (
+              <p className="pa04-help">Chưa chọn preset để đối chiếu.</p>
+            )}
+            {template.status === "draft" &&
+              template.preset_id !== null &&
+              (template.compliance?.deviations.length ?? 0) > 0 && (
+              <div className="pa04-compliance-actions">
+                <button
+                  type="button"
+                  className="pa04-secondary"
+                  disabled={busy}
+                  onClick={() => void normalizePageAndFont()}
+                >
+                  Chuẩn hóa khổ giấy và phông mặc định
+                </button>
+                <p className="pa04-help">
+                  Chỉ sửa khổ giấy, bốn lề và phông mặc định. Phông đã gán trực tiếp trên từng đoạn
+                  được giữ nguyên.
+                </p>
+              </div>
+            )}
+          </section>
+        )}
       {template.source_type === "preset" && composition ? (
         <div className="preset-composer-grid">
           <section className="pa04-card pa04-review-panel">

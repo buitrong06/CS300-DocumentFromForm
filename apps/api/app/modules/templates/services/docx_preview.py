@@ -37,6 +37,18 @@ def _parse_ooxml_int(value: str | None, default: int) -> int:
     return default if parsed is None else parsed
 
 
+def _table_is_borderless(table: etree._Element) -> bool:
+    """True when every table edge is explicitly nil, as on preset header and footer frames."""
+    borders = table.find("w:tblPr/w:tblBorders", NS)
+    if borders is None:
+        return False
+    for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        node = borders.find(f"w:{edge}", NS)
+        if node is None or node.get(f"{{{W}}}val") not in {"nil", "none"}:
+            return False
+    return True
+
+
 class DocxPreviewError(ValueError):
     pass
 
@@ -80,12 +92,20 @@ class DocxPreviewRenderer:
         page_height = _parse_ooxml_int(page_size.get(f"{{{W}}}h"), 16838) if page_size is not None else 16838
         margins = section.find("w:pgMar", NS) if section is not None else None
         page_style = f"width:{page_width / 15:.2f}px;min-height:{page_height / 15:.2f}px"
+        left_margin = 0
+        right_margin = 0
         if margins is not None:
             top_margin = _parse_ooxml_int(margins.get(f"{{{W}}}top"), 1134)
             right_margin = _parse_ooxml_int(margins.get(f"{{{W}}}right"), 1134)
             bottom_margin = _parse_ooxml_int(margins.get(f"{{{W}}}bottom"), 1134)
             left_margin = _parse_ooxml_int(margins.get(f"{{{W}}}left"), 1701)
-            page_style += f";padding:{top_margin / 15:.2f}px {right_margin / 15:.2f}px {bottom_margin / 15:.2f}px {left_margin / 15:.2f}px"
+            page_style += (
+                f";padding:{top_margin / 15:.2f}px {right_margin / 15:.2f}px "
+                f"{bottom_margin / 15:.2f}px {left_margin / 15:.2f}px"
+            )
+        # The page width is the CSS content box. Padding (the Word margins) sits outside it,
+        # so a rule's side indents are measured against this width, not against width minus padding.
+        self._content_width_px = page_width / 15
         area_heights: dict[str, int] = {}
         suppressed_paragraphs = self._add_unlabeled_dotted_blanks(
             body, "body", highlights, area_heights
@@ -317,10 +337,16 @@ class DocxPreviewRenderer:
         width_type = width_node.get(f"{{{W}}}type") if width_node is not None else None
         table_style = ' style="table-layout:fixed"'
         parsed_width = _parse_optional_ooxml_int(width)
-        if parsed_width and width_type == "dxa":
+        if not (parsed_width and width_type == "dxa"):
+            # Preset frames store a real column grid and leave tblW on auto.
+            parsed_width = table_width or None
+        if parsed_width:
             table_style = f' style="table-layout:fixed;width:{parsed_width / 15:.2f}px"'
+        table_class = "docx-preview-table"
+        if _table_is_borderless(table):
+            table_class += " docx-preview-table-plain"
         return (
-            f'<table class="docx-preview-table"{table_style}><tbody>{"".join(rows)}</tbody></table>'
+            f'<table class="{table_class}"{table_style}><tbody>{"".join(rows)}</tbody></table>'
         )
 
     def _container_text(self, container: etree._Element) -> str:
@@ -337,6 +363,10 @@ class DocxPreviewRenderer:
             align or "", "left"
         )
         paragraph_style = f"text-align:{css_align}"
+        parent = paragraph.getparent()
+        in_cell = parent is not None and parent.tag == f"{{{W}}}tc"
+        self._paragraph_text_len = len(self._paragraph_text(paragraph))
+        self._rule_width_px = None if in_cell else self._following_rule_width_px(paragraph)
         ppr = paragraph.find("w:pPr", NS)
         spacing = ppr.find("w:spacing", NS) if ppr is not None else None
         if spacing is not None:
@@ -409,6 +439,12 @@ class DocxPreviewRenderer:
                 rendered_controls.add((start, end, field_id))
         if floating:
             paragraph_style += ";position:relative"
+        rule_width = getattr(self, "_rule_width_px", None)
+        if rule_width and any("docx-form-field-on-rule" in part for part in runs):
+            runs = [
+                f'<span class="docx-preview-rule-line" style="width:{rule_width:.2f}px">'
+                f'{"".join(runs)}</span>'
+            ]
         if not runs:
             empty_fields = [item for item in highlights if item[0] == item[1] == 0]
             runs.append(
@@ -416,7 +452,36 @@ class DocxPreviewRenderer:
                 if empty_fields
                 else "&nbsp;"
             )
-        return f'<p class="docx-preview-paragraph" style="{paragraph_style}">{"".join(runs)}{"".join(floating)}</p>'
+        return (
+            f'<p class="docx-preview-paragraph" style="{paragraph_style}">'
+            f'{"".join(runs)}{"".join(floating)}</p>'
+        )
+
+    def _following_rule_width_px(self, paragraph: etree._Element) -> float | None:
+        """Width of a centered rule drawn on the next empty paragraph, in preview pixels."""
+        nxt = paragraph.getnext()
+        if nxt is None or nxt.tag != f"{{{W}}}p" or self._paragraph_text(nxt).strip():
+            return None
+        ppr = nxt.find("w:pPr", NS)
+        if ppr is None:
+            return None
+        border = ppr.find("w:pBdr/w:bottom", NS)
+        if border is None or border.get(f"{{{W}}}val") in {None, "nil", "none"}:
+            return None
+        indent = ppr.find("w:ind", NS)
+        left = right = 0
+        if indent is not None:
+            left = _parse_optional_ooxml_int(
+                indent.get(f"{{{W}}}left") or indent.get(f"{{{W}}}start")
+            ) or 0
+            right = _parse_optional_ooxml_int(
+                indent.get(f"{{{W}}}right") or indent.get(f"{{{W}}}end")
+            ) or 0
+        content = getattr(self, "_content_width_px", 0)
+        width = content - (left + right) / 15
+        if width < 78:
+            return None
+        return width
 
     def _paragraph_child(
         self,
@@ -604,17 +669,29 @@ class DocxPreviewRenderer:
                 f'<textarea class="docx-form-field docx-form-field-area" data-field-id="{escape(field_id)}" '
                 f'aria-label="{escape(label)}" title="{escape(label)}" style="height:120px"></textarea>'
             )
-        # Keep the source line's approximate width so the control reads like a
-        # blank in the original document instead of repeating its label inside it.
-        width = min(280, max(78, (source_length or len(label)) * 7))
+        # A blank that is the whole paragraph (signer name, issuing authority) spans
+        # the column. An inline blank sitting above a rule uses that rule's width.
+        full_line = source_length > 0 and source_length == getattr(self, "_paragraph_text_len", -1)
+        on_rule = not full_line and getattr(self, "_rule_width_px", None)
         number_value = bool(
             re.search(r"(?:CMND|CCCD|định danh cá nhân|số điện thoại)", label, flags=re.IGNORECASE)
         )
-        classes = "docx-form-field"
+        if full_line:
+            classes = "docx-form-field docx-form-field-line"
+            style = ""
+        elif on_rule:
+            classes = "docx-form-field docx-form-field-on-rule"
+            style = ""
+        else:
+            # Keep the source line's approximate width so the control reads like a
+            # blank in the original document instead of repeating its label inside it.
+            width = min(280, max(78, (source_length or len(label)) * 7))
+            classes = "docx-form-field"
+            style = f' style="width:{width}px"'
         return (
             f'<input class="{classes}" type="text" data-field-id="{escape(field_id)}" '
             f"{'inputmode="numeric" maxlength="12" ' if number_value else ''}"
-            f'aria-label="{escape(label)}" title="{escape(label)}" style="width:{width}px">'
+            f'aria-label="{escape(label)}" title="{escape(label)}"{style}>'
         )
 
     def _checkbox_control(self, label: str, field_id: str) -> str:

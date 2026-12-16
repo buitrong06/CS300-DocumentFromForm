@@ -164,6 +164,19 @@ export interface PresetTemplateComposition {
   body_sections: BodySectionSpec[];
 }
 
+export interface ComplianceDeviation {
+  path: string;
+  expected: string;
+  actual: string;
+  message: string;
+}
+
+export interface ComplianceReport {
+  preset_id: number;
+  preset_name: string;
+  deviations: ComplianceDeviation[];
+}
+
 export interface TemplateDraft {
   id: number;
   slug: string;
@@ -180,6 +193,7 @@ export interface TemplateDraft {
   published_at: string | null;
   review: FormGeneration | null;
   fields: TemplateFieldView[];
+  compliance?: ComplianceReport | null;
 }
 
 export interface FormattingPresetOption {

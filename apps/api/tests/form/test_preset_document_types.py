@@ -3,6 +3,7 @@
 import json
 from io import BytesIO
 from typing import Any
+from zipfile import ZipFile
 
 import pytest
 from docx import Document
@@ -108,6 +109,54 @@ def test_every_document_type_renders_with_its_declared_fields(key: str) -> None:
     assert [p.text for p in footer.cell(0, 1).paragraphs][:2] == ["KT.", "PHÓ HIỆU TRƯỞNG"]
 
 
+def test_generated_frame_shows_dots_and_keeps_the_field_key_in_a_bookmark() -> None:
+    source = build("quyet_dinh")
+    with ZipFile(BytesIO(source)) as archive:
+        xml = archive.read("word/document.xml").decode("utf-8")
+    assert "{{" not in xml
+    assert "docfill_field_so_ky_hieu_" in xml
+    assert "docfill_field_noi_nhan_" in xml
+    assert "docfill_field_ho_ten_" in xml
+    frame = Document(BytesIO(source))
+    paragraphs = list(frame.paragraphs)
+    subject_index = next(
+        index for index, paragraph in enumerate(paragraphs) if paragraph.text.startswith("Về việc")
+    )
+    assert paragraphs[subject_index].text.count("…") > 4
+    rule = paragraphs[subject_index + 1]
+    rule_properties = rule._p.pPr
+    assert rule_properties is not None
+    assert rule_properties.find(qn("w:pBdr")) is not None
+
+    document = fill(
+        "quyet_dinh",
+        {
+            "so_ky_hieu": "12/QĐ-T",
+            "noi_nhan": rich("- Lưu: VT."),
+            "ho_ten": "Nguyễn Văn A",
+            "noi_dung": rich("Nội dung quyết định."),
+        },
+    )
+    header = "\n".join(
+        paragraph.text
+        for row in document.tables[0].rows
+        for cell in row.cells
+        for paragraph in cell.paragraphs
+    )
+    footer = "\n".join(
+        paragraph.text
+        for row in document.tables[1].rows
+        for cell in row.cells
+        for paragraph in cell.paragraphs
+    )
+    body = "\n".join(paragraph.text for paragraph in document.paragraphs)
+    assert "Số: 12/QĐ-T" in header
+    assert "Nguyễn Văn A" in footer
+    assert "- Lưu: VT." in footer
+    assert "Nội dung quyết định." in body
+    assert "docfill_field_" not in document.element.xml
+
+
 def test_document_types_differ_in_the_blocks_they_contain() -> None:
     expectations = {
         "quyet_dinh": ("tham_quyen_ban_hanh", "can_cu", "theo_de_nghi", "noi_dung"),
@@ -125,8 +174,9 @@ def test_document_types_differ_in_the_blocks_they_contain() -> None:
 
 def test_blocks_follow_the_preset_layout_numbers() -> None:
     document = Document(BytesIO(build("cong_van")))
-    paragraphs = {p.text: p for p in document.paragraphs}
-    recipient = paragraphs["Kính gửi: {{kinh_gui}}"]
+    recipient = next(
+        paragraph for paragraph in document.paragraphs if paragraph.text.startswith("Kính gửi:")
+    )
     assert recipient.paragraph_format.left_indent is not None
     assert round(recipient.paragraph_format.left_indent.mm) == 25  # recipients_top.indent_left
     title = Document(BytesIO(build("to_trinh"))).paragraphs[0]

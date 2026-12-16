@@ -29,6 +29,8 @@ V = "urn:schemas-microsoft-com:vml"
 NS = {"w": W, "v": V}
 SAFE_XML_PARSER = etree.XMLParser(resolve_entities=False, no_network=True)
 MARKER_RE = re.compile(r"\{\{\s*([^{}\n]{1,120}?)\s*\}\}")
+# Preset frames hide the field key here and show a dotted blank instead.
+FIELD_BOOKMARK_RE = re.compile(r"^docfill_field_([a-z][a-z0-9_]{0,40})_(\d+)$")
 UNDERSCORE_RE = re.compile(r"_{3,}")
 # A lone "…" is a blank only after a label colon or "ngày/tháng/năm"; elsewhere ("thu nhập, …")
 # it is the prose ellipsis.
@@ -88,6 +90,7 @@ class DocxAnalyzer:
     def analyze(self, payload: bytes, filename: str) -> FormGeneration:
         if not payload.startswith(b"PK"):
             raise DocxAnalysisError("Only .docx files are supported")
+        self._field_spans: dict[str, list[tuple[int, int, str]]] = {}
         try:
             parts = read_safe_docx_parts(payload)
             document = etree.fromstring(parts["word/document.xml"], SAFE_XML_PARSER)
@@ -240,6 +243,7 @@ class DocxAnalyzer:
     ) -> tuple[str, list[CommentAnchor]]:
         text_parts: list[str] = []
         active: dict[str, int] = {}
+        open_fields: dict[str, tuple[int, str]] = {}
         anchors: list[CommentAnchor] = []
         for node in paragraph.iter():
             if node.tag == f"{{{W}}}commentRangeStart":
@@ -254,6 +258,18 @@ class DocxAnalyzer:
                             comment_id, block_id, active.pop(comment_id), len("".join(text_parts))
                         )
                     )
+            elif node.tag == f"{{{W}}}bookmarkStart":
+                bookmark_id = node.get(f"{{{W}}}id")
+                matched = FIELD_BOOKMARK_RE.fullmatch(node.get(f"{{{W}}}name", ""))
+                if bookmark_id is not None and matched is not None:
+                    open_fields[bookmark_id] = (len("".join(text_parts)), matched.group(1))
+            elif node.tag == f"{{{W}}}bookmarkEnd":
+                bookmark_id = node.get(f"{{{W}}}id")
+                if bookmark_id is not None and bookmark_id in open_fields:
+                    start, key = open_fields.pop(bookmark_id)
+                    end = len("".join(text_parts))
+                    if end > start:
+                        self._field_spans.setdefault(block_id, []).append((start, end, key))
             elif node.tag == f"{{{W}}}t":
                 text_parts.append(node.text or "")
             elif node.tag == f"{{{W}}}tab":
@@ -326,6 +342,19 @@ class DocxAnalyzer:
                     )
                     self._merge_or_append(candidates, by_label, candidate, allow_merge=False)
                     continue
+            named_blanks = self._field_spans.get(block.id, [])
+            if named_blanks:
+                for start, end, key in named_blanks:
+                    label = self._normal_label(key)
+                    candidate = self._new_candidate(
+                        block, start, end, label, DetectionMethod.MARKER, 0.99
+                    )
+                    candidate.evidence.append(
+                        "Dotted blank; the field key is stored in a hidden bookmark."
+                    )
+                    self._attach_comments(candidate, comment_by_block.get(block.id, []))
+                    self._merge_or_append(candidates, by_label, candidate, allow_merge=True)
+                continue
             marker_found = False
             for match in MARKER_RE.finditer(block.text):
                 marker_found = True
