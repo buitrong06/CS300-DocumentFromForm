@@ -46,7 +46,7 @@ export function SubmissionsTabMock({ taskId }: { taskId: EntityId }) {
 
   return (
     <section aria-label="Lịch sử bài nộp">
-      <div className="app-toolbar">
+      <div className="fapp-toolbar">
         <h2>Bài nộp của công việc #{taskId}</h2>
         <MockBadge label={data?.mock_label} />
       </div>
@@ -59,7 +59,7 @@ export function SubmissionsTabMock({ taskId }: { taskId: EntityId }) {
       {note && <p role="alert">{note}</p>}
 
       {!loading && !error && (
-        <table className="app-table">
+        <table className="fapp-table">
           <thead>
             <tr>
               <th scope="col">Mã bài nộp</th>
@@ -77,7 +77,7 @@ export function SubmissionsTabMock({ taskId }: { taskId: EntityId }) {
                   <td>
                     <button
                       type="button"
-                      className="app-btn app-btn-ghost"
+                      className="fapp-btn fapp-btn-ghost"
                       onClick={() => setSelectedId(row.id)}
                     >
                       {row.public_code}
@@ -89,9 +89,9 @@ export function SubmissionsTabMock({ taskId }: { taskId: EntityId }) {
                     <span className={chip.className}>{chip.label}</span>
                   </td>
                   <td>
-                    <div className="app-toolbar">
+                    <div className="fapp-toolbar">
                       <Link
-                        className="app-btn app-btn-secondary app-btn-sm"
+                        className="fapp-btn fapp-btn-secondary fapp-btn-sm"
                         to={`/app/tasks/${taskId}/submissions/${row.id}`}
                       >
                         Mở
@@ -100,14 +100,14 @@ export function SubmissionsTabMock({ taskId }: { taskId: EntityId }) {
                         <>
                           <button
                             type="button"
-                            className="app-btn app-btn-primary app-btn-sm"
+                            className="fapp-btn fapp-btn-primary fapp-btn-sm"
                             onClick={() => decide(row.id, "approved")}
                           >
                             Duyệt
                           </button>
                           <button
                             type="button"
-                            className="app-btn app-btn-secondary app-btn-sm"
+                            className="fapp-btn fapp-btn-secondary fapp-btn-sm"
                             onClick={() => decide(row.id, "revision_requested")}
                           >
                             Yêu cầu sửa
@@ -124,19 +124,19 @@ export function SubmissionsTabMock({ taskId }: { taskId: EntityId }) {
       )}
 
       {selected && (
-        <div className="app-card">
-          <div className="app-toolbar">
+        <div className="fapp-card">
+          <div className="fapp-toolbar">
             <strong>{selected.public_code}</strong>
             <span className={decisionChip(selected.decision).className}>
               {decisionChip(selected.decision).label}
             </span>
           </div>
-          <p className="app-section-help">
+          <p className="fapp-section-help">
             {selected.submitter_name} nộp lúc{" "}
             {new Date(selected.submitted_at).toLocaleString("vi-VN")}
           </p>
           <Link
-            className="app-btn app-btn-secondary app-btn-sm"
+            className="fapp-btn fapp-btn-secondary fapp-btn-sm"
             to={`/app/tasks/${taskId}/submissions/${selected.id}`}
           >
             Xem chi tiết bài nộp

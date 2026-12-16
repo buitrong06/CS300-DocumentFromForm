@@ -153,7 +153,7 @@ function TypeDetail({ preset, type }: { preset: PresetDetail; type: PresetDocume
           </p>
         </div>
         <Link
-          className="app-btn app-btn-primary"
+          className="fapp-btn fapp-btn-primary"
           to={`/app/forms/new?preset=${preset.id}&type=${encodeURIComponent(type.key)}`}
         >
           Tạo Mẫu biểu từ loại này
@@ -332,7 +332,7 @@ export function PresetDetailPage() {
             {preset.is_builtin ? " · có sẵn" : " · của bạn"}
           </p>
         </div>
-        <Link className="app-btn app-btn-primary" to={`/app/forms/new?preset=${preset.id}`}>
+        <Link className="fapp-btn fapp-btn-primary" to={`/app/forms/new?preset=${preset.id}`}>
           Tạo Mẫu biểu từ preset
         </Link>
       </div>
@@ -350,7 +350,7 @@ export function PresetDetailPage() {
           </button>
         ))}
       </div>
-      <div className="app-card" role="tabpanel">
+      <div className="fapp-card" role="tabpanel">
         {tab === "page" && <PageTab preset={preset} />}
         {tab === "styles" && <StylesTab preset={preset} />}
         {tab === "rules" && <RulesTab preset={preset} />}

@@ -21,29 +21,35 @@
   gap: 10px;
 }
 
-.tsk-filter-row select.app-input {
+.tsk-filter-row select.fapp-input {
   width: auto;
   min-width: 190px;
 }
 
-.tsk-filter-row .app-input[type="search"] {
+.tsk-filter-row .fapp-input[type="search"] {
   flex: 1 1 240px;
   min-width: 200px;
 }
 
-/* Column-wise paging: the left column holds the first five rows and the right
-   column the rest. When a page has five rows or fewer the right column is
-   empty; hide it and let the left column take the full width. Do NOT re-flow
-   the left column into a row-major grid — that breaks the column-wise order. */
-.tsk-page .app-two-column-list:has(> ul.app-column:nth-child(2):empty) {
+/* Collapse empty 2nd column wrapper when <= 5 items; if 2-5 items exist, lay them out in 2 equal columns. */
+.tsk-page .fapp-two-column-list:has(> ul.fapp-column:nth-child(2):empty) {
   grid-template-columns: 1fr;
 }
 
-.tsk-page .app-two-column-list > ul.app-column:empty {
+.tsk-page .fapp-two-column-list > ul.fapp-column:empty {
   display: none;
 }
 
-.tsk-filter-row > .app-pager {
+@media (min-width: 1025px) {
+  .tsk-page .fapp-two-column-list:has(> ul.fapp-column:nth-child(2):empty) > ul.fapp-column:first-child:has(> li:nth-child(2)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+    align-items: stretch;
+  }
+}
+
+.tsk-filter-row > .fapp-pager {
   margin-left: auto;
 }
 
@@ -128,7 +134,7 @@
   gap: 14px;
 }
 
-.tsk-detail-shell .app-back {
+.tsk-detail-shell .fapp-back {
   margin-bottom: 0;
   align-self: flex-start;
 }
@@ -140,7 +146,7 @@
   flex-wrap: wrap;
 }
 
-.tsk-detail-shell .app-status {
+.tsk-detail-shell .fapp-status {
   display: inline-flex;
   align-items: center;
   padding: 3px 10px;
@@ -279,7 +285,7 @@
   color: #b91c1c;
 }
 
-.tsk-progress-card .app-row-item {
+.tsk-progress-card .fapp-row-item {
   display: block;
 }
 

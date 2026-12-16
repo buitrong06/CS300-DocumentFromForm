@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 const TASKS = [
-  { name: 'Đăng ký tên định danh', assignee: 'Nguyễn Minh Anh', due: '29/11 · 18:00', status: 'Đang làm', chip: 'app-chip-violet', bundle: '3 tệp', to: '/app/tasks/fill' },
-  { name: 'Tờ khai CC01', assignee: 'Trần Minh', due: '30/11 · 18:00', status: 'Nộp lỗi', chip: 'app-chip-red', bundle: '2 tệp', to: '/app/tasks/check' },
-  { name: 'Mẫu tờ trình chung', assignee: 'Lê Hà', due: '02/12 · 18:00', status: 'Chờ nộp', chip: 'app-chip-yellow', bundle: '3 tệp', to: '/app/tasks/fill' },
+  { name: 'Đăng ký tên định danh', assignee: 'Nguyễn Minh Anh', due: '29/11 · 18:00', status: 'Đang làm', chip: 'fapp-chip-violet', bundle: '3 tệp', to: '/app/tasks/fill' },
+  { name: 'Tờ khai CC01', assignee: 'Trần Minh', due: '30/11 · 18:00', status: 'Nộp lỗi', chip: 'fapp-chip-red', bundle: '2 tệp', to: '/app/tasks/check' },
+  { name: 'Mẫu tờ trình chung', assignee: 'Lê Hà', due: '02/12 · 18:00', status: 'Chờ nộp', chip: 'fapp-chip-yellow', bundle: '3 tệp', to: '/app/tasks/fill' },
 ];
 
 const TABS = ['Tất cả', 'Đang làm', 'Chờ nộp', 'Cần xử lý'] as const;
@@ -22,12 +22,12 @@ export function TaskTrackScreen() {
   return (
     <>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-        <div className="app-actions">
+        <div className="fapp-actions">
           {TABS.map((t) => (
             <button
               key={t}
               type="button"
-              className={`app-chip ${tab === t ? 'app-chip-violet' : 'app-chip-gray'}`}
+              className={`fapp-chip ${tab === t ? 'fapp-chip-violet' : 'fapp-chip-gray'}`}
               style={{ border: 'none', cursor: 'pointer' }}
               onClick={() => setTab(t)}
             >
@@ -35,13 +35,13 @@ export function TaskTrackScreen() {
             </button>
           ))}
         </div>
-        <div className="app-actions">
-          <Link to="/app/inbox" className="app-btn app-btn-secondary">Trao đổi</Link>
-          <Link to="/app/tasks/assign" className="app-btn app-btn-primary">Giao việc mới</Link>
+        <div className="fapp-actions">
+          <Link to="/app/inbox" className="fapp-btn fapp-btn-secondary">Trao đổi</Link>
+          <Link to="/app/tasks/assign" className="fapp-btn fapp-btn-primary">Giao việc mới</Link>
         </div>
       </div>
 
-      <div className="app-card">
+      <div className="fapp-card">
         <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr 1fr 120px 100px', gap: 12, paddingBottom: 12, borderBottom: '1px solid #eef2f7', fontSize: 12, fontWeight: 700, color: '#64748b' }}>
           <span>Công việc</span>
           <span>Người nhận</span>
@@ -50,7 +50,7 @@ export function TaskTrackScreen() {
           <span>Bộ tài liệu</span>
         </div>
 
-        <div className="app-row-list">
+        <div className="fapp-row-list">
           {visible.map((t) => (
             <div
               key={t.name}
@@ -59,15 +59,15 @@ export function TaskTrackScreen() {
               <Link to={t.to} style={{ fontWeight: 600, color: '#111827', textDecoration: 'none' }}>{t.name}</Link>
               <span style={{ fontSize: 13.5, color: '#475569' }}>{t.assignee}</span>
               <span style={{ fontSize: 13.5, color: '#475569' }}>{t.due}</span>
-              <span><span className={`app-chip ${t.chip}`}>{t.status}</span></span>
+              <span><span className={`fapp-chip ${t.chip}`}>{t.status}</span></span>
               <span style={{ fontSize: 13, color: '#64748b' }}>{t.bundle}</span>
             </div>
           ))}
         </div>
       </div>
 
-      <div className="app-footer-bar">
-        <Link to="/app/forms" className="app-btn app-btn-secondary">Xem biểu mẫu</Link>
+      <div className="fapp-footer-bar">
+        <Link to="/app/forms" className="fapp-btn fapp-btn-secondary">Xem biểu mẫu</Link>
       </div>
     </>
   );

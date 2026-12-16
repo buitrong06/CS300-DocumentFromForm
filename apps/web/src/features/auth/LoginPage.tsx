@@ -86,15 +86,15 @@ export function LoginPage() {
   return (
     <AuthLayout>
       <form
-        className="app-card"
+        className="fapp-card"
         style={{ width: "100%", maxWidth: 420 }}
         onSubmit={onSubmit}
         noValidate
       >
-          <h1 className="app-heading" style={{ fontSize: 26 }}>
+          <h1 className="fapp-heading" style={{ fontSize: 26 }}>
             Đăng nhập
           </h1>
-          <p className="app-subheading" style={{ marginBottom: 24 }}>
+          <p className="fapp-subheading" style={{ marginBottom: 24 }}>
             Đăng nhập để làm việc trong workspace của bạn.
           </p>
 
@@ -132,13 +132,13 @@ export function LoginPage() {
             </div>
           )}
 
-          <div className="app-field-group">
-            <label className="app-field-label" htmlFor="login-email">
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="login-email">
               Email
             </label>
             <input
               id="login-email"
-              className="app-input"
+              className="fapp-input"
               type="email"
               autoComplete="email"
               placeholder="ban@donvi.gov.vn"
@@ -151,7 +151,7 @@ export function LoginPage() {
             )}
           </div>
 
-          <div className="app-field-group">
+          <div className="fapp-field-group">
             <div
               style={{
                 display: "flex",
@@ -159,7 +159,7 @@ export function LoginPage() {
                 alignItems: "baseline",
               }}
             >
-              <label className="app-field-label" htmlFor="login-pw">
+              <label className="fapp-field-label" htmlFor="login-pw">
                 Mật khẩu
               </label>
               <Link
@@ -171,7 +171,7 @@ export function LoginPage() {
             </div>
             <input
               id="login-pw"
-              className="app-input"
+              className="fapp-input"
               type="password"
               autoComplete="current-password"
               placeholder="Tối thiểu 6 ký tự"
@@ -187,7 +187,7 @@ export function LoginPage() {
           <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 24 }}>
             <button
               type="submit"
-              className="app-btn app-btn-primary"
+              className="fapp-btn fapp-btn-primary"
               disabled={isFormLocked}
             >
               {isSubmitting ? "Đang đăng nhập…" : "Đăng nhập"}
@@ -195,7 +195,7 @@ export function LoginPage() {
 
             <button
               type="button"
-              className="app-btn app-btn-secondary"
+              className="fapp-btn fapp-btn-secondary"
               disabled={isFormLocked}
               onClick={() => void handleGoogleSignIn()}
             >
@@ -205,7 +205,7 @@ export function LoginPage() {
             {mode === "dev" && (
               <button
                 type="button"
-                className="app-btn app-btn-secondary"
+                className="fapp-btn fapp-btn-secondary"
                 onClick={() => navigate(redirectTarget, { replace: true })}
               >
                 Vào nhanh chế độ Dev

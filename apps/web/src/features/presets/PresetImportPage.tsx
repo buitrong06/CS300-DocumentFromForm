@@ -274,16 +274,16 @@ export function PresetImportPage() {
         <Link className="preset-link" to="/app/presets">
           ← Thư viện preset
         </Link>
-        <div className="app-section-title" style={{ marginTop: 8 }}>
+        <div className="fapp-section-title" style={{ marginTop: 8 }}>
           Import preset từ DOCX mẫu
         </div>
-        <p className="app-section-help">
+        <p className="fapp-section-help">
           Hệ thống đọc trang, phông chữ, cỡ chữ và giãn dòng trực tiếp từ file. Bạn kiểm tra từng
           giá trị, đặt tên rồi lưu vào thư viện. Không dùng LLM ở bước này.
         </p>
       </div>
 
-      <form className="app-card preset-upload" onSubmit={read}>
+      <form className="fapp-card preset-upload" onSubmit={read}>
         <label className="preset-field">
           <span>File DOCX mẫu</span>
           <input
@@ -294,7 +294,7 @@ export function PresetImportPage() {
             }
           />
         </label>
-        <button className="app-btn app-btn-primary" type="submit" disabled={!file || reading}>
+        <button className="fapp-btn fapp-btn-primary" type="submit" disabled={!file || reading}>
           {reading ? "Đang đọc…" : "Đọc định dạng"}
         </button>
       </form>
@@ -307,7 +307,7 @@ export function PresetImportPage() {
 
       {imported && core && (
         <form className="preset-page" onSubmit={save}>
-          <div className="app-card">
+          <div className="fapp-card">
             <strong>
               Đã đọc {imported.detected_roles.length} vai trò từ {imported.filename}
             </strong>
@@ -320,7 +320,7 @@ export function PresetImportPage() {
             </p>
           </div>
 
-          <div className="app-card preset-form-grid">
+          <div className="fapp-card preset-form-grid">
             <label className="preset-field">
               <span>Tên preset</span>
               <input
@@ -347,7 +347,7 @@ export function PresetImportPage() {
             </label>
           </div>
 
-          <div className="app-card">
+          <div className="fapp-card">
             <div className="preset-title">Trang và phông chữ</div>
             {pageAndFontFlags.length > 0 && (
               <ul className="preset-outline">
@@ -415,7 +415,7 @@ export function PresetImportPage() {
             </div>
           </div>
 
-          <div className="app-card">
+          <div className="fapp-card">
             <div className="preset-title">Kiểu chữ theo vai trò</div>
             <p className="preset-muted">
               Mỗi dòng ghi đoạn trong file mà giá trị được đọc ra. Dòng “Không chắc” nên được kiểm
@@ -551,7 +551,7 @@ export function PresetImportPage() {
                       <button
                         key={role}
                         type="button"
-                        className="app-btn app-btn-sm"
+                        className="fapp-btn fapp-btn-sm"
                         onClick={() => addManualRole(role)}
                       >
                         + {roleLabel(role)}
@@ -562,7 +562,7 @@ export function PresetImportPage() {
             )}
           </div>
 
-          <div className="app-card">
+          <div className="fapp-card">
             <div className="preset-title">Quy tắc chưa hỗ trợ</div>
             <ul className="preset-outline">
               {imported.unsupported.map((item) => (
@@ -571,7 +571,7 @@ export function PresetImportPage() {
             </ul>
           </div>
 
-          <div className="app-card">
+          <div className="fapp-card">
             <div className="preset-title">Dựng thử</div>
             <label className="preset-field" style={{ maxWidth: 280 }}>
               <span>Loại văn bản</span>
@@ -607,7 +607,7 @@ export function PresetImportPage() {
             </div>
           )}
           <div>
-            <button className="app-btn app-btn-primary" type="submit" disabled={saving || !name.trim()}>
+            <button className="fapp-btn fapp-btn-primary" type="submit" disabled={saving || !name.trim()}>
               {saving ? "Đang lưu…" : "Lưu preset vào thư viện"}
             </button>
           </div>

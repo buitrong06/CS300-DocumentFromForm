@@ -5,7 +5,7 @@ import type {
   AssignmentView, CommentMentionInput, EntityId, MentionType, TaskCommentView,
 } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
-import { useDemoMode } from "../../app/demoMode";
+import { useDemoMode } from "../../figma-app/demoMode";
 import { TaskDiscussionMock } from "./TaskDiscussion.mock";
 import { WorkspaceSignIn } from "./WorkspaceSignIn";
 import { createTaskComment, listMentionOptions, listTaskComments, type MentionOption } from "./api";
@@ -80,7 +80,7 @@ function TaskDiscussionReal({
         <div className="dsc-alert-card" role="alert">
           <p>
             Mã phân công không hợp lệ.{" "}
-            <Link className="app-back" to={`?${sharedParams}`}>
+            <Link className="fapp-back" to={`?${sharedParams}`}>
               Về kênh chung
             </Link>
           </p>
@@ -122,7 +122,7 @@ function TaskDiscussionReal({
         <label className="dsc-channel-control">
           Kênh thảo luận
           <select
-            className="app-input dsc-channel-select"
+            className="fapp-input dsc-channel-select"
             value={assignmentId ?? ""}
             onChange={(event) => {
               const updated = new URLSearchParams(params);
@@ -266,11 +266,11 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
         <div className="dsc-alert-card" role="alert">
           <p>{list.error instanceof Error ? list.error.message : "Không thể tải thảo luận."}</p>
           {list.error instanceof ApiError && list.error.status === 404 ? (
-            <Link className="app-back" to={assignmentId === null ? "/app/tasks" : `/app/tasks/${taskId}?tab=discussion`}>
+            <Link className="fapp-back" to={assignmentId === null ? "/app/tasks" : `/app/tasks/${taskId}?tab=discussion`}>
               {assignmentId === null ? "Về danh sách công việc" : "Về kênh chung"}
             </Link>
           ) : (
-            <button type="button" className="app-btn app-btn-secondary app-btn-sm" onClick={list.reload}>
+            <button type="button" className="fapp-btn fapp-btn-secondary fapp-btn-sm" onClick={list.reload}>
               Tải lại
             </button>
           )}
@@ -335,7 +335,7 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
               <div className="dsc-load-more">
                 <button
                   type="button"
-                  className="app-btn app-btn-secondary app-btn-sm"
+                  className="fapp-btn fapp-btn-secondary fapp-btn-sm"
                   disabled={list.loadingMore}
                   onClick={() => void list.loadMore()}
                 >
@@ -357,7 +357,7 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
                 <textarea
                   id={composerId}
                   ref={textarea}
-                  className="app-input dsc-textarea"
+                  className="fapp-input dsc-textarea"
                   disabled={pending}
                   placeholder="Nhập nội dung trao đổi…"
                   value={body}
@@ -374,7 +374,7 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
               <div className="dsc-composer-actions">
                 <button
                   type="button"
-                  className="app-btn app-btn-secondary app-btn-sm"
+                  className="fapp-btn fapp-btn-secondary fapp-btn-sm"
                   disabled={pending}
                   aria-expanded={showPicker}
                   onClick={() => setShowPicker(!showPicker)}
@@ -385,7 +385,7 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
                   {!mustCheckHistory ? (
                     <button
                       type="submit"
-                      className="app-btn app-btn-primary app-btn-sm"
+                      className="fapp-btn fapp-btn-primary fapp-btn-sm"
                       disabled={pending || !body.trim()}
                     >
                       {pending ? "Đang gửi…" : "Gửi bình luận"}
@@ -393,7 +393,7 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
                   ) : (
                     <button
                       type="button"
-                      className="app-btn app-btn-primary app-btn-sm"
+                      className="fapp-btn fapp-btn-primary fapp-btn-sm"
                       disabled={pending}
                       onClick={() => void checkHistory()}
                     >
@@ -440,7 +440,7 @@ function MentionPicker({ taskId, assignmentId, onChoose }: {
           <label className="dsc-mention-field">
             Loại nhắc đến
             <select
-              className="app-input"
+              className="fapp-input"
               value={type}
               onChange={(event) => setType(event.target.value === "submission" ? "submission" : "field")}
             >
@@ -453,7 +453,7 @@ function MentionPicker({ taskId, assignmentId, onChoose }: {
           Tìm {type === "field" ? "trường" : "bài nộp"}
           <input
             type="search"
-            className="app-input"
+            className="fapp-input"
             placeholder={type === "field" ? "Nhập tên trường…" : "Nhập mã bài nộp…"}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -464,7 +464,7 @@ function MentionPicker({ taskId, assignmentId, onChoose }: {
       {Boolean(list.error) && (
         <p className="dsc-feedback is-error" role="alert">
           Không thể tải gợi ý.{" "}
-          <button type="button" className="app-btn app-btn-secondary app-btn-sm" onClick={list.reload}>
+          <button type="button" className="fapp-btn fapp-btn-secondary fapp-btn-sm" onClick={list.reload}>
             Thử lại
           </button>
         </p>
@@ -488,7 +488,7 @@ function MentionPicker({ taskId, assignmentId, onChoose }: {
       {list.page?.next_cursor && (
         <button
           type="button"
-          className="app-btn app-btn-secondary app-btn-sm"
+          className="fapp-btn fapp-btn-secondary fapp-btn-sm"
           disabled={list.loadingMore}
           onClick={() => void list.loadMore()}
         >

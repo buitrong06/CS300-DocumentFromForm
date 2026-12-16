@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 
-import { useDemoMode } from "../../app/demoMode";
+import { useDemoMode } from "../../figma-app/demoMode";
 import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 
 import type {
@@ -36,10 +36,10 @@ const ASSIGNMENT_STATUS_LABEL: Record<AssignmentStatus, string> = {
 
 function statusToneClass(status: AssignmentStatus, overdue = false): string {
   if (overdue || status === "revision_needed" || status === "cancelled") {
-    return "app-status app-status-red";
+    return "fapp-status fapp-status-red";
   }
-  if (status === "approved") return "app-status app-status-green";
-  return "app-status app-status-gray";
+  if (status === "approved") return "fapp-status fapp-status-green";
+  return "fapp-status fapp-status-gray";
 }
 
 type TaskTab = "overview" | "submissions" | "subtasks" | "apply" | "discussion";
@@ -119,7 +119,7 @@ export function TaskDetailPage() {
   }, [loadData]);
 
   const backToMyTasks = (
-    <Link className="app-back" to={backState?.backTo ?? "/app/tasks"}>
+    <Link className="fapp-back" to={backState?.backTo ?? "/app/tasks"}>
       ← {backState?.backLabel ?? "Việc của tôi"}
     </Link>
   );
@@ -200,7 +200,7 @@ export function TaskDetailPage() {
   return (
     <section className="tsk-detail-shell" aria-label="Chi tiết công việc">
       {backToMyTasks}
-      <div role="tablist" aria-label="Mục công việc" className="app-toolbar tsk-tabs">
+      <div role="tablist" aria-label="Mục công việc" className="fapp-toolbar tsk-tabs">
         {allowedTabs.map((tab) => (
           <button
             key={tab.id}
@@ -209,8 +209,8 @@ export function TaskDetailPage() {
             aria-selected={activeTab === tab.id}
             className={
               activeTab === tab.id
-                ? "app-btn app-btn-primary app-btn-sm"
-                : "app-btn app-btn-ghost app-btn-sm"
+                ? "fapp-btn fapp-btn-primary fapp-btn-sm"
+                : "fapp-btn fapp-btn-ghost fapp-btn-sm"
             }
             onClick={() =>
               setSearchParams(tab.id === "overview" ? {} : { tab: tab.id }, { state: location.state })
@@ -237,8 +237,8 @@ export function TaskDetailPage() {
                 <span
                   className={
                     detail.task.status === "active"
-                      ? "app-status app-status-green"
-                      : "app-status app-status-red"
+                      ? "fapp-status fapp-status-green"
+                      : "fapp-status fapp-status-red"
                   }
                 >
                   {detail.task.status === "active" ? "Đang hoạt động" : "Đã hủy"}
@@ -248,7 +248,7 @@ export function TaskDetailPage() {
               {detail.capabilities.can_cancel && (
                 <button
                   type="button"
-                  className="app-btn app-btn-danger"
+                  className="fapp-btn fapp-btn-danger"
                   disabled={busyAction || demoMode}
                   onClick={() => void handleCancelTask()}
                 >
@@ -301,13 +301,13 @@ export function TaskDetailPage() {
                     {ASSIGNMENT_STATUS_LABEL[detail.my_assignment.status]}
                   </span>
                   {detail.my_assignment.overdue && (
-                    <span className="app-status app-status-red">Quá hạn</span>
+                    <span className="fapp-status fapp-status-red">Quá hạn</span>
                   )}
                 </div>
               </div>
               {detail.my_assignment.draft_id !== null && (
                 <Link
-                  className="app-btn app-btn-primary"
+                  className="fapp-btn fapp-btn-primary"
                   to={`/app/drafts/${detail.my_assignment.draft_id}`}
                 >
                   Mở bản nháp
@@ -345,14 +345,14 @@ export function TaskDetailPage() {
                 </span>
               </div>
 
-              <ul className="app-row-list">
+              <ul className="fapp-row-list">
                 {progress.assignments.map((item) => {
                   const canMutateRow =
                     detail.capabilities.can_cancel &&
                     item.status !== "approved" &&
                     item.status !== "cancelled";
                   return (
-                    <li key={item.id} className="app-row-item">
+                    <li key={item.id} className="fapp-row-item">
                       <div className="tsk-recipient-row">
                         <div className="tsk-recipient-info">
                           <strong>{item.assignee_display_name}</strong>
@@ -360,14 +360,14 @@ export function TaskDetailPage() {
                             {ASSIGNMENT_STATUS_LABEL[item.status]}
                           </span>
                           {item.overdue && (
-                            <span className="app-status app-status-red">Quá hạn</span>
+                            <span className="fapp-status fapp-status-red">Quá hạn</span>
                           )}
                         </div>
                         {canMutateRow && (
-                          <span className="app-toolbar">
+                          <span className="fapp-toolbar">
                             <button
                               type="button"
-                              className="app-btn app-btn-danger app-btn-sm"
+                              className="fapp-btn fapp-btn-danger fapp-btn-sm"
                               disabled={busyAction || demoMode}
                               onClick={() => void handleCancelAssignment(item.id)}
                             >
@@ -375,7 +375,7 @@ export function TaskDetailPage() {
                             </button>
                             <button
                               type="button"
-                              className="app-btn app-btn-secondary app-btn-sm"
+                              className="fapp-btn fapp-btn-secondary fapp-btn-sm"
                               disabled={busyAction || demoMode}
                               onClick={() => {
                                 setReassignTargetId(item.id);
@@ -396,7 +396,7 @@ export function TaskDetailPage() {
                 <div className="tsk-reassign-box">
                   <h4>Giao lại phân công #{reassignTargetId}</h4>
                   <select
-                    className="app-input"
+                    className="fapp-input"
                     aria-label="Chọn người nhận mới"
                     value={newAssigneeId}
                     onChange={(e) => setNewAssigneeId(e.target.value)}
@@ -410,7 +410,7 @@ export function TaskDetailPage() {
                   </select>
                   <button
                     type="button"
-                    className="app-btn app-btn-primary app-btn-sm"
+                    className="fapp-btn fapp-btn-primary fapp-btn-sm"
                     disabled={busyAction || demoMode || !newAssigneeId}
                     onClick={() => void handleReassignSubmit()}
                   >
@@ -418,7 +418,7 @@ export function TaskDetailPage() {
                   </button>
                   <button
                     type="button"
-                    className="app-btn app-btn-ghost app-btn-sm"
+                    className="fapp-btn fapp-btn-ghost fapp-btn-sm"
                     onClick={() => setReassignTargetId(null)}
                   >
                     Đóng

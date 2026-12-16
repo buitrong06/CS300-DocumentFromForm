@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ExtractedFieldItem, FillDocumentValues } from '../state';
-import { DocumentPreviewCard } from '../DocumentPreviewCard';
+import { DocumentPreviewCard } from '../components/DocumentPreviewCard';
 
 interface FieldConfigScreenProps {
   fields: ExtractedFieldItem[];
@@ -30,11 +30,11 @@ export function FieldConfigScreen({ fields, onUpdateField, previewValues }: Fiel
     <>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
         <div style={{ fontSize: 15, fontWeight: 600, color: '#111827' }}>Bản khai đăng ký tên định danh</div>
-        <div className="app-actions">
-          <span className="app-chip app-chip-gray">{fields.length}/8 hiển thị</span>
+        <div className="fapp-actions">
+          <span className="fapp-chip fapp-chip-gray">{fields.length}/8 hiển thị</span>
           <button
             type="button"
-            className="app-btn app-btn-secondary app-btn-sm"
+            className="fapp-btn fapp-btn-secondary fapp-btn-sm"
             onClick={() => setShowPreview((p) => !p)}
           >
             {showPreview ? 'Ẩn xem trước' : 'Xem trước tài liệu'}
@@ -42,10 +42,10 @@ export function FieldConfigScreen({ fields, onUpdateField, previewValues }: Fiel
         </div>
       </div>
 
-      <div className="app-two-col-wide">
+      <div className="fapp-two-col-wide">
         {/* Field list */}
-        <div className="app-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="app-section-title">Trường đã phát hiện</div>
+        <div className="fapp-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="fapp-section-title">Trường đã phát hiện</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {fields.map((f) => (
               <div
@@ -54,7 +54,7 @@ export function FieldConfigScreen({ fields, onUpdateField, previewValues }: Fiel
                 tabIndex={0}
                 onClick={() => setSelectedId(f.id)}
                 onKeyDown={(e) => e.key === 'Enter' && setSelectedId(f.id)}
-                className={`app-proposal-row${selected?.id === f.id ? ' selected' : ''}`}
+                className={`fapp-proposal-row${selected?.id === f.id ? ' selected' : ''}`}
               >
                 <div>
                   <div style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>{f.label}</div>
@@ -70,29 +70,29 @@ export function FieldConfigScreen({ fields, onUpdateField, previewValues }: Fiel
         {showPreview ? (
           <DocumentPreviewCard values={previewValues} title="Xem trước mẫu tài liệu" />
         ) : (
-          <div className="app-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="fapp-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <div className="app-section-title">Cài đặt trường</div>
-              <div className="app-section-help">{selected?.label}</div>
+              <div className="fapp-section-title">Cài đặt trường</div>
+              <div className="fapp-section-help">{selected?.label}</div>
             </div>
 
             {selected && (
               <>
-                <div className="app-field-group">
-                  <label className="app-field-label" htmlFor="cfg-label">Nhãn</label>
+                <div className="fapp-field-group">
+                  <label className="fapp-field-label" htmlFor="cfg-label">Nhãn</label>
                   <input
                     id="cfg-label"
-                    className="app-input"
+                    className="fapp-input"
                     value={selected.label}
                     onChange={(e) => onUpdateField(selected.id, { label: e.target.value })}
                   />
                 </div>
 
-                <div className="app-field-group">
-                  <label className="app-field-label" htmlFor="cfg-type">Kiểu dữ liệu</label>
+                <div className="fapp-field-group">
+                  <label className="fapp-field-label" htmlFor="cfg-type">Kiểu dữ liệu</label>
                   <select
                     id="cfg-type"
-                    className="app-input"
+                    className="fapp-input"
                     value={selected.type}
                     onChange={(e) => {
                       const next = e.target.value as ExtractedFieldItem['type'];
@@ -106,28 +106,28 @@ export function FieldConfigScreen({ fields, onUpdateField, previewValues }: Fiel
                   </select>
                 </div>
 
-                <div className="app-field-group">
-                  <span className="app-field-label">Quy tắc</span>
-                  <div className="app-actions">
+                <div className="fapp-field-group">
+                  <span className="fapp-field-label">Quy tắc</span>
+                  <div className="fapp-actions">
                     <button
                       type="button"
-                      className={`app-chip ${selected.required ? 'app-chip-violet' : 'app-chip-gray'}`}
+                      className={`fapp-chip ${selected.required ? 'fapp-chip-violet' : 'fapp-chip-gray'}`}
                       style={{ border: 'none', cursor: 'pointer' }}
                       onClick={() => onUpdateField(selected.id, { required: !selected.required })}
                     >
                       Bắt buộc
                     </button>
                     {selected.maxLength && (
-                      <span className="app-chip app-chip-gray">Tối đa {selected.maxLength} ký tự</span>
+                      <span className="fapp-chip fapp-chip-gray">Tối đa {selected.maxLength} ký tự</span>
                     )}
                   </div>
                 </div>
 
-                <div className="app-field-group">
-                  <label className="app-field-label" htmlFor="cfg-inst">Hướng dẫn</label>
+                <div className="fapp-field-group">
+                  <label className="fapp-field-label" htmlFor="cfg-inst">Hướng dẫn</label>
                   <input
                     id="cfg-inst"
-                    className="app-input"
+                    className="fapp-input"
                     value={selected.instruction}
                     onChange={(e) => onUpdateField(selected.id, { instruction: e.target.value })}
                   />
@@ -142,9 +142,9 @@ export function FieldConfigScreen({ fields, onUpdateField, previewValues }: Fiel
         )}
       </div>
 
-      <div className="app-footer-bar">
-        <Link to="/app/forms/extract" className="app-btn app-btn-secondary">Quay lại trích xuất</Link>
-        <Link to="/app/forms/checklist" className="app-btn app-btn-primary">Tiếp tục kiểm tra</Link>
+      <div className="fapp-footer-bar">
+        <Link to="/app/forms/extract" className="fapp-btn fapp-btn-secondary">Quay lại trích xuất</Link>
+        <Link to="/app/forms/checklist" className="fapp-btn fapp-btn-primary">Tiếp tục kiểm tra</Link>
       </div>
     </>
   );

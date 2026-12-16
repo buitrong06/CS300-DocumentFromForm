@@ -7,8 +7,8 @@ export const ROLE_LABEL: Record<WorkspaceRole, string> = {
 };
 
 export const ROLE_CHIP: Record<WorkspaceRole, string> = {
-  admin: "app-chip app-chip-violet",
-  member: "app-chip app-chip-gray",
+  admin: "fapp-chip fapp-chip-violet",
+  member: "fapp-chip fapp-chip-gray",
 };
 
 /** Membership role from any payload (unknown values read as the plain member role). */
@@ -42,8 +42,8 @@ export interface MemberStatus {
 /** Demo member status labels ("Đang hoạt động" / "Đã khóa" in the member table). */
 export function memberStatus(isActive: boolean, lockedLabel = "Đã khóa"): MemberStatus {
   return isActive
-    ? { label: "Đang hoạt động", chip: "app-chip app-chip-green" }
-    : { label: lockedLabel, chip: "app-chip app-chip-gray" };
+    ? { label: "Đang hoạt động", chip: "fapp-chip fapp-chip-green" }
+    : { label: lockedLabel, chip: "fapp-chip fapp-chip-gray" };
 }
 
 export function memberCountText(count: number): string {

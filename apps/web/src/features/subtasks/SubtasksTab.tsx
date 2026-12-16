@@ -80,15 +80,15 @@ export function SubtasksTab({ taskId, parentAssignmentId, canCreate }: SubtasksT
   return (
     <section
       aria-label="Việc con"
-      className="app-card app-stack"
+      className="fapp-card fapp-stack"
       data-task-id={taskId}
       data-parent-assignment-id={parentAssignmentId}
     >
-      <div className="app-toolbar-between">
+      <div className="fapp-toolbar-between">
         <h2>Việc con của công việc #{taskId}</h2>
-        <div className="app-toolbar">
+        <div className="fapp-toolbar">
           <select
-            className="app-input"
+            className="fapp-input"
             aria-label="Lọc trạng thái việc con"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as TaskStatus | "all")}
@@ -98,7 +98,7 @@ export function SubtasksTab({ taskId, parentAssignmentId, canCreate }: SubtasksT
             <option value="cancelled">Đã hủy</option>
           </select>
           {canCreate && (
-            <button type="button" className="app-btn app-btn-primary" onClick={() => setShowCreateForm((open) => !open)}>
+            <button type="button" className="fapp-btn fapp-btn-primary" onClick={() => setShowCreateForm((open) => !open)}>
               {showCreateForm ? "Đóng biểu mẫu" : "Tạo việc con"}
             </button>
           )}
@@ -127,11 +127,11 @@ export function SubtasksTab({ taskId, parentAssignmentId, canCreate }: SubtasksT
       ) : items.length === 0 ? (
         <p>Chưa có việc con nào được giao từ phân công này.</p>
       ) : (
-        <ul className="app-task-list">
+        <ul className="fapp-task-list">
           {items.map((subtask) => (
             <li
               key={subtask.id}
-              className="app-task-card"
+              className="fapp-task-card"
             >
               <div>
                 <strong>{subtask.title}</strong>
@@ -141,7 +141,7 @@ export function SubtasksTab({ taskId, parentAssignmentId, canCreate }: SubtasksT
                   {subtask.due_at ? ` · Hạn: ${new Date(subtask.due_at).toLocaleString("vi-VN")}` : ""}
                 </div>
               </div>
-              <Link className="app-btn app-btn-secondary" to={`/app/tasks/${subtask.id}`}>Mở việc con</Link>
+              <Link className="fapp-btn fapp-btn-secondary" to={`/app/tasks/${subtask.id}`}>Mở việc con</Link>
             </li>
           ))}
         </ul>
@@ -152,7 +152,7 @@ export function SubtasksTab({ taskId, parentAssignmentId, canCreate }: SubtasksT
           type="button"
           disabled={loading}
           onClick={() => void loadSubtasks(nextCursor, true)}
-          className="app-btn app-btn-secondary"
+          className="fapp-btn fapp-btn-secondary"
         >
           {loading ? "Đang tải…" : "Tải thêm"}
         </button>

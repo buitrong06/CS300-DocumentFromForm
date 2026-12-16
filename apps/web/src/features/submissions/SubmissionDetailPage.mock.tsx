@@ -31,9 +31,9 @@ export interface MockSubmissionDetail extends MockEnvelope {
 }
 
 const FINDING_CHIP: Record<MockFinding["status"], string> = {
-  passed: "app-chip app-chip-green",
-  failed: "app-chip app-chip-red",
-  warning: "app-chip app-chip-yellow",
+  passed: "fapp-chip fapp-chip-green",
+  failed: "fapp-chip fapp-chip-red",
+  warning: "fapp-chip fapp-chip-yellow",
 };
 
 /** Demo body for `SubmissionDetailPage` (Owner: TV3 in the real slice). */
@@ -60,7 +60,7 @@ export function SubmissionDetailPageMock() {
 
   return (
     <section aria-label="Chi tiết bài nộp">
-      <div className="app-toolbar">
+      <div className="fapp-toolbar">
         <h2>
           Bài nộp #{submissionId} (Công việc #{taskId})
         </h2>
@@ -76,28 +76,28 @@ export function SubmissionDetailPageMock() {
 
       {data && (
         <>
-          <div className="app-card">
-            <div className="app-toolbar">
+          <div className="fapp-card">
+            <div className="fapp-toolbar">
               <strong>{data.submission.public_code}</strong>
-              <span className="app-chip app-chip-gray">{data.submission.task_title}</span>
+              <span className="fapp-chip fapp-chip-gray">{data.submission.task_title}</span>
               {decision && (
                 <span
                   className={
                     decision === "approved"
-                      ? "app-chip app-chip-green"
-                      : "app-chip app-chip-yellow"
+                      ? "fapp-chip fapp-chip-green"
+                      : "fapp-chip fapp-chip-yellow"
                   }
                 >
                   {decision === "approved" ? "Đã duyệt" : "Cần chỉnh sửa"}
                 </span>
               )}
             </div>
-            <p className="app-section-help">
+            <p className="fapp-section-help">
               {data.submission.submitter_name} nộp lúc{" "}
               {new Date(data.submission.submitted_at).toLocaleString("vi-VN")}
             </p>
 
-            <table className="app-table">
+            <table className="fapp-table">
               <thead>
                 <tr>
                   <th scope="col">Trường</th>
@@ -115,11 +115,11 @@ export function SubmissionDetailPageMock() {
             </table>
           </div>
 
-          <div className="app-card">
-            <h3 className="app-section-title">Kết quả kiểm tra</h3>
-            <ul className="app-row-list">
+          <div className="fapp-card">
+            <h3 className="fapp-section-title">Kết quả kiểm tra</h3>
+            <ul className="fapp-row-list">
               {data.findings.map((finding) => (
-                <li className="app-row-item" key={finding.code}>
+                <li className="fapp-row-item" key={finding.code}>
                   <span className={FINDING_CHIP[finding.status]}>{finding.status}</span>
                   <span>{finding.message}</span>
                 </li>
@@ -127,10 +127,10 @@ export function SubmissionDetailPageMock() {
             </ul>
           </div>
 
-          <div className="app-toolbar">
+          <div className="fapp-toolbar">
             <button
               type="button"
-              className="app-btn app-btn-primary"
+              className="fapp-btn fapp-btn-primary"
               disabled={reviewed}
               onClick={() => decide("approved")}
             >
@@ -138,16 +138,16 @@ export function SubmissionDetailPageMock() {
             </button>
             <button
               type="button"
-              className="app-btn app-btn-secondary"
+              className="fapp-btn fapp-btn-secondary"
               disabled={reviewed}
               onClick={() => decide("revision_requested")}
             >
               Yêu cầu sửa
             </button>
-            <button type="button" className="app-btn app-btn-secondary" disabled>
+            <button type="button" className="fapp-btn fapp-btn-secondary" disabled>
               Tải DOCX
             </button>
-            <button type="button" className="app-btn app-btn-secondary" disabled>
+            <button type="button" className="fapp-btn fapp-btn-secondary" disabled>
               Tải PDF
             </button>
           </div>

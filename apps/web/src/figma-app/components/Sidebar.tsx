@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useAuth } from '../features/auth/useAuth';
-import { apiJson, getDevPersonaUid, setDevPersonaUid } from '../shared/api/http';
-import { setDemoMode, setDevEnabled, useDemoMode } from './demoMode';
-import { SIDEBAR_NAV_ITEMS } from './navigation';
+import { useAuth } from '../../features/auth/useAuth';
+import { apiJson, getDevPersonaUid, setDevPersonaUid } from '../../shared/api/http';
+import { setDemoMode, setDevEnabled, useDemoMode } from '../demoMode';
+import { SIDEBAR_NAV_ITEMS } from '../navigation';
 
 interface DevPersonaOption {
   id: number;
@@ -54,29 +54,29 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="app-sidebar">
-      <div className="app-brand">
-        <div className="app-brand-name">EXTRACT FIELD</div>
-        <div className="app-brand-sub">Không gian tài liệu</div>
+    <aside className="fapp-sidebar">
+      <div className="fapp-brand">
+        <div className="fapp-brand-name">EXTRACT FIELD</div>
+        <div className="fapp-brand-sub">Không gian tài liệu</div>
       </div>
 
-      <nav className="app-nav-section" aria-label="Điều hướng chính">
+      <nav className="fapp-nav-section" aria-label="Điều hướng chính">
         {SIDEBAR_NAV_ITEMS.map(({ id, label, icon, path, matchPrefixes }) => (
           <Link
             key={id}
             to={path}
-            className={`app-nav-item${isActive(matchPrefixes, id) ? ' active' : ''}`}
+            className={`fapp-nav-item${isActive(matchPrefixes, id) ? ' active' : ''}`}
             aria-current={isActive(matchPrefixes, id) ? 'page' : undefined}
           >
-            <span className="app-nav-icon" aria-hidden="true">{icon}</span>
+            <span className="fapp-nav-icon" aria-hidden="true">{icon}</span>
             <span>{label}</span>
           </Link>
         ))}
       </nav>
 
       {mode === 'dev' && personas.length > 0 && (
-        <div className="app-workspace" style={{ marginBottom: 8 }}>
-          <label htmlFor="dev-persona-select" className="app-workspace-note" style={{ display: 'block', marginBottom: 4 }}>
+        <div className="fapp-workspace" style={{ marginBottom: 8 }}>
+          <label htmlFor="dev-persona-select" className="fapp-workspace-note" style={{ display: 'block', marginBottom: 4 }}>
             Dev user
           </label>
           <select
@@ -92,7 +92,7 @@ export function Sidebar() {
             ))}
           </select>
 
-          <label className="app-switch" htmlFor="dev-demo-mode" style={{ marginTop: 8 }}>
+          <label className="fapp-switch" htmlFor="dev-demo-mode" style={{ marginTop: 8 }}>
             <input
               id="dev-demo-mode"
               type="checkbox"
@@ -100,7 +100,7 @@ export function Sidebar() {
               onChange={(e) => setDemoMode(e.target.checked)}
             />
             <span>
-              Dữ liệu minh hoạ <span className="app-demo-badge">MOCK_DATA</span>
+              Dữ liệu minh hoạ <span className="fapp-demo-badge">MOCK_DATA</span>
             </span>
           </label>
         </div>

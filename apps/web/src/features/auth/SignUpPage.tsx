@@ -71,15 +71,15 @@ export function SignUpPage() {
   return (
     <AuthLayout>
       <form
-        className="app-card"
+        className="fapp-card"
         style={{ width: "100%", maxWidth: 420 }}
         onSubmit={onSubmit}
         noValidate
       >
-          <h1 className="app-heading" style={{ fontSize: 26 }}>
+          <h1 className="fapp-heading" style={{ fontSize: 26 }}>
             Tạo tài khoản
           </h1>
-          <p className="app-subheading" style={{ marginBottom: 24 }}>
+          <p className="fapp-subheading" style={{ marginBottom: 24 }}>
             Đăng ký tài khoản mới để tham gia workspace và xử lý biểu mẫu.
           </p>
 
@@ -100,13 +100,13 @@ export function SignUpPage() {
             </div>
           )}
 
-          <div className="app-field-group">
-            <label className="app-field-label" htmlFor="signup-name">
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="signup-name">
               Tên hiển thị
             </label>
             <input
               id="signup-name"
-              className="app-input"
+              className="fapp-input"
               type="text"
               autoComplete="name"
               placeholder="Nguyễn Văn A"
@@ -119,13 +119,13 @@ export function SignUpPage() {
             )}
           </div>
 
-          <div className="app-field-group">
-            <label className="app-field-label" htmlFor="signup-email">
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="signup-email">
               Email
             </label>
             <input
               id="signup-email"
-              className="app-input"
+              className="fapp-input"
               type="email"
               autoComplete="email"
               placeholder="ban@donvi.gov.vn"
@@ -138,13 +138,13 @@ export function SignUpPage() {
             )}
           </div>
 
-          <div className="app-field-group">
-            <label className="app-field-label" htmlFor="signup-pw">
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="signup-pw">
               Mật khẩu
             </label>
             <input
               id="signup-pw"
-              className="app-input"
+              className="fapp-input"
               type="password"
               autoComplete="new-password"
               placeholder="Tối thiểu 6 ký tự"
@@ -157,13 +157,13 @@ export function SignUpPage() {
             )}
           </div>
 
-          <div className="app-field-group">
-            <label className="app-field-label" htmlFor="signup-confirm-pw">
+          <div className="fapp-field-group">
+            <label className="fapp-field-label" htmlFor="signup-confirm-pw">
               Xác nhận mật khẩu
             </label>
             <input
               id="signup-confirm-pw"
-              className="app-input"
+              className="fapp-input"
               type="password"
               autoComplete="new-password"
               placeholder="Nhập lại mật khẩu"
@@ -179,7 +179,7 @@ export function SignUpPage() {
           <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 24 }}>
             <button
               type="submit"
-              className="app-btn app-btn-primary"
+              className="fapp-btn fapp-btn-primary"
               disabled={isFormLocked}
             >
               {isSubmitting ? "Đang tạo tài khoản…" : "Đăng ký"}
@@ -187,7 +187,7 @@ export function SignUpPage() {
 
             <button
               type="button"
-              className="app-btn app-btn-secondary"
+              className="fapp-btn fapp-btn-secondary"
               disabled={isFormLocked}
               onClick={() => void handleGoogleSignIn()}
             >

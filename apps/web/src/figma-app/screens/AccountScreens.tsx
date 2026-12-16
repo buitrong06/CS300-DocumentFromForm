@@ -16,14 +16,14 @@ export function ProfileScreen() {
   };
 
   return (
-    <div className="app-card" style={{ maxWidth: 680, display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div className="fapp-card" style={{ maxWidth: 680, display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-        <div className="app-avatar" style={{ width: 68, height: 68, fontSize: 20, borderRadius: 16 }}>
+        <div className="fapp-avatar" style={{ width: 68, height: 68, fontSize: 20, borderRadius: 16 }}>
           {initials}
         </div>
         <div>
-          <div className="app-section-title" style={{ fontSize: 20 }}>{displayName}</div>
-          <p className="app-section-help">
+          <div className="fapp-section-title" style={{ fontSize: 20 }}>{displayName}</div>
+          <p className="fapp-section-help">
             {mode === 'firebase' ? 'Tài khoản Firebase đã xác thực' : 'Chế độ phát triển (Dev Bypass)'}
           </p>
         </div>
@@ -34,9 +34,9 @@ export function ProfileScreen() {
         <div style={{ fontSize: 14.5, fontWeight: 500 }}>{email}</div>
       </div>
 
-      <div className="app-actions">
-        <Link to="/app/workspaces" className="app-btn app-btn-secondary">Mở danh sách workspace</Link>
-        <button type="button" className="app-btn app-btn-secondary" onClick={() => void handleSignOut()}>
+      <div className="fapp-actions">
+        <Link to="/app/workspaces" className="fapp-btn fapp-btn-secondary">Mở danh sách workspace</Link>
+        <button type="button" className="fapp-btn fapp-btn-secondary" onClick={() => void handleSignOut()}>
           Đăng xuất
         </button>
       </div>

@@ -5,17 +5,17 @@ import type { TaskCardItem } from "../../tasks/types";
 import type { OverviewTaskRow } from "../components/WorkspaceOverview";
 
 const TASK_STATUS: Record<TaskStatus, { label: string; chip: string }> = {
-  active: { label: "Đang hoạt động", chip: "app-chip app-chip-gray" },
-  cancelled: { label: "Đã huỷ", chip: "app-chip app-chip-red" },
+  active: { label: "Đang hoạt động", chip: "fapp-chip fapp-chip-gray" },
+  cancelled: { label: "Đã huỷ", chip: "fapp-chip fapp-chip-red" },
 };
 
 const ASSIGNMENT_STATUS: Record<AssignmentStatus, { label: string; chip: string }> = {
-  assigned: { label: "Mới giao", chip: "app-chip app-chip-gray" },
-  in_progress: { label: "Đang thực hiện", chip: "app-chip app-chip-violet" },
-  submitted: { label: "Đã nộp", chip: "app-chip app-chip-yellow" },
-  approved: { label: "Đã duyệt", chip: "app-chip app-chip-green" },
-  revision_needed: { label: "Cần chỉnh sửa", chip: "app-chip app-chip-red" },
-  cancelled: { label: "Đã huỷ", chip: "app-chip app-chip-gray" },
+  assigned: { label: "Mới giao", chip: "fapp-chip fapp-chip-gray" },
+  in_progress: { label: "Đang thực hiện", chip: "fapp-chip fapp-chip-violet" },
+  submitted: { label: "Đã nộp", chip: "fapp-chip fapp-chip-yellow" },
+  approved: { label: "Đã duyệt", chip: "fapp-chip fapp-chip-green" },
+  revision_needed: { label: "Cần chỉnh sửa", chip: "fapp-chip fapp-chip-red" },
+  cancelled: { label: "Đã huỷ", chip: "fapp-chip fapp-chip-gray" },
 };
 
 const dueText = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });

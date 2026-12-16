@@ -12,7 +12,7 @@ import {
 } from "./submissionDetail";
 import { SubmissionDetailView } from "./SubmissionDetailView";
 
-import { useDemoMode } from "../../app/demoMode";
+import { useDemoMode } from "../../figma-app/demoMode";
 import { SubmissionDetailPageMock } from "./SubmissionDetailPage.mock";
 
 /** Owner: TV3 (UC-B05 review & UC-A09 A4 submission preview/export). */
@@ -146,7 +146,7 @@ export function SubmissionDetailPage() {
   return (
     <section className="tsk-page" aria-label="Chi tiết bài nộp">
       <nav>
-        <Link className="app-back" to={`/app/tasks/${parsedTaskId}?tab=submissions`}>
+        <Link className="fapp-back" to={`/app/tasks/${parsedTaskId}?tab=submissions`}>
           ← Quay lại danh sách bài nộp
         </Link>
       </nav>
