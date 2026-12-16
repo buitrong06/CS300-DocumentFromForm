@@ -2,7 +2,6 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
-  max-width: 1120px;
 }
 
 .ov-banner {
@@ -19,7 +18,7 @@
 }
 
 .ov-banner-copy {
-  max-width: 62ch;
+  /* max-width: 62ch; */
 }
 
 .ov-headline {
