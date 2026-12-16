@@ -56,7 +56,7 @@ export function Sidebar() {
   return (
     <aside className="fapp-sidebar">
       <div className="fapp-brand">
-        <div className="fapp-brand-name">EXTRACT FIELD</div>
+        <div className="fapp-brand-name">DocFill</div>
         <div className="fapp-brand-sub">Không gian tài liệu</div>
       </div>
 
