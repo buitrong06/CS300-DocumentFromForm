@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { AssignmentStatus, TaskStatus } from "../../shared/api/contracts";
-import { useDemoMode } from "../../figma-app/demoMode";
+import { useDemoMode } from "../../app/demoMode";
 import { MockBadge } from "../../shared/demo/MockBadge";
 import { listWorkspaceTasks } from "./api";
 import { TaskCard } from "./TaskCard";
@@ -50,16 +50,16 @@ export function WorkspaceTasksList({ workspace }: WorkspaceTasksListProps) {
 
   return (
     <section className="tsk-page" aria-label="Danh sách công việc trong Workspace">
-      <div className="fapp-toolbar-between">
-        <div className="fapp-toolbar">
-          <h2 className="fapp-section-title" style={{ margin: 0 }}>
+      <div className="app-toolbar-between">
+        <div className="app-toolbar">
+          <h2 className="app-section-title" style={{ margin: 0 }}>
             Các việc của {workspace.name}
           </h2>
           {demoMode && <MockBadge />}
         </div>
         {workspace.capabilities.can_assign && (
           <Link
-            className="fapp-btn fapp-btn-primary"
+            className="app-btn app-btn-primary"
             to={`/app/workspaces/${workspace.id}/tasks/new`}
           >
             Giao việc mới
@@ -70,7 +70,7 @@ export function WorkspaceTasksList({ workspace }: WorkspaceTasksListProps) {
       <div className="tsk-controls">
         <div className="tsk-filter-row">
           <select
-            className="fapp-input"
+            className="app-input"
             aria-label="Trạng thái công việc"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as "" | TaskStatus)}
@@ -81,7 +81,7 @@ export function WorkspaceTasksList({ workspace }: WorkspaceTasksListProps) {
           </select>
 
           <select
-            className="fapp-input"
+            className="app-input"
             aria-label="Trạng thái phân công"
             value={assignmentStatus}
             onChange={(e) => setAssignmentStatus(e.target.value as "" | AssignmentStatus)}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { useDemoMode } from "../../figma-app/demoMode";
+import { useDemoMode } from "../../app/demoMode";
 import { ApiError } from "../../shared/api/http";
 import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 import { WorkspaceSignIn } from "./WorkspaceSignIn";
