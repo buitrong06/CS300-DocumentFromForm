@@ -10,7 +10,7 @@ export function FieldReviewActions({
   onReview: (status: CandidateStatus) => void;
 }) {
   const approvalHint = !field.label.trim()
-    ? "Nhập nhãn Field trước khi duyệt."
+    ? "Nhập nhãn trường trước khi duyệt."
     : field.type === "choice" && !field.options.length
       ? "Thêm ít nhất một lựa chọn trước khi duyệt."
       : null;

@@ -1,4 +1,5 @@
 import type { ValidationResult } from "./contracts";
+import { localizeApiErrorMessage } from "./errorMessages";
 
 export const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:8000";
 
@@ -106,7 +107,7 @@ async function errorFrom(response: Response): Promise<ApiError> {
 }
 
 function errorMessage(detail: unknown): string {
-  if (typeof detail === "string") return detail;
+  if (typeof detail === "string") return localizeApiErrorMessage(detail);
   if (Array.isArray(detail)) {
     // FastAPI request-validation errors.
     const messages = detail
@@ -115,9 +116,10 @@ function errorMessage(detail: unknown): string {
     if (messages.length) return messages.join(" ");
   }
   if (typeof detail === "object" && detail !== null) {
-    const obj = detail as { message?: unknown; findings?: unknown };
+    const obj = detail as { code?: unknown; message?: unknown; findings?: unknown };
+    const code = typeof obj.code === "string" ? obj.code : undefined;
     if (typeof obj.message === "string" && obj.message.trim().length > 0) {
-      return obj.message;
+      return localizeApiErrorMessage(obj.message, code);
     }
     if ("findings" in obj && Array.isArray(obj.findings)) {
       const firstFailed = obj.findings.find(
@@ -127,7 +129,7 @@ function errorMessage(detail: unknown): string {
       if (typeof firstFailed?.message === "string") return firstFailed.message;
     }
   }
-  return "Request failed";
+  return "Yêu cầu thất bại.";
 }
 
 async function apiFetch(path: string, init?: RequestInit): Promise<Response> {

@@ -487,7 +487,7 @@ export function TemplateImportPage() {
 
   async function createFromPreset(): Promise<void> {
     if (!presetForm.presetId || !presetForm.documentTypeKey || !presetForm.name.trim()) {
-      setMessage("Chọn preset, loại văn bản và nhập tên Mẫu biểu.");
+      setMessage("Chọn bộ định dạng, loại văn bản và nhập tên mẫu biểu.");
       return;
     }
     const missing = (selectedPresetType?.org_constants ?? []).filter(
@@ -546,7 +546,7 @@ export function TemplateImportPage() {
 
   async function saveCandidates(
     nextCandidates: FieldCandidate[],
-    successMessage = "Đã lưu cấu hình Field.",
+    successMessage = "Đã lưu cấu hình trường.",
     nextSelectedId?: string | null,
   ): Promise<TemplateDraft | null> {
     if (!template || !review) return null;
@@ -585,7 +585,7 @@ export function TemplateImportPage() {
     const created = manualField(`manual-${crypto.randomUUID()}`, label, binding);
     void saveCandidates(
       [...review.candidates, created],
-      `Đã tạo và lưu Field "${label}".`,
+      `Đã tạo và lưu trường "${label}".`,
       created.id,
     );
   }
@@ -594,7 +594,7 @@ export function TemplateImportPage() {
     if (!review || !selected) return;
     void saveCandidates(
       review.candidates.filter((candidate) => candidate.id !== selected.id),
-      "Đã xóa Field và cập nhật bản xem trước.",
+      "Đã xóa trường và cập nhật bản xem trước.",
       null,
     );
   }
@@ -639,7 +639,7 @@ export function TemplateImportPage() {
     try {
       const result = await testFillTemplate(template.id, testSamples(template.fields));
       downloadBlob(result.blob, result.filename, "test-fill.docx");
-      setMessage("Đã tải bản test-fill. Dữ liệu thử không được lưu thành Bản nháp.");
+      setMessage("Đã tải bản điền thử. Dữ liệu thử không được lưu thành bản nháp.");
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -1305,7 +1305,7 @@ export function TemplateImportPage() {
                     onMergeInto={(targetId) => {
                       void saveCandidates(
                         mergeFields(review.candidates, review.blocks, selected.id, targetId),
-                        "Đã gộp Field và cập nhật bản xem trước.",
+                        "Đã gộp trường và cập nhật bản xem trước.",
                         targetId,
                       );
                     }}
