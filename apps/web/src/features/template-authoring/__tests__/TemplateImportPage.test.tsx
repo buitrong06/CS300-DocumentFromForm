@@ -17,6 +17,7 @@ import {
   listAvailablePresets,
   previewPresetDocumentType,
   publishTemplate,
+  saveTemplateReview,
   updatePresetComposition,
 } from "../api";
 import type { TemplateDraft } from "../formGeneration";
@@ -92,6 +93,7 @@ describe("TemplateImportPage", () => {
   beforeEach(() => {
     vi.mocked(getTemplate).mockReset();
     vi.mocked(createOneOffDraft).mockReset();
+    vi.mocked(saveTemplateReview).mockReset();
     vi.mocked(getTemplateSourcePreview).mockResolvedValue("<div>preview</div>");
   });
 
@@ -144,6 +146,147 @@ describe("TemplateImportPage", () => {
 
     expect(view.button("Xuất bản Mẫu biểu").disabled).toBe(true);
     expect(view.container.textContent).toContain("Cần duyệt ít nhất 1 trường trước khi xuất bản.");
+  });
+
+  it("shows field list + preview in State 1 and swaps in the configuration panel in State 2", async () => {
+    vi.mocked(getTemplate).mockResolvedValue(makeDraftTemplate("accepted"));
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // State 1: field list + preview, no configuration, no highlight.
+    expect(view.container.textContent).toContain("Field phát hiện");
+    expect(view.container.querySelector(".pa04-fields-panel")).not.toBeNull();
+    expect(view.container.querySelector(".pa04-source-preview")).not.toBeNull();
+    expect(view.container.textContent).not.toContain("Thiết lập Field");
+    expect(view.container.querySelector(".pa04-field-row.active")).toBeNull();
+    expect(
+      view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-selecting"),
+    ).toBe(true);
+
+    // State 2: clicking an entry hides the field list and opens the field configuration.
+    await click(view.element<HTMLButtonElement>(".pa04-field-row"));
+    expect(view.container.textContent).toContain("Thiết lập Field");
+    expect(view.container.querySelector(".pa04-field-editor")).not.toBeNull();
+    expect(view.container.querySelector(".pa04-fields-panel")).toBeNull();
+    expect(view.container.textContent).not.toContain("Field phát hiện");
+    expect(
+      view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-configuring"),
+    ).toBe(true);
+    // The document preview stays visible in State 2.
+    expect(view.container.querySelector(".pa04-source-preview")).not.toBeNull();
+
+    // Back to State 1: configuration hides, field list returns, highlight is kept.
+    await click(view.element<HTMLButtonElement>('button[aria-label="Quay lại danh sách Field"]'));
+    expect(view.container.textContent).not.toContain("Thiết lập Field");
+    expect(view.container.textContent).toContain("Field phát hiện");
+    expect(view.container.querySelector(".pa04-field-row.active")).not.toBeNull();
+    expect(
+      view.container.querySelector('.pa04-field-row[aria-pressed="true"]'),
+    ).not.toBeNull();
+    expect(
+      view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-selecting"),
+    ).toBe(true);
+  });
+
+  it("opens the field configuration panel from the document preview (State 1 -> State 2)", async () => {
+    vi.mocked(getTemplate).mockResolvedValue(makeDraftTemplate("rejected"));
+    // The document carries a field marker that maps to a known candidate.
+    vi.mocked(getTemplateSourcePreview).mockResolvedValue(
+      '<input data-field-id="ngay_ky" type="text" value="" />',
+    );
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(view.container.textContent).not.toContain("Thiết lập Field");
+    expect(view.container.querySelector(".pa04-fields-panel")).not.toBeNull();
+
+    const marker = view.container.querySelector<HTMLElement>("[data-field-id]");
+    expect(marker).not.toBeNull();
+    await click(marker!);
+
+    expect(view.container.textContent).toContain("Thiết lập Field");
+    expect(view.container.querySelector(".pa04-field-editor")).not.toBeNull();
+    expect(view.container.querySelector(".pa04-fields-panel")).toBeNull();
+    expect(
+      view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-configuring"),
+    ).toBe(true);
+  });
+
+  it("saves the pending review and returns to the Biểu mẫu library via the top-left button", async () => {
+    vi.mocked(getTemplate).mockResolvedValue(makeDraftTemplate("rejected"));
+    vi.mocked(saveTemplateReview).mockResolvedValue(makeDraftTemplate("accepted"));
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+          <Route path="/app/forms" element={<div>Library Biểu mẫu</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Make the review dirty: open the field and accept it.
+    await click(view.element<HTMLButtonElement>(".pa04-field-row"));
+    await click(view.button("Duyệt Field"));
+    expect(view.container.textContent).toContain("Chưa lưu cấu hình");
+
+    const saveButton = view.button("← Lưu và quay lại thư viện");
+    await click(saveButton);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(saveTemplateReview).toHaveBeenCalled();
+    expect(view.container.textContent).toContain("Library Biểu mẫu");
+  });
+
+  it("keeps the page open when saving fails on the way back to the library", async () => {
+    vi.mocked(getTemplate).mockResolvedValue(makeDraftTemplate("rejected"));
+    vi.mocked(saveTemplateReview).mockRejectedValue(new Error("network down"));
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+          <Route path="/app/forms" element={<div>Library Biểu mẫu</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await click(view.element<HTMLButtonElement>(".pa04-field-row"));
+    await click(view.button("Duyệt Field"));
+    await click(view.button("← Lưu và quay lại thư viện"));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(saveTemplateReview).toHaveBeenCalled();
+    expect(view.container.textContent).not.toContain("Library Biểu mẫu");
+    expect(view.container.textContent).toContain("network down");
   });
 
   it("enables publish when unresolvedCount === 0 and at least 1 field is accepted", async () => {

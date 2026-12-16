@@ -153,6 +153,21 @@ describe("two-column tasks lists", () => {
     expect(view.container.querySelector("ul.fapp-column li h3")?.textContent).toBe("Công việc 11");
   });
 
+  it("keeps a short page column-wise: all rows in the left column", async () => {
+    vi.mocked(tasksApi.listWorkspaceTasks).mockImplementation(async (_id, query) => {
+      const next = await feed(3)(query?.cursor ?? null);
+      return { items: next.items.map(taskCard), next_cursor: next.next_cursor };
+    });
+
+    await view.render(<MemoryRouter><WorkspaceTasksList workspace={workspace} /></MemoryRouter>);
+    await settle();
+
+    // Column-wise: 1-3 fill the left column top-to-bottom; the right one stays empty.
+    const columns = [...view.container.querySelectorAll("ul.fapp-column")];
+    expect(columns).toHaveLength(2);
+    expect(columns.map((column) => column.querySelectorAll("li").length)).toEqual([3, 0]);
+  });
+
   it("puts the pager above the list, matching My Tasks", async () => {
     vi.mocked(tasksApi.listWorkspaceTasks).mockImplementation(async (_id, query) => {
       const next = await feed(30)(query?.cursor ?? null);
