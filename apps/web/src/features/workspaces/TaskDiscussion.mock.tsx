@@ -116,8 +116,8 @@ export function TaskDiscussionMock({
               type="button"
               className={
                 activeChannel === option
-                  ? "fapp-btn fapp-btn-primary fapp-btn-sm"
-                  : "fapp-btn fapp-btn-secondary fapp-btn-sm"
+                  ? "app-btn app-btn-primary app-btn-sm"
+                  : "app-btn app-btn-secondary app-btn-sm"
               }
               aria-pressed={activeChannel === option}
               disabled={option === "private" && privateLocked}
@@ -155,7 +155,7 @@ export function TaskDiscussionMock({
                       <div className="dsc-comment-meta">
                         <span className="dsc-author-line">
                           <span className="dsc-author-name">{message.author_name}</span>
-                          {message.mine && <span className="fapp-chip fapp-chip-gray">Bạn</span>}
+                          {message.mine && <span className="app-chip app-chip-gray">Bạn</span>}
                         </span>
                         <time className="dsc-comment-time" dateTime={message.created_at}>
                           {new Date(message.created_at).toLocaleString("vi-VN")}
@@ -172,7 +172,7 @@ export function TaskDiscussionMock({
           <div className="dsc-composer">
             <div className="dsc-composer-actions">
               <input
-                className="fapp-input"
+                className="app-input"
                 style={{ flex: "1 1 260px" }}
                 aria-label="Nội dung thảo luận"
                 value={draft}
@@ -182,7 +182,7 @@ export function TaskDiscussionMock({
               />
               <button
                 type="button"
-                className="fapp-btn fapp-btn-primary fapp-btn-sm"
+                className="app-btn app-btn-primary app-btn-sm"
                 disabled={!canComment || draft.trim() === ""}
                 onClick={post}
               >

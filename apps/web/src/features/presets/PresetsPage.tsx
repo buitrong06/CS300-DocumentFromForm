@@ -39,8 +39,8 @@ export function PresetsPage() {
     <div className="preset-page">
       <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
         <div>
-        <div className="fapp-section-title">Preset định dạng</div>
-        <p className="fapp-section-help">
+        <div className="app-section-title">Preset định dạng</div>
+        <p className="app-section-help">
           Mỗi preset quy định trang, phông chữ, kiểu chữ và các loại văn bản. Mở chi tiết để xem
           từng quy cách và bản xem trước trước khi tạo Mẫu biểu.
         </p>
@@ -52,7 +52,7 @@ export function PresetsPage() {
         </div>
       </div>
       {presets.length === 0 ? (
-        <div className="fapp-card">
+        <div className="app-card">
           Chưa có preset nào khả dụng.{" "}
           <Link className="preset-link" to="/app/presets/import">
             Import preset từ DOCX mẫu
@@ -60,7 +60,7 @@ export function PresetsPage() {
         </div>
       ) : (
         presets.map((preset) => (
-          <div key={preset.id} className="fapp-card preset-card-row">
+          <div key={preset.id} className="app-card preset-card-row">
             <div style={{ minWidth: 260 }}>
               <div className="preset-title">{preset.name}</div>
               <p className="preset-muted">

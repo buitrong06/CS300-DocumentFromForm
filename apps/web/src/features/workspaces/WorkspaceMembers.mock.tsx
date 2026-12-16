@@ -45,7 +45,7 @@ const INVITE_CANDIDATES: MockMemberRow[] = [
 /**
  * "Thành viên" tab of the demo Workspace detail.
  *
- * Same fapp-* rows as `WorkspaceMembersPanel`; only the mock-only role select,
+ * Same app-* rows as `WorkspaceMembersPanel`; only the mock-only role select,
  * assign switch and invite picker are demo specific.
  */
 export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId }) {
@@ -86,16 +86,16 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
 
   return (
     <section aria-label="Thành viên workspace">
-      <div className="fapp-card" style={{ marginBottom: 16 }}>
+      <div className="app-card" style={{ marginBottom: 16 }}>
         <div style={{ marginBottom: 10 }}>
-          <div className="fapp-section-title">Thêm thành viên</div>
-          <p className="fapp-section-help">Nhập email để tìm người dùng đã có tài khoản.</p>
+          <div className="app-section-title">Thêm thành viên</div>
+          <p className="app-section-help">Nhập email để tìm người dùng đã có tài khoản.</p>
         </div>
-        <div className="fapp-inline-form">
-          <label className="fapp-field-group">
-            <span className="fapp-field-label">Email thành viên</span>
+        <div className="app-inline-form">
+          <label className="app-field-group">
+            <span className="app-field-label">Email thành viên</span>
             <input
-              className="fapp-input"
+              className="app-input"
               type="email"
               placeholder="thanhvien@example.org"
               aria-label="Email người dùng cần mời"
@@ -105,7 +105,7 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
           </label>
           <button
             type="button"
-            className="fapp-btn fapp-btn-primary"
+            className="app-btn app-btn-primary"
             // Invitations are not implemented yet, so the action stays unavailable.
             disabled
             title="Chức năng mời chưa được hỗ trợ"
@@ -114,17 +114,17 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
           </button>
         </div>
         {inviteMatches.length > 0 && (
-          <ul className="fapp-user-results" aria-label="Kết quả tìm người dùng">
+          <ul className="app-user-results" aria-label="Kết quả tìm người dùng">
             {inviteMatches.map((candidate) => (
-              <li key={candidate.user_id} className="fapp-user-result">
-                <div className="fapp-row-main">
+              <li key={candidate.user_id} className="app-user-result">
+                <div className="app-row-main">
                   <MemberAvatar name={candidate.display_name} small />
                   <div>
-                    <div className="fapp-row-title">{candidate.display_name}</div>
-                    <div className="fapp-row-sub">{mockEmail(candidate)}</div>
+                    <div className="app-row-title">{candidate.display_name}</div>
+                    <div className="app-row-sub">{mockEmail(candidate)}</div>
                   </div>
                 </div>
-                <span className="fapp-chip fapp-chip-gray">Chưa tham gia</span>
+                <span className="app-chip app-chip-gray">Chưa tham gia</span>
               </li>
             ))}
           </ul>
@@ -134,11 +134,11 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
         )}
       </div>
 
-      <div className="fapp-card">
-        <div className="fapp-toolbar-between" style={{ marginBottom: 16 }}>
+      <div className="app-card">
+        <div className="app-toolbar-between" style={{ marginBottom: 16 }}>
           <div>
-            <div className="fapp-section-title">Thành viên trong nhóm</div>
-            <p className="fapp-section-help">
+            <div className="app-section-title">Thành viên trong nhóm</div>
+            <p className="app-section-help">
               {rows.length} thành viên · vai trò và quyền giao việc chỉ đổi trên màn hình minh hoạ.
             </p>
           </div>
@@ -151,7 +151,7 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
         {!loading && !error && rows.length === 0 && <p>Chưa có thành viên.</p>}
 
         {rows.length > 1 && (
-          <div className="fapp-list-header" style={{ marginTop: 12 }}>
+          <div className="app-list-header" style={{ marginTop: 12 }}>
             <ListPager
               pageIndex={current}
               pageCount={pageCount}
@@ -168,19 +168,19 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
               const role = toRole(row.role);
               const status = memberStatus(row.is_active);
               return (
-                <li key={row.user_id} className="fapp-row-item">
-                  <div className="fapp-row-main">
+                <li key={row.user_id} className="app-row-item">
+                  <div className="app-row-main">
                     <MemberAvatar name={row.display_name} />
                     <div>
-                      <div className="fapp-row-title">{row.display_name}</div>
-                      <div className="fapp-row-sub">
+                      <div className="app-row-title">{row.display_name}</div>
+                      <div className="app-row-sub">
                         {assignPermissionLabel(role, hasAssignPermission(role, row.can_assign))}
                       </div>
                     </div>
                   </div>
-                  <div className="fapp-toolbar">
+                  <div className="app-toolbar">
                     <select
-                      className="fapp-input"
+                      className="app-input"
                       style={{ width: "auto" }}
                       aria-label={`Vai trò của ${row.display_name}`}
                       value={role}
@@ -189,7 +189,7 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
                       <option value="member">{roleLabel("member")}</option>
                       <option value="admin">{roleLabel("admin")}</option>
                     </select>
-                    <label className="fapp-switch">
+                    <label className="app-switch">
                       <input
                         type="checkbox"
                         checked={row.can_assign}

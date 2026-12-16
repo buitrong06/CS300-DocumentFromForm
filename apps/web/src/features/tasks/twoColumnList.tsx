@@ -15,22 +15,22 @@ export interface ListPagerProps {
 export function ListPager({ pageIndex, pageCount, onPrevious, onNext }: ListPagerProps) {
   const atLast = pageCount !== null && pageIndex >= pageCount - 1;
   return (
-    <div className="fapp-pager" role="group" aria-label="Chuyển trang danh sách">
+    <div className="app-pager" role="group" aria-label="Chuyển trang danh sách">
       <button
         type="button"
-        className="fapp-btn fapp-btn-ghost fapp-btn-sm"
+        className="app-btn app-btn-ghost app-btn-sm"
         disabled={pageIndex === 0}
         onClick={onPrevious}
       >
         Trang trước
       </button>
-      <span className="fapp-pager-label" aria-live="polite">
+      <span className="app-pager-label" aria-live="polite">
         {/* "…" until the end of the feed is known, then the real count. */}
         {pageIndex + 1}/{pageCount ?? "…"}
       </span>
       <button
         type="button"
-        className="fapp-btn fapp-btn-ghost fapp-btn-sm"
+        className="app-btn app-btn-ghost app-btn-sm"
         disabled={atLast}
         onClick={onNext}
       >
@@ -45,7 +45,7 @@ export interface TwoColumnListProps<T> {
   columns: T[][];
   /**
    * Renders one row, including its own `<li>`: rows keep the shared
-   * `fapp-row-item` / card markup and stay list items inside their column.
+   * `app-row-item` / card markup and stay list items inside their column.
    */
   renderItem: (item: T) => ReactNode;
 }
@@ -56,11 +56,11 @@ export interface TwoColumnListProps<T> {
  */
 export function TwoColumnList<T>({ columns, renderItem }: TwoColumnListProps<T>) {
   return (
-    <div className="fapp-two-column-list">
+    <div className="app-two-column-list">
       {columns.map((column, index) => (
         <ul
           key={index}
-          className="fapp-column"
+          className="app-column"
           // Each column is independently a list; the grid keeps them aligned.
           aria-label={`Cột ${index + 1}`}
         >

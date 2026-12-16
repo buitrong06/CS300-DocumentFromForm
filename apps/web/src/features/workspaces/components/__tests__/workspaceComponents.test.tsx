@@ -45,18 +45,18 @@ describe("WorkspaceRow", () => {
   it("renders avatar initial, linked title, secondary line and role chip", async () => {
     await view.render(
       <MemoryRouter>
-        <ul className="fapp-row-list">
+        <ul className="app-row-list">
           <WorkspaceRow
             workspace={{ id: 3, name: "Ban Tổ chức", role: "admin", sub: "5 thành viên" }}
           />
         </ul>
       </MemoryRouter>,
     );
-    const row = view.element("li.fapp-row-item");
-    expect(row.querySelector(".fapp-avatar-circle")?.textContent).toBe("C");
-    expect(view.element("a.fapp-row-title")).toHaveProperty("pathname", "/app/workspaces/3");
-    expect(row.querySelector(".fapp-row-sub")?.textContent).toBe("5 thành viên");
-    expect(row.querySelector(".fapp-chip-violet")?.textContent).toBe("Quản trị viên");
+    const row = view.element("li.app-row-item");
+    expect(row.querySelector(".app-avatar-circle")?.textContent).toBe("C");
+    expect(view.element("a.app-row-title")).toHaveProperty("pathname", "/app/workspaces/3");
+    expect(row.querySelector(".app-row-sub")?.textContent).toBe("5 thành viên");
+    expect(row.querySelector(".app-chip-violet")?.textContent).toBe("Quản trị viên");
   });
 });
 
@@ -64,19 +64,19 @@ describe("WorkspaceMemberRow", () => {
   it("shows role, assign permission and active/locked status chips", async () => {
     await view.render(
       <MemoryRouter>
-        <ul className="fapp-row-list">
+        <ul className="app-row-list">
           {members.map((member) => <WorkspaceMemberRow key={member.userId} member={member} />)}
         </ul>
       </MemoryRouter>,
     );
-    const rows = [...view.container.querySelectorAll("li.fapp-row-item")];
+    const rows = [...view.container.querySelectorAll("li.app-row-item")];
     expect(rows[0]?.textContent).toContain("Quản trị viên");
     expect(rows[0]?.textContent).toContain("Có quyền giao việc theo vai trò quản trị viên");
     expect(rows[2]?.textContent).toContain("Có quyền giao việc");
     expect(rows[1]?.textContent).toContain("Không có quyền giao việc");
     expect(rows[3]?.textContent).toContain("Đã khóa");
-    expect(rows[3]?.querySelector(".fapp-avatar-circle")?.textContent).toBe("P");
-    expect(rows[0]?.querySelectorAll(".fapp-chip")).toHaveLength(2);
+    expect(rows[3]?.querySelector(".app-avatar-circle")?.textContent).toBe("P");
+    expect(rows[0]?.querySelectorAll(".app-chip")).toHaveLength(2);
   });
 });
 
@@ -101,12 +101,12 @@ describe("WorkspaceOverview", () => {
           tasks: [
             {
               id: 7, title: "Lập tờ trình kinh phí", sub: "Tờ trình kinh phí",
-              statusLabel: "Đang hoạt động", statusChip: "fapp-chip fapp-chip-gray",
+              statusLabel: "Đang hoạt động", statusChip: "app-chip app-chip-gray",
               dueLabel: "Hạn nộp 20/12/2026",
             },
             {
               id: 9, title: "Báo cáo tổng kết", sub: "Báo cáo",
-              statusLabel: "Đã huỷ", statusChip: "fapp-chip fapp-chip-red",
+              statusLabel: "Đã huỷ", statusChip: "app-chip app-chip-red",
             },
           ],
           loading: false,
@@ -119,7 +119,7 @@ describe("WorkspaceOverview", () => {
   it("summarises the members and links to the members tab", async () => {
     await renderOverview();
     const card = view.element('[aria-label="Thành viên Workspace"]');
-    const rows = card.querySelectorAll("li.fapp-row-item");
+    const rows = card.querySelectorAll("li.app-row-item");
     expect(rows).toHaveLength(4);
     expect(card.textContent).toContain("và 1 thành viên khác");
     expect(card.querySelector("a")?.getAttribute("href")).toBe("/app/workspaces/12?tab=members");
@@ -132,8 +132,8 @@ describe("WorkspaceOverview", () => {
     expect(card.textContent).toContain("Lập tờ trình kinh phí");
     expect(card.textContent).toContain("Hạn nộp 20/12/2026");
     expect(card.querySelector('a[href="/app/tasks/7"]')).not.toBeNull();
-    expect(card.querySelector(".fapp-chip-red")?.textContent).toBe("Đã huỷ");
-    expect(card.querySelector("a.fapp-btn")?.getAttribute("href")).toBe("/app/workspaces/12?tab=tasks");
+    expect(card.querySelector(".app-chip-red")?.textContent).toBe("Đã huỷ");
+    expect(card.querySelector("a.app-btn")?.getAttribute("href")).toBe("/app/workspaces/12?tab=tasks");
   });
 
   it("keeps loading and empty states inside the cards", async () => {
@@ -213,7 +213,7 @@ describe("WorkspacesListView", () => {
     // The search box owns its own state: typing must not edit the create name.
     expect(calls).toEqual([]);
     expect(view.element<HTMLInputElement>('[aria-label="Tên không gian làm việc mới"]').value).toBe("");
-    const rows = [...view.container.querySelectorAll("ul.fapp-row-list > li")];
+    const rows = [...view.container.querySelectorAll("ul.app-row-list > li")];
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Đội Kinh phí"),
     ]);
@@ -236,11 +236,11 @@ describe("WorkspacesListView", () => {
       </MemoryRouter>,
     );
     await click(view.button("Trang sau"));
-    expect(view.element(".fapp-pager-label").textContent).toBe("2/3");
+    expect(view.element(".app-pager-label").textContent).toBe("2/3");
     // "1" matches spaces 1, 10, 11 and 12: one page, shown from the first page.
     await typeText(view.element<HTMLInputElement>('[aria-label="Tìm không gian làm việc"]'), "1");
-    expect(view.element(".fapp-pager-label").textContent).toBe("1/1");
-    const names = [...view.container.querySelectorAll("li.fapp-row-item")].map((row) => row.textContent);
+    expect(view.element(".app-pager-label").textContent).toBe("1/1");
+    const names = [...view.container.querySelectorAll("li.app-row-item")].map((row) => row.textContent);
     expect(names).toHaveLength(4);
     expect(names[0]).toContain("Không gian 1");
   });
@@ -258,24 +258,24 @@ describe("WorkspacesListView", () => {
         />
       </MemoryRouter>,
     );
-    const header = view.element(".fapp-double-column-header");
+    const header = view.element(".app-double-column-header");
     expect(header.textContent).toBe("TênVai trò của bạn");
     // Three pages of five; only the current page is mounted.
-    expect(view.element(".fapp-pager-label").textContent).toBe("1/3");
-    expect(view.container.querySelector(".fapp-scroll")).toBeNull();
-    const pageOf = () => [...view.container.querySelectorAll("li.fapp-row-item")];
+    expect(view.element(".app-pager-label").textContent).toBe("1/3");
+    expect(view.container.querySelector(".app-scroll")).toBeNull();
+    const pageOf = () => [...view.container.querySelectorAll("li.app-row-item")];
     expect(pageOf()).toHaveLength(5);
-    expect(pageOf().every((row) => row.classList.contains("fapp-row-grid"))).toBe(true);
+    expect(pageOf().every((row) => row.classList.contains("app-row-grid"))).toBe(true);
 
     await click(view.button("Trang sau"));
-    expect(view.element(".fapp-pager-label").textContent).toBe("2/3");
+    expect(view.element(".app-pager-label").textContent).toBe("2/3");
     expect(pageOf()[0]?.textContent).toContain("Không gian 6");
     await click(view.button("Trang sau"));
-    expect(view.element(".fapp-pager-label").textContent).toBe("3/3");
+    expect(view.element(".app-pager-label").textContent).toBe("3/3");
     expect(pageOf()).toHaveLength(2);
     expect(view.button("Trang sau").disabled).toBe(true);
     await click(view.button("Trang trước"));
-    expect(view.element(".fapp-pager-label").textContent).toBe("2/3");
+    expect(view.element(".app-pager-label").textContent).toBe("2/3");
   });
 
   it("puts the pager above the rows, using the shared pager markup", async () => {
@@ -293,10 +293,10 @@ describe("WorkspacesListView", () => {
     );
 
     // One pager only: the inline duplicate markup is gone.
-    const pagers = view.container.querySelectorAll(".fapp-pager");
+    const pagers = view.container.querySelectorAll(".app-pager");
     expect(pagers).toHaveLength(1);
-    const pager = view.element(".fapp-pager");
-    const rows = view.element("ul.fapp-row-list");
+    const pager = view.element(".app-pager");
+    const rows = view.element("ul.app-row-list");
     expect(pager.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -336,8 +336,8 @@ describe("WorkspaceDetailView", () => {
       "/app/workspaces/12?tab=tasks",
       "/app/workspaces/12?tab=members",
     ]);
-    expect(tabs[0]?.className).toContain("fapp-btn-primary");
-    expect(tabs[1]?.className).toContain("fapp-btn-secondary");
+    expect(tabs[0]?.className).toContain("app-btn-primary");
+    expect(tabs[1]?.className).toContain("app-btn-secondary");
   });
 
   it("defaults unknown tabs to the overview", () => {

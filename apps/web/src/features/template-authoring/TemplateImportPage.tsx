@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
+import { PageHeader } from "../../app/PageHeader";
 import { createDraft } from "../document-filling/api";
 import { DraftFieldInput } from "../document-filling/components/DraftFieldInput";
 import { PresetPreview } from "../presets/PresetPreview";
@@ -737,35 +738,39 @@ export function TemplateImportPage() {
 
   if (!template) {
     return (
-      <div className="pa04-shell">
-        <section className="pa04-create">
-          <button
-            type="button"
-            className="fapp-back pa04-save-back"
-            disabled={busy}
-            onClick={() => void saveAndBackToLibrary()}
-          >
-            ← Lưu và quay lại thư viện
-          </button>
-          <h1>Tạo Mẫu biểu</h1>
-          <div className="fapp-source-options" aria-label="Nguồn Mẫu biểu" role="group">
+      <>
+        <PageHeader
+          title="Tạo Mẫu biểu"
+          back={
             <button
-              className="fapp-card"
+              type="button"
+              className="app-back pa04-save-back"
+              disabled={busy}
+              onClick={() => void saveAndBackToLibrary()}
+            >
+              ← Lưu và quay lại thư viện
+            </button>
+          }
+        />
+        <section className="pa04-create">
+          <div className="app-source-options" aria-label="Nguồn Mẫu biểu" role="group">
+            <button
+              className="app-card"
               onClick={() => setSourceMode("upload")}
               aria-pressed={sourceMode === "upload"}
             >
-              <span className="fapp-section-title">Tải DOCX</span>
-              <span className="fapp-section-help">
+              <span className="app-section-title">Tải DOCX</span>
+              <span className="app-section-help">
                 Dùng một văn bản có sẵn và giữ định dạng gốc.
               </span>
             </button>
             <button
-              className="fapp-card"
+              className="app-card"
               onClick={() => setSourceMode("preset")}
               aria-pressed={sourceMode === "preset"}
             >
-              <span className="fapp-section-title">Tạo từ Preset</span>
-              <span className="fapp-section-help">
+              <span className="app-section-title">Tạo từ Preset</span>
+              <span className="app-section-help">
                 Sinh mẫu cho từng loại văn bản từ bộ định dạng có sẵn.
               </span>
             </button>
@@ -982,29 +987,27 @@ export function TemplateImportPage() {
             </p>
           )}
         </section>
-      </div>
+      </>
     );
   }
 
   return (
-    <div
-      className={
-        template.source_type === "preset" && composition ? "pa04-shell is-composer" : "pa04-shell"
-      }
-    >
-      <header className="pa04-page-header">
-        <div>
+    <div className={template.source_type === "preset" && composition ? "is-composer" : undefined}>
+      <PageHeader
+        title={template.name}
+        back={
           <button
             type="button"
-            className="fapp-back pa04-save-back"
+            className="app-back pa04-save-back"
             disabled={busy}
             onClick={() => void saveAndBackToLibrary()}
           >
             ← Lưu và quay lại thư viện
           </button>
-          <h1>{template.name}</h1>
-          {template.status === "draft" && (
-            <p aria-live="polite">
+        }
+        sub={
+          template.status === "draft" ? (
+            <span aria-live="polite">
               {unresolvedCount === 0 && acceptedCount === 0
                 ? template.is_one_off
                   ? "Cần duyệt ít nhất 1 trường trước khi tạo bản nháp."
@@ -1016,10 +1019,11 @@ export function TemplateImportPage() {
                 (template.source_type === "preset"
                   ? " · Chưa áp dụng khung"
                   : " · Chưa lưu cấu hình")}
-            </p>
-          )}
-        </div>
-        <div className="pa04-actions">
+            </span>
+          ) : undefined
+        }
+        right={
+          <div className="pa04-actions">
           {template.source_type === "preset" && (
             <button disabled={busy} className="pa04-secondary" onClick={() => void downloadFrame()}>
               Tải khung .docx
@@ -1102,8 +1106,9 @@ export function TemplateImportPage() {
               Về Thư viện biểu mẫu
             </Link>
           )}
-        </div>
-      </header>
+          </div>
+        }
+      />
       {message && (
         <p className="pa04-message" role="status">
           {message}

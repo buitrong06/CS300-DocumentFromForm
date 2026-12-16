@@ -26,10 +26,10 @@ export function InboxScreen() {
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '300px 1fr', gap: 24, alignItems: 'start' }}>
-      <div className="fapp-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="app-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div className="fapp-section-title" style={{ margin: 0 }}>Inbox</div>
-          <span className="fapp-chip fapp-chip-violet">3 unread</span>
+          <div className="app-section-title" style={{ margin: 0 }}>Inbox</div>
+          <span className="app-chip app-chip-violet">3 unread</span>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -40,7 +40,7 @@ export function InboxScreen() {
               tabIndex={0}
               onClick={() => setSelected(t.id)}
               onKeyDown={(e) => e.key === 'Enter' && setSelected(t.id)}
-              className={`fapp-proposal-row${selected === t.id ? ' selected' : ''}`}
+              className={`app-proposal-row${selected === t.id ? ' selected' : ''}`}
               style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}
             >
               <div style={{ fontSize: 13.5, fontWeight: 600, color: '#111827' }}>{t.title}</div>
@@ -50,19 +50,19 @@ export function InboxScreen() {
         </div>
       </div>
 
-      <div className="fapp-card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <div className="app-card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #eef2f7', paddingBottom: 14 }}>
           <div>
-            <div className="fapp-section-title">Tờ khai thông tin cư trú</div>
-            <div className="fapp-section-help">Field: Số định danh cá nhân · extracted from table row 4</div>
+            <div className="app-section-title">Tờ khai thông tin cư trú</div>
+            <div className="app-section-help">Field: Số định danh cá nhân · extracted from table row 4</div>
           </div>
-          <span className="fapp-chip fapp-chip-yellow">In review</span>
+          <span className="app-chip app-chip-yellow">In review</span>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {msgs.map((m, idx) => (
             <div key={idx} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-              <div className="fapp-avatar fapp-avatar-circle fapp-avatar-sm">{m.initial}</div>
+              <div className="app-avatar app-avatar-circle app-avatar-sm">{m.initial}</div>
               <div style={{ flex: 1 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 600 }}>
                   <span>{m.sender}</span>
@@ -78,13 +78,13 @@ export function InboxScreen() {
 
         <div style={{ display: 'flex', gap: 12, paddingTop: 8 }}>
           <input
-            className="fapp-input"
+            className="app-input"
             placeholder="Write a reply…"
             value={reply}
             onChange={(e) => setReply(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && send()}
           />
-          <button type="button" className="fapp-btn fapp-btn-primary" onClick={send}>Send</button>
+          <button type="button" className="app-btn app-btn-primary" onClick={send}>Send</button>
         </div>
       </div>
     </div>
