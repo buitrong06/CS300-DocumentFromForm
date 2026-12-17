@@ -43,8 +43,10 @@ import {
   getTemplate,
   getTemplateSourcePreview,
   listAvailablePresets,
+  normalizeTemplatePageFont,
   publishTemplate,
   saveTemplateReview,
+  setTemplateCompliancePreset,
   updatePresetComposition,
   testCheckTemplate,
   testFillTemplate,
@@ -133,6 +135,7 @@ export function TemplateImportPage() {
   // Whether the State 2 configuration panel is open. Closing it keeps `selectedId`
   // so the remembered field stays highlighted in State 1.
   const [configOpen, setConfigOpen] = useState(false);
+  const [fieldFilter, setFieldFilter] = useState<"all" | "proposed" | "accepted">("all");
   const [sourcePreview, setSourcePreview] = useState<{ templateId: number; html: string } | null>(
     null,
   );
@@ -167,6 +170,7 @@ export function TemplateImportPage() {
     documentTypeKey: "",
     name: "",
   });
+  const [uploadPresetId, setUploadPresetId] = useState("");
 
   useEffect(() => {
     if (!templateId) return;
@@ -222,13 +226,18 @@ export function TemplateImportPage() {
     };
   }, [editingTemplateId, editingPresetId, editingTypeKey]);
 
+  const creatingTemplate = templateId === undefined;
+  const editingUploadedDraft =
+    template?.source_type === "uploaded_docx" && template.status === "draft";
+
   useEffect(() => {
-    if (sourceMode !== "preset") return;
+    if (sourceMode !== "preset" && !creatingTemplate && !editingUploadedDraft) return;
     let active = true;
     void listAvailablePresets()
       .then((options) => {
         if (!active) return;
         setPresetOptions(options);
+        if (sourceMode !== "preset" || !creatingTemplate) return;
         setPresetForm((current) => {
           const wanted = current.presetId || requestedPresetId;
           const chosen = options.find((option) => String(option.id) === wanted) ?? options[0];
@@ -240,7 +249,7 @@ export function TemplateImportPage() {
     return () => {
       active = false;
     };
-  }, [sourceMode, requestedPresetId]);
+  }, [sourceMode, requestedPresetId, creatingTemplate, editingUploadedDraft]);
 
   useEffect(() => {
     if (sourceMode !== "preset" || !presetForm.presetId) return;
@@ -317,8 +326,15 @@ export function TemplateImportPage() {
     () => review?.candidates.filter((candidate) => candidate.status === "accepted").length ?? 0,
     [review],
   );
+  const totalCandidates = review?.candidates.length ?? 0;
+  const filteredCandidates = useMemo(() => {
+    const candidates = review?.candidates ?? [];
+    if (fieldFilter === "all") return candidates;
+    return candidates.filter((candidate) => candidate.status === fieldFilter);
+  }, [fieldFilter, review]);
 
   const effectivePreviewScale = manualPreviewZoom ?? previewFitScale;
+  const isComposerView = template?.source_type === "preset" && Boolean(composition);
 
   useEffect(() => {
     const viewport = sourcePreviewScroll.current;
@@ -349,7 +365,7 @@ export function TemplateImportPage() {
     const page = paper.querySelector<HTMLElement>(".docx-preview-page");
     if (page) observer.observe(page);
     return () => observer.disconnect();
-  }, [previewHtml]);
+  }, [previewHtml, isComposerView]);
 
   useEffect(() => {
     if (sourcePreviewScroll.current && previewHtml) {
@@ -376,11 +392,107 @@ export function TemplateImportPage() {
     const knownIds = new Set((review?.candidates ?? []).map((candidate) => candidate.id));
     const clickedId = resolveClickedFieldId(target.dataset.fieldId, knownIds);
     if (clickedId) {
-      setManualOpen(false);
-      setSelectedId(clickedId);
-      setConfigOpen(true);
+      selectField(clickedId);
     }
   }
+
+  function selectField(id: string): void {
+    setManualOpen(false);
+    setSelectedId(id);
+    setConfigOpen(true);
+  }
+
+  function openManualEditor(): void {
+    setSelectedId(null);
+    setManualOpen(true);
+    setConfigOpen(true);
+  }
+
+  function renderPreviewZoomControls(ariaLabel: string) {
+    if (!previewHtml) return null;
+    return (
+      <div className="pa04-zoom-controls" aria-label={ariaLabel}>
+        <button
+          type="button"
+          className="pa04-zoom-btn"
+          title="Thu nhỏ tài liệu"
+          onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale - 0.1))}
+        >
+          −
+        </button>
+        <span className="pa04-zoom-value">{Math.round(effectivePreviewScale * 100)}%</span>
+        <button
+          type="button"
+          className="pa04-zoom-btn"
+          title="Phóng to tài liệu"
+          onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale + 0.1))}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          className={manualPreviewZoom === null ? "pa04-zoom-btn active" : "pa04-zoom-btn"}
+          title="Tự vừa chiều rộng khung xem trước"
+          onClick={() => setManualPreviewZoom(null)}
+        >
+          Vừa khung
+        </button>
+      </div>
+    );
+  }
+
+  function renderScaledPreviewBody(interactive: boolean) {
+    return (
+      <div
+        ref={sourcePreviewScroll}
+        className="pa04-review-scroll pa04-preview-scroll"
+        role="region"
+        aria-label="Bản xem trước DOCX nguồn"
+        tabIndex={0}
+      >
+        {previewHtml ? (
+          <div
+            className="pa04-source-stage"
+            style={
+              paperNaturalSize
+                ? {
+                  width: `${Math.round(paperNaturalSize.width * effectivePreviewScale)}px`,
+                  height: `${Math.round(paperNaturalSize.height * effectivePreviewScale)}px`,
+                }
+                : undefined
+            }
+          >
+            <div
+              ref={sourcePaperRef}
+              className="pa04-source-paper"
+              style={
+                paperNaturalSize
+                  ? {
+                    width: `${paperNaturalSize.width}px`,
+                    transform: `scale(${effectivePreviewScale})`,
+                    transformOrigin: "top left",
+                  }
+                  : undefined
+              }
+              onClick={interactive ? handleSourcePreviewClick : undefined}
+              dangerouslySetInnerHTML={previewMarkup}
+            />
+          </div>
+        ) : (
+          <p className="pa04-help">Đang tải bản xem trước…</p>
+        )}
+      </div>
+    );
+  }
+
+  useEffect(() => {
+    if (!testMode) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setTestMode(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [testMode]);
 
   useEffect(() => {
     if (fieldSettingsScroll.current) fieldSettingsScroll.current.scrollTop = 0;
@@ -424,9 +536,47 @@ export function TemplateImportPage() {
     setBusy(true);
     setMessage(null);
     try {
-      const created = await uploadTemplate(file);
+      const presetId = uploadPresetId ? Number(uploadPresetId) : undefined;
+      const created = await uploadTemplate(file, presetId ? { presetId } : undefined);
       // The route remounts per Template id and loads it there.
       navigate(`/app/forms/${created.id}`, { replace: true });
+    } catch (error) {
+      setMessage(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeCompliancePreset(presetId: number | null): Promise<void> {
+    if (!template || template.status !== "draft" || template.source_type !== "uploaded_docx") {
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      replaceTemplate(await setTemplateCompliancePreset(template.id, presetId));
+    } catch (error) {
+      setMessage(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function normalizePageAndFont(): Promise<void> {
+    if (!template || template.status !== "draft" || template.preset_id === null) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const saved = await normalizeTemplatePageFont(template.id);
+      replaceTemplate(saved);
+      const html = await getTemplateSourcePreview(saved.id);
+      setSourcePreview({ templateId: saved.id, html });
+      const remaining = saved.compliance?.deviations.length ?? 0;
+      setMessage(
+        remaining === 0
+          ? "Đã chuẩn hóa khổ giấy và phông mặc định. Bản đối chiếu khớp preset."
+          : "Đã chỉnh khổ giấy, bốn lề và phông mặc định. Các điểm lệch còn lại được gán trên đoạn văn, nên không bị ghi đè.",
+      );
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -488,7 +638,7 @@ export function TemplateImportPage() {
 
   async function createFromPreset(): Promise<void> {
     if (!presetForm.presetId || !presetForm.documentTypeKey || !presetForm.name.trim()) {
-      setMessage("Chọn preset, loại văn bản và nhập tên Mẫu biểu.");
+      setMessage("Chọn bộ định dạng, loại văn bản và nhập tên mẫu biểu.");
       return;
     }
     const missing = (selectedPresetType?.org_constants ?? []).filter(
@@ -547,7 +697,7 @@ export function TemplateImportPage() {
 
   async function saveCandidates(
     nextCandidates: FieldCandidate[],
-    successMessage = "Đã lưu cấu hình Field.",
+    successMessage = "Đã lưu cấu hình trường.",
     nextSelectedId?: string | null,
   ): Promise<TemplateDraft | null> {
     if (!template || !review) return null;
@@ -586,7 +736,7 @@ export function TemplateImportPage() {
     const created = manualField(`manual-${crypto.randomUUID()}`, label, binding);
     void saveCandidates(
       [...review.candidates, created],
-      `Đã tạo và lưu Field "${label}".`,
+      `Đã tạo và lưu trường "${label}".`,
       created.id,
     );
   }
@@ -595,7 +745,7 @@ export function TemplateImportPage() {
     if (!review || !selected) return;
     void saveCandidates(
       review.candidates.filter((candidate) => candidate.id !== selected.id),
-      "Đã xóa Field và cập nhật bản xem trước.",
+      "Đã xóa trường và cập nhật bản xem trước.",
       null,
     );
   }
@@ -657,7 +807,7 @@ export function TemplateImportPage() {
     try {
       const result = await testFillTemplate(template.id, testSamples(template.fields));
       downloadBlob(result.blob, result.filename, "test-fill.docx");
-      setMessage("Đã tải bản test-fill. Dữ liệu thử không được lưu thành Bản nháp.");
+      setMessage("Đã tải bản điền thử. Dữ liệu thử không được lưu thành bản nháp.");
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -778,6 +928,24 @@ export function TemplateImportPage() {
           {sourceMode === "upload" ? (
             <div className="pa04-card pa04-create-card">
               <h2>DOCX nguồn</h2>
+              <label className="pa04-stack-field">
+                Đối chiếu thể thức
+                <select
+                  aria-label="Preset đối chiếu khi tải DOCX"
+                  value={uploadPresetId}
+                  onChange={(event) => setUploadPresetId(event.target.value)}
+                >
+                  <option value="">Không đối chiếu</option>
+                  {presetOptions.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.name} · v{preset.version}
+                    </option>
+                  ))}
+                </select>
+                <span className="pa04-help">
+                  Không bắt buộc. So sánh khổ giấy, lề và phông với preset đã chọn.
+                </span>
+              </label>
               <button
                 disabled={busy}
                 onClick={() => fileInput.current?.click()}
@@ -1114,6 +1282,69 @@ export function TemplateImportPage() {
           {message}
         </p>
       )}
+      {template.source_type === "uploaded_docx" &&
+        (template.status === "draft" || template.compliance) && (
+          <section className="pa04-card pa04-compliance-card" aria-label="Đối chiếu thể thức">
+            <h2>Đối chiếu thể thức</h2>
+            {template.status === "draft" ? (
+              <label className="pa04-stack-field">
+                Preset đối chiếu
+                <select
+                  aria-label="Preset đối chiếu"
+                  value={template.preset_id ?? ""}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const raw = event.target.value;
+                    void changeCompliancePreset(raw === "" ? null : Number(raw));
+                  }}
+                >
+                  <option value="">Không đối chiếu</option>
+                  {presetOptions.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.name} · v{preset.version}
+                    </option>
+                  ))}
+                </select>
+                <span className="pa04-help">
+                  Gắn preset để đối chiếu khổ giấy, bốn lề, phông và cỡ chữ nội dung.
+                </span>
+              </label>
+            ) : (
+              <p>Preset: {template.compliance?.preset_name}</p>
+            )}
+            {template.compliance ? (
+              template.compliance.deviations.length === 0 ? (
+                <p>Khổ giấy, bốn lề và phông mặc định khớp preset.</p>
+              ) : (
+                <ul>
+                  {template.compliance.deviations.map((item) => (
+                    <li key={item.path}>{item.message}</li>
+                  ))}
+                </ul>
+              )
+            ) : (
+              <p className="pa04-help">Chưa chọn preset để đối chiếu.</p>
+            )}
+            {template.status === "draft" &&
+              template.preset_id !== null &&
+              (template.compliance?.deviations.length ?? 0) > 0 && (
+              <div className="pa04-compliance-actions">
+                <button
+                  type="button"
+                  className="pa04-secondary"
+                  disabled={busy}
+                  onClick={() => void normalizePageAndFont()}
+                >
+                  Chuẩn hóa khổ giấy và phông mặc định
+                </button>
+                <p className="pa04-help">
+                  Chỉ sửa khổ giấy, bốn lề và phông mặc định. Phông đã gán trực tiếp trên từng đoạn
+                  được giữ nguyên.
+                </p>
+              </div>
+            )}
+          </section>
+        )}
       {template.source_type === "preset" && composition ? (
         <div className="preset-composer-grid">
           <section className="pa04-card pa04-review-panel">
@@ -1142,20 +1373,13 @@ export function TemplateImportPage() {
           </section>
           <section className="pa04-card pa04-review-panel pa04-source-preview">
             <header className="pa04-review-heading">
-              <h2>Bản xem trước</h2>
+              <div className="pa04-source-heading-row">
+                <h2>Bản xem trước</h2>
+                {renderPreviewZoomControls("Thu phóng Bản xem trước")}
+              </div>
               <p className="pa04-help">Cập nhật sau khi bấm Áp dụng khung.</p>
             </header>
-            <div
-              className="pa04-review-scroll pa04-preview-scroll"
-              role="region"
-              aria-label="Bản xem trước DOCX nguồn"
-            >
-              {previewHtml ? (
-                <div className="pa04-source-paper" dangerouslySetInnerHTML={previewMarkup} />
-              ) : (
-                <p className="pa04-help">Đang tải bản xem trước…</p>
-              )}
-            </div>
+            {renderScaledPreviewBody(false)}
           </section>
         </div>
       ) : (
@@ -1166,23 +1390,54 @@ export function TemplateImportPage() {
             <section className="pa04-card pa04-review-panel pa04-fields-panel">
               <header className="pa04-review-heading">
                 <div className="pa04-source-heading-row">
-                  <h2>Field phát hiện</h2>
+                  <div className="pa04-title-count">
+                    <h2>Field phát hiện</h2>
+                    <span className="pa04-count-pill">
+                      {acceptedCount}/{totalCandidates}
+                    </span>
+                  </div>
                   <div className="pa04-zoom-controls">
                     {template.status === "draft" && review && (
                       <button
                         type="button"
                         className="pa04-zoom-btn"
                         title="Đánh dấu vị trí thủ công"
-                        onClick={() => {
-                          setSelectedId(null);
-                          setManualOpen(true);
-                          setConfigOpen(true);
-                        }}
+                        onClick={() => openManualEditor()}
                       >
                         + Thêm
                       </button>
                     )}
                   </div>
+                </div>
+                <div className="pa04-filter-pills" role="group" aria-label="Lọc trạng thái Field">
+                  <button
+                    type="button"
+                    className={fieldFilter === "all" ? "pa04-filter-pill active" : "pa04-filter-pill"}
+                    aria-pressed={fieldFilter === "all"}
+                    onClick={() => setFieldFilter("all")}
+                  >
+                    Tất cả ({totalCandidates})
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      fieldFilter === "proposed" ? "pa04-filter-pill active" : "pa04-filter-pill"
+                    }
+                    aria-pressed={fieldFilter === "proposed"}
+                    onClick={() => setFieldFilter("proposed")}
+                  >
+                    Chờ duyệt ({unresolvedCount})
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      fieldFilter === "accepted" ? "pa04-filter-pill active" : "pa04-filter-pill"
+                    }
+                    aria-pressed={fieldFilter === "accepted"}
+                    onClick={() => setFieldFilter("accepted")}
+                  >
+                    Đã duyệt ({acceptedCount})
+                  </button>
                 </div>
               </header>
               <div
@@ -1192,28 +1447,40 @@ export function TemplateImportPage() {
                 aria-label="Danh sách Field phát hiện"
                 tabIndex={0}
               >
-                {review?.candidates.map((candidate) => (
-                  <button
-                    key={candidate.id}
-                    type="button"
-                    className={
-                      candidate.id === selectedId ? "pa04-field-row active" : "pa04-field-row"
-                    }
-                    aria-pressed={candidate.id === selectedId}
-                    onClick={() => {
-                      setManualOpen(false);
-                      setSelectedId(candidate.id);
-                      setConfigOpen(true);
-                    }}
-                  >
-                    <strong>{candidate.label}</strong>
-                    <span>{TYPE_LABELS[candidate.type]}</span>
-                    <span className={`pa04-status ${candidate.status}`}>
-                      {REVIEW_STATUS_LABELS[candidate.status]}
-                    </span>
-                  </button>
-                ))}
+                {filteredCandidates.length > 0 ? (
+                  filteredCandidates.map((candidate) => (
+                    <button
+                      key={candidate.id}
+                      type="button"
+                      className={
+                        candidate.id === selectedId ? "pa04-field-row active" : "pa04-field-row"
+                      }
+                      aria-pressed={candidate.id === selectedId}
+                      onClick={() => selectField(candidate.id)}
+                    >
+                      <strong>{candidate.label}</strong>
+                      <span>{TYPE_LABELS[candidate.type]}</span>
+                      <span className={`pa04-status ${candidate.status}`}>
+                        {REVIEW_STATUS_LABELS[candidate.status]}
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <p className="pa04-help">Không có Field phù hợp bộ lọc.</p>
+                )}
               </div>
+              {template.status === "draft" && (
+                <footer className="pa04-panel-footer">
+                  <button
+                    type="button"
+                    className="pa04-secondary pa04-add-field-btn"
+                    disabled={busy}
+                    onClick={openManualEditor}
+                  >
+                    + Thêm Field thủ công
+                  </button>
+                </footer>
+              )}
             </section>
           )}
           <section className="pa04-card pa04-review-panel pa04-source-preview">
@@ -1241,43 +1508,7 @@ export function TemplateImportPage() {
                   )}
                   <h2>DOCX nguồn</h2>
                 </div>
-                {previewHtml && (
-                  <div className="pa04-zoom-controls" aria-label="Thu phóng DOCX nguồn">
-                    <button
-                      type="button"
-                      className="pa04-zoom-btn"
-                      title="Thu nhỏ tài liệu"
-                      onClick={() =>
-                        setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale - 0.1))
-                      }
-                    >
-                      −
-                    </button>
-                    <span className="pa04-zoom-value">
-                      {Math.round(effectivePreviewScale * 100)}%
-                    </span>
-                    <button
-                      type="button"
-                      className="pa04-zoom-btn"
-                      title="Phóng to tài liệu"
-                      onClick={() =>
-                        setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale + 0.1))
-                      }
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      className={
-                        manualPreviewZoom === null ? "pa04-zoom-btn active" : "pa04-zoom-btn"
-                      }
-                      title="Tự vừa chiều rộng khung xem trước"
-                      onClick={() => setManualPreviewZoom(null)}
-                    >
-                      Vừa khung
-                    </button>
-                  </div>
-                )}
+                {renderPreviewZoomControls("Thu phóng DOCX nguồn")}
               </div>
               <div className="pa04-legend" aria-label="Chú thích màu trên tài liệu">
                 <span className="pa04-legend-item">
@@ -1298,45 +1529,7 @@ export function TemplateImportPage() {
                 </span>
               </div>
             </header>
-            <div
-              ref={sourcePreviewScroll}
-              className="pa04-review-scroll pa04-preview-scroll"
-              role="region"
-              aria-label="Bản xem trước DOCX nguồn"
-              tabIndex={0}
-            >
-              {previewHtml ? (
-                <div
-                  className="pa04-source-stage"
-                  style={
-                    paperNaturalSize
-                      ? {
-                          width: `${Math.round(paperNaturalSize.width * effectivePreviewScale)}px`,
-                          height: `${Math.round(paperNaturalSize.height * effectivePreviewScale)}px`,
-                        }
-                      : undefined
-                  }
-                >
-                  <div
-                    ref={sourcePaperRef}
-                    className="pa04-source-paper"
-                    style={
-                      paperNaturalSize
-                        ? {
-                            width: `${paperNaturalSize.width}px`,
-                            transform: `scale(${effectivePreviewScale})`,
-                            transformOrigin: "top left",
-                          }
-                        : undefined
-                    }
-                    onClick={handleSourcePreviewClick}
-                    dangerouslySetInnerHTML={previewMarkup}
-                  />
-                </div>
-              ) : (
-                <p className="pa04-help">Đang tải bản xem trước…</p>
-              )}
-            </div>
+            {renderScaledPreviewBody(true)}
           </section>
           {editing && review && (
             <section className="pa04-card pa04-review-panel pa04-field-editor">
@@ -1393,7 +1586,7 @@ export function TemplateImportPage() {
                     onMergeInto={(targetId) => {
                       void saveCandidates(
                         mergeFields(review.candidates, review.blocks, selected.id, targetId),
-                        "Đã gộp Field và cập nhật bản xem trước.",
+                        "Đã gộp trường và cập nhật bản xem trước.",
                         targetId,
                       );
                     }}
@@ -1424,47 +1617,76 @@ export function TemplateImportPage() {
         </div>
       )}
       {template.status === "draft" && testMode && (
-        <section className="pa04-card pa04-test-fill">
-          <h2>Chế độ test</h2>
-          <div className="pa04-draft-fields">
-            {template.fields.map((field) => (
-              <DraftFieldInput
-                key={field.id}
-                field={field}
-                value={testValues[field.field_key] ?? ""}
-                findings={
-                  contentCheck?.findings.filter(
-                    (finding) => finding.field_key === field.field_key,
-                  ) ?? []
-                }
-                onChange={(value) => {
-                  setTestValues((values) => ({ ...values, [field.field_key]: value }));
-                  setContentCheck(null);
-                }}
-              />
-            ))}
-          </div>
-          {contentCheck && (
-            <p className="pa04-message" role="status">
-              {contentCheck.gate.final_export_allowed
-                ? "Qua kiểm tra bắt buộc, kiểu dữ liệu và quy tắc tự động."
-                : `Có ${contentCheck.gate.blocking_codes.length} lỗi cần xem lại.`}{" "}
-              Chưa có kiểm tra ngữ nghĩa.
-            </p>
-          )}
-          <div className="pa04-actions">
-            <button disabled={busy} className="pa04-primary" onClick={() => void runContentCheck()}>
-              Kiểm tra nội dung
-            </button>
-            <button
-              disabled={busy}
-              className="pa04-secondary"
-              onClick={() => void downloadTestFill()}
-            >
-              Tải DOCX test-fill
-            </button>
-          </div>
-        </section>
+        <div
+          className="pa04-test-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setTestMode(false);
+          }}
+        >
+          <section
+            className="pa04-card pa04-test-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pa04-test-drawer-title"
+          >
+            <header className="pa04-review-heading pa04-source-heading-row">
+              <div>
+                <h2 id="pa04-test-drawer-title">Chế độ test</h2>
+                <p className="pa04-help">Thử điền và kiểm tra quy tắc trước khi xuất bản.</p>
+              </div>
+              <button
+                type="button"
+                className="pa04-zoom-btn"
+                aria-label="Đóng chế độ test"
+                title="Đóng chế độ test"
+                onClick={() => setTestMode(false)}
+              >
+                ×
+              </button>
+            </header>
+            <div className="pa04-review-scroll">
+              <div className="pa04-draft-fields">
+                {template.fields.map((field) => (
+                  <DraftFieldInput
+                    key={field.id}
+                    field={field}
+                    value={testValues[field.field_key] ?? ""}
+                    findings={
+                      contentCheck?.findings.filter(
+                        (finding) => finding.field_key === field.field_key,
+                      ) ?? []
+                    }
+                    onChange={(value) => {
+                      setTestValues((values) => ({ ...values, [field.field_key]: value }));
+                      setContentCheck(null);
+                    }}
+                  />
+                ))}
+              </div>
+              {contentCheck && (
+                <p className="pa04-message" role="status">
+                  {contentCheck.gate.final_export_allowed
+                    ? "Qua kiểm tra bắt buộc, kiểu dữ liệu và quy tắc tự động."
+                    : `Có ${contentCheck.gate.blocking_codes.length} lỗi cần xem lại.`}{" "}
+                  Chưa có kiểm tra ngữ nghĩa.
+                </p>
+              )}
+            </div>
+            <footer className="pa04-panel-footer pa04-actions">
+              <button disabled={busy} className="pa04-primary" onClick={() => void runContentCheck()}>
+                Kiểm tra nội dung
+              </button>
+              <button
+                disabled={busy}
+                className="pa04-secondary"
+                onClick={() => void downloadTestFill()}
+              >
+                Tải DOCX test-fill
+              </button>
+            </footer>
+          </section>
+        </div>
       )}
     </div>
   );

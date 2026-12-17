@@ -60,6 +60,32 @@ def _merge_roles(base: dict[str, Any], override: dict[str, Any]) -> dict[str, An
     return merged
 
 
+def _drop_null_attributes(roles: dict[str, Any]) -> dict[str, Any]:
+    """Drop null attributes so ``rule_below: null`` clears an inherited rule.
+
+    Empty strings stay. ``fixed_text: ""`` is an explicit blank, not a deletion.
+    """
+    cleaned: dict[str, Any] = {}
+    for role, values in roles.items():
+        if isinstance(values, dict):
+            cleaned[role] = {key: item for key, item in values.items() if item is not None}
+        else:
+            cleaned[role] = copy.deepcopy(values)
+    return cleaned
+
+
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Merge nested mappings attribute by attribute. Other values replace the base."""
+    merged = copy.deepcopy(base)
+    for key, value in override.items():
+        current = merged.get(key)
+        if isinstance(current, dict) and isinstance(value, dict):
+            merged[key] = _deep_merge(current, value)
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
+
 def resolve_sample(sample: dict[str, Any], base: FormattingPreset) -> dict[str, Any]:
     """Overlay one sample file on the base preset and return the preset blocks."""
     core = _mapping(sample.get("core"))
@@ -81,32 +107,38 @@ def resolve_sample(sample: dict[str, Any], base: FormattingPreset) -> dict[str, 
     merged_advanced: dict[str, Any] = {}
     for key, value in advanced.items():
         existing = _mapping(base_advanced.get(key))
-        merged_advanced[key] = _merge_roles(existing, _mapping(value))
+        merged = _merge_roles(existing, _mapping(value))
+        if key == "decorations":
+            merged = _drop_null_attributes(merged)
+        merged_advanced[key] = merged
     meta = _mapping(sample.get("meta"))
     provenance = _mapping(meta.get("provenance"))
-    blocks = merge_blocks(
-        base,
-        merged_core,
-        merged_advanced,
-        {
-            "source": {
-                "kind": provenance.get("kind", "convention"),
-                "ref": {"section": str(provenance.get("note", ""))},
-                "locator": "sample_presets",
-                "quote": "",
-                "confidence": 1.0,
-                "extracted_by": "human",
-                "review": "accepted",
-            }
-        },
-    )
+    evidence: dict[str, Any] = {
+        "source": {
+            "kind": provenance.get("kind", "convention"),
+            "ref": {"section": str(provenance.get("note", ""))},
+            "locator": "sample_presets",
+            "quote": "",
+            "confidence": 1.0,
+            "extracted_by": "human",
+            "review": "accepted",
+        }
+    }
+    sample_evidence = _mapping(sample.get("evidence"))
+    if sample_evidence:
+        evidence.update(sample_evidence)
+    blocks = merge_blocks(base, merged_core, merged_advanced, evidence)
+    document_types = blocks.document_types
+    sample_types = sample.get("document_types")
+    if isinstance(sample_types, dict) and sample_types:
+        document_types = _deep_merge(_mapping(document_types), sample_types)
     issues = validate_blocks(blocks.core, blocks.advanced)
     if issues:
         raise PresetRequestError(issues)
     return {
         "core": blocks.core,
         "advanced": blocks.advanced,
-        "document_types": blocks.document_types,
+        "document_types": document_types,
         "unruled": blocks.unruled,
         "evidence": blocks.evidence,
     }

@@ -90,7 +90,7 @@ describe("Group B placeholders", () => {
     // The workspace list card is server-rendered with a note; the amber badge rides on
     // each loaded row, so the note is what proves the demo branch rendered.
     expect(withRouter(<WorkspacesPage />, "/app/workspaces", "/app/workspaces")).toContain(
-      "Workspace tạo ở đây chỉ tồn tại trên màn hình minh hoạ.",
+      "Không gian làm việc tạo ở đây chỉ tồn tại trên màn hình minh hoạ.",
     );
     expect(
       withRouter(

@@ -15,6 +15,7 @@ import {
   getTemplate,
   getTemplateSourcePreview,
   listAvailablePresets,
+  normalizeTemplatePageFont,
   previewPresetDocumentType,
   publishTemplate,
   saveTemplateReview,
@@ -31,16 +32,18 @@ vi.mock("../api", () => ({
   getTemplate: vi.fn(),
   getTemplateSourcePreview: vi.fn(),
   listAvailablePresets: vi.fn(),
+  normalizeTemplatePageFont: vi.fn(),
   previewPresetDocumentType: vi.fn(),
   publishTemplate: vi.fn(),
   saveTemplateReview: vi.fn(),
+  setTemplateCompliancePreset: vi.fn(),
   testCheckTemplate: vi.fn(),
   testFillTemplate: vi.fn(),
   updatePresetComposition: vi.fn(),
   uploadTemplate: vi.fn(),
 }));
 
-function makeDraftTemplate(status: "rejected" | "accepted"): TemplateDraft {
+function makeDraftTemplate(status: "proposed" | "rejected" | "accepted"): TemplateDraft {
   return {
     id: 7,
     slug: "to-trinh",
@@ -95,6 +98,9 @@ describe("TemplateImportPage", () => {
     vi.mocked(createOneOffDraft).mockReset();
     vi.mocked(saveTemplateReview).mockReset();
     vi.mocked(getTemplateSourcePreview).mockResolvedValue("<div>preview</div>");
+    vi.mocked(listAvailablePresets).mockReset();
+    vi.mocked(listAvailablePresets).mockResolvedValue([]);
+    vi.mocked(normalizeTemplatePageFont).mockReset();
   });
 
   it("renders the live canonical Template creation choices", () => {
@@ -110,6 +116,8 @@ describe("TemplateImportPage", () => {
     expect(html).toContain("Tải DOCX");
     expect(html).toContain("Tạo từ Preset");
     expect(html).toContain("Chọn tệp DOCX");
+    expect(html).toContain("Không đối chiếu");
+    expect(html).toContain("Không bắt buộc");
   });
 
   it("opens the preset tab with the preset selected in the library", async () => {
@@ -476,10 +484,11 @@ describe("TemplateImportPage", () => {
       setter?.call(prefix, "TM.");
       prefix.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await typeText(
-      view.element<HTMLInputElement>('input[aria-label="Đơn vị hoặc cấp trên"]'),
-      "BAN THƯỜNG VỤ",
-    );
+    const authorityUnit = view.element<HTMLInputElement>('input[aria-label="Đơn vị hoặc cấp trên"]');
+    // Preserves spaces between words while typing incrementally (e.g. "BAN ").
+    await typeText(authorityUnit, "BAN ");
+    expect(authorityUnit.value).toBe("BAN ");
+    await typeText(authorityUnit, "BAN THƯỜNG VỤ");
     await typeText(view.element<HTMLInputElement>("input[required]"), "Quyết định ký thay");
     await typeText(
       view.element<HTMLInputElement>('input[placeholder="TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN"]'),
@@ -561,6 +570,9 @@ describe("TemplateImportPage", () => {
     });
 
     expect(view.container.textContent).toContain("Thông tin cơ quan và người ký");
+    expect(view.element('[aria-label="Thu phóng Bản xem trước"]')).toBeTruthy();
+    expect(view.element<HTMLButtonElement>('[title="Thu nhỏ tài liệu"]')).toBeTruthy();
+    expect(view.element<HTMLButtonElement>('[title="Phóng to tài liệu"]')).toBeTruthy();
     expect(view.element<HTMLInputElement>("input[aria-label='Nhãn trường']").value).toBe(
       "Nội dung quyết định",
     );
@@ -727,5 +739,164 @@ describe("TemplateImportPage", () => {
     expect(publishTemplate).toHaveBeenCalledWith(7);
     confirmSpy.mockRestore();
   });
+
+  it("keeps the two-column authoring layout with status filter, manual add, and test drawer", async () => {
+    const base = makeDraftTemplate("proposed");
+    const candidate2 = {
+      ...base.review!.candidates[0]!,
+      id: "noi_nhan",
+      label: "Nơi nhận",
+      status: "accepted" as const,
+    };
+    const templateWithTwo: TemplateDraft = {
+      ...base,
+      review: {
+        ...base.review!,
+        candidates: [base.review!.candidates[0]!, candidate2],
+      },
+    };
+    vi.mocked(getTemplate).mockResolvedValue(templateWithTwo);
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const grid = view.element(".pa04-authoring-grid");
+    // Two-column State 1: field list + document preview, no configuration panel.
+    expect(grid.classList.contains("is-selecting")).toBe(true);
+    expect(grid.classList.contains("has-editor")).toBe(false);
+    expect(view.element(".pa04-fields-panel")).toBeTruthy();
+    expect(view.element(".pa04-source-preview")).toBeTruthy();
+
+    // Filter pills filter visible candidates cleanly
+    await click(view.button("Đã duyệt (1)"));
+    expect(view.container.querySelectorAll(".pa04-field-row")).toHaveLength(1);
+    expect(view.container.querySelector(".pa04-field-row")?.textContent).toContain("Nơi nhận");
+
+    await click(view.button("Tất cả (2)"));
+    expect(view.container.querySelectorAll(".pa04-field-row")).toHaveLength(2);
+
+    // Clicking a detected field row swaps to State 2: preview + configuration panel.
+    await click(view.element<HTMLButtonElement>(".pa04-field-row"));
+    expect(grid.classList.contains("is-configuring")).toBe(true);
+    expect(view.container.textContent).toContain("Thiết lập Field");
+    expect(view.container.querySelector(".pa04-fields-panel")).toBeNull();
+    expect(view.container.textContent).not.toContain("Field phát hiện");
+
+    // The manual-add footer button returns to State 2 with the manual editor open.
+    await click(view.element<HTMLButtonElement>('button[aria-label="Quay lại danh sách Field"]'));
+    expect(grid.classList.contains("is-selecting")).toBe(true);
+    await click(view.button("+ Thêm Field thủ công"));
+    expect(view.container.textContent).toContain("Thêm Field thủ công");
+
+    // Chế độ test opens as a dialog drawer and closes cleanly
+    await click(view.button("Chế độ test"));
+    expect(view.container.querySelector('[role="dialog"]')?.textContent).toContain("Chế độ test");
+    await click(view.element<HTMLButtonElement>('[aria-label="Đóng chế độ test"]'));
+    expect(view.container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("shows compliance deviations and refreshes the source preview after normalize", async () => {
+    const draft = {
+      ...makeDraftTemplate("accepted"),
+      preset_id: 3,
+      compliance: {
+        preset_id: 3,
+        preset_name: "NĐ 30",
+        deviations: [
+          {
+            path: "core.page.margin.top",
+            expected: "20",
+            actual: "12.7",
+            message: "Lề trên là 12.7 mm, preset yêu cầu 20 mm.",
+          },
+        ],
+      },
+    };
+    vi.mocked(getTemplate).mockResolvedValue(draft);
+    vi.mocked(listAvailablePresets).mockResolvedValue([
+      { id: 3, slug: "nd30", name: "NĐ 30", version: 1, document_type_keys: [] },
+    ]);
+    vi.mocked(normalizeTemplatePageFont).mockResolvedValue({
+      ...draft,
+      compliance: { ...draft.compliance, deviations: [] },
+    });
+    vi.mocked(getTemplateSourcePreview).mockResolvedValue("<div>after-normalize</div>");
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(view.container.textContent).toContain("Đối chiếu thể thức");
+    expect(view.container.textContent).toContain("Lề trên là 12.7 mm, preset yêu cầu 20 mm.");
+    await click(view.button("Chuẩn hóa khổ giấy và phông mặc định"));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(normalizeTemplatePageFont).toHaveBeenCalledWith(7);
+    expect(getTemplateSourcePreview).toHaveBeenCalledWith(7);
+    expect(view.container.textContent).toContain("khớp preset");
+    expect(view.container.textContent).not.toContain("Lề trên là 12.7 mm");
+    expect(view.container.textContent).not.toContain("Chuẩn hóa khổ giấy và phông mặc định");
+    expect(view.container.innerHTML).toContain("after-normalize");
+  });
+
+  it("shows a saved compliance report on a published upload without editing controls", async () => {
+    vi.mocked(getTemplate).mockResolvedValue({
+      ...makeDraftTemplate("accepted"),
+      status: "published",
+      preset_id: 3,
+      compliance: {
+        preset_id: 3,
+        preset_name: "NĐ 30",
+        deviations: [
+          {
+            path: "core.page.size",
+            expected: "A4",
+            actual: "Letter",
+            message: "Khổ giấy là Letter, preset yêu cầu A4.",
+          },
+        ],
+      },
+    });
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(view.container.textContent).toContain("Đối chiếu thể thức");
+    expect(view.container.textContent).toContain("Khổ giấy là Letter, preset yêu cầu A4.");
+    expect(view.container.textContent).toContain("Preset: NĐ 30");
+    expect(view.container.querySelector("[aria-label='Preset đối chiếu']")).toBeNull();
+    expect(
+      [...view.container.querySelectorAll("button")].some(
+        (button) => button.textContent?.trim() === "Chuẩn hóa khổ giấy và phông mặc định",
+      ),
+    ).toBe(false);
+  });
+
 
 });

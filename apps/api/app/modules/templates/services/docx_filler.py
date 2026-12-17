@@ -29,6 +29,7 @@ from app.modules.templates.schemas import (
     FormGeneration,
 )
 from app.modules.templates.services.docx_analyzer import NS, W
+from app.shared.docx_zip import read_safe_docx_parts
 
 LINE_MODE_BOOKMARKS = {"docfill_each": "each", "docfill_label": "label", "docfill_drop": "drop"}
 RULE_BOOKMARK_RE = re.compile(
@@ -156,8 +157,7 @@ class DocxFiller:
             required_field_keys=required_field_keys,
         )
         try:
-            with ZipFile(BytesIO(source)) as archive:
-                parts = {name: archive.read(name) for name in archive.namelist()}
+            parts = read_safe_docx_parts(source)
         except Exception as exc:
             raise DocxFillError("The original DOCX is unavailable or unreadable") from exc
 

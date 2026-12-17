@@ -237,3 +237,45 @@ def test_preview_renders_zero_width_manual_binding_at_run_boundary() -> None:
 
     assert 'data-field-id="manual-time-1"' in html
     assert 'aria-label="Thời gian triển khai"' in html
+
+
+def test_preview_drops_grid_on_a_borderless_table_and_spans_a_whole_line_field() -> None:
+    source = docx_with_body(
+        "<w:tbl><w:tblPr><w:tblBorders>"
+        '<w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/>'
+        '<w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/>'
+        "</w:tblBorders></w:tblPr><w:tr><w:tc>"
+        '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>{{ho_ten}}</w:t></w:r></w:p>'
+        "</w:tc></w:tr></w:tbl>"
+        "<w:tbl><w:tblPr><w:tblBorders>"
+        '<w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/>'
+        '<w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/>'
+        '<w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/>'
+        "</w:tblBorders></w:tblPr><w:tr><w:tc>"
+        "<w:p><w:r><w:t>Ô có lưới</w:t></w:r></w:p>"
+        "</w:tc></w:tr></w:tbl>"
+    )
+    html = DocxPreviewRenderer().render(source, DocxAnalyzer().analyze(source, "frame.docx"))
+
+    assert html.count("docx-preview-table-plain") == 1
+    assert 'class="docx-form-field docx-form-field-line"' in html
+    assert 'style="width:78px"' not in html
+
+
+def test_preview_sizes_an_inline_field_to_the_rule_beneath_it() -> None:
+    source = docx_with_body(
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+        '<w:pgMar w:top="1134" w:right="850" w:bottom="1134" w:left="1701"/></w:sectPr>'
+        '<w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
+        "<w:r><w:t>Về việc {{trich_yeu}}</w:t></w:r></w:p>"
+        "<w:p><w:pPr>"
+        '<w:ind w:left="3000" w:right="3000"/>'
+        '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="1" w:color="auto"/></w:pBdr>'
+        "</w:pPr></w:p>"
+    )
+    html = DocxPreviewRenderer().render(source, DocxAnalyzer().analyze(source, "subject.docx"))
+
+    # Page margins become padding outside the content box, so they do not shrink the rule.
+    width = (11906 - 3000 - 3000) / 15
+    assert f'class="docx-preview-rule-line" style="width:{width:.2f}px"' in html
+    assert "docx-form-field-on-rule" in html

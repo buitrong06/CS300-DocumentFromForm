@@ -126,7 +126,7 @@ export function WorkspacesPageMock() {
 
   return (
     <WorkspacesListView
-      notice={<MockNote>Workspace tạo ở đây chỉ tồn tại trên màn hình minh hoạ.</MockNote>}
+      notice={<MockNote>Không gian làm việc tạo ở đây chỉ tồn tại trên màn hình minh hoạ.</MockNote>}
       items={rows}
       loading={loading && items.length === 0}
       error={error}

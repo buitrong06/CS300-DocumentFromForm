@@ -22,6 +22,7 @@ from app.core.models import (
 )
 from app.modules.templates.bindings import BindingError, validate_accepted_bindings
 from app.modules.templates.composition import PresetTemplateComposition
+from app.modules.templates.mode_b_compliance import ComplianceReport
 from app.modules.templates.preset_renderer import render_plan
 from app.modules.templates.preset_skeletons import (
     ORG_CONSTANTS,
@@ -83,6 +84,7 @@ class TemplateDraftView(BaseModel):
     published_at: datetime | None
     review: FormGeneration | None
     fields: list[TemplateFieldView]
+    compliance: ComplianceReport | None = None
 
 
 class TemplateSummary(BaseModel):
@@ -248,10 +250,11 @@ def create_uploaded_template(
     filename: str,
     *,
     is_one_off: bool = False,
+    preset_id: int | None = None,
 ) -> TemplateDraftView:
     generation = DocxAnalyzer().analyze(source, filename)
     store = FormGenerationStore(db, owner_id, storage)
-    store.create(generation, source, is_one_off=is_one_off)
+    store.create(generation, source, is_one_off=is_one_off, preset_id=preset_id)
     with db.begin():
         row = owned_template_by_slug(db, owner_id, generation.id)
         if row is None:

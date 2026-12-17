@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from io import BytesIO
+from zipfile import ZipFile
 
 import pytest
 from docx import Document
@@ -80,6 +81,11 @@ def _texts(source: bytes) -> list[str]:
     return [paragraph.text for paragraph in Document(BytesIO(source)).paragraphs]
 
 
+def _document_xml(source: bytes) -> str:
+    with ZipFile(BytesIO(source)) as archive:
+        return archive.read("word/document.xml").decode("utf-8")
+
+
 def test_omitted_composition_keeps_the_existing_to_trinh_plan() -> None:
     plan = build_plan(
         "to_trinh",
@@ -123,42 +129,41 @@ def test_build_plan_uses_composition_for_order_add_and_remove() -> None:
     )
     removed = _composition(_section("truoc", "Trước", _field("truoc", "Trước")))
 
-    original = _texts(
-        build_supported_preset_docx(
-            "quyet_dinh",
-            ORG,
-            core=PRESET["core"],
-            advanced=PRESET["advanced"],
-            document_types=PRESET["document_types"],
-            composition=first,
-        )
+    original_source = build_supported_preset_docx(
+        "quyet_dinh",
+        ORG,
+        core=PRESET["core"],
+        advanced=PRESET["advanced"],
+        document_types=PRESET["document_types"],
+        composition=first,
     )
-    with_extra = _texts(
-        build_supported_preset_docx(
-            "quyet_dinh",
-            ORG,
-            core=PRESET["core"],
-            advanced=PRESET["advanced"],
-            document_types=PRESET["document_types"],
-            composition=added,
-        )
+    extra_source = build_supported_preset_docx(
+        "quyet_dinh",
+        ORG,
+        core=PRESET["core"],
+        advanced=PRESET["advanced"],
+        document_types=PRESET["document_types"],
+        composition=added,
     )
-    without_sau = _texts(
-        build_supported_preset_docx(
-            "quyet_dinh",
-            ORG,
-            core=PRESET["core"],
-            advanced=PRESET["advanced"],
-            document_types=PRESET["document_types"],
-            composition=removed,
-        )
+    removed_source = build_supported_preset_docx(
+        "quyet_dinh",
+        ORG,
+        core=PRESET["core"],
+        advanced=PRESET["advanced"],
+        document_types=PRESET["document_types"],
+        composition=removed,
     )
+    original = _texts(original_source)
+    without_sau = _texts(removed_source)
 
+    original_xml = _document_xml(original_source)
+    extra_xml = _document_xml(extra_source)
+    removed_xml = _document_xml(removed_source)
     assert original.index("Điều 1. Sau") < original.index("Điều 2. Trước")
-    assert "{{sau}}" in original and "{{truoc}}" in original
-    assert with_extra.index("Đoạn khóa.") < with_extra.index("{{sau}}")
-    assert "{{them}}" in with_extra
-    assert "{{sau}}" not in without_sau
+    assert "docfill_field_sau_" in original_xml and "docfill_field_truoc_" in original_xml
+    assert extra_xml.index("Đoạn khóa.") < extra_xml.index("docfill_field_sau_")
+    assert "docfill_field_them_" in extra_xml
+    assert "docfill_field_sau_" not in removed_xml
     assert "Điều 1. Trước" in without_sau
 
 
@@ -191,7 +196,8 @@ def test_fixed_marker_text_does_not_become_a_field() -> None:
 
     assert "bi_mat" not in {field.key for field in plan.fields}
     assert "{{bi_mat}}" not in "\n".join(_texts(source))
-    assert "{{noi_dung_rieng}}" in _texts(source)
+    assert "docfill_field_noi_dung_rieng_" in _document_xml(source)
+    assert "docfill_field_bi_mat_" not in _document_xml(source)
 
 
 def test_composed_numeric_field_carries_deterministic_numeric_rules(

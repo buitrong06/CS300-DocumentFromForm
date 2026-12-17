@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import re
-import zipfile
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from io import BytesIO
 from typing import cast
 from uuid import uuid4
+from zipfile import BadZipFile
 
 from lxml import etree
 
@@ -23,12 +22,15 @@ from app.modules.templates.schemas import (
     Instruction,
     SourceLocation,
 )
+from app.shared.docx_zip import read_safe_docx_parts
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 V = "urn:schemas-microsoft-com:vml"
 NS = {"w": W, "v": V}
 SAFE_XML_PARSER = etree.XMLParser(resolve_entities=False, no_network=True)
 MARKER_RE = re.compile(r"\{\{\s*([^{}\n]{1,120}?)\s*\}\}")
+# Preset frames hide the field key here and show a dotted blank instead.
+FIELD_BOOKMARK_RE = re.compile(r"^docfill_field_([a-z][a-z0-9_]{0,40})_(\d+)$")
 UNDERSCORE_RE = re.compile(r"_{3,}")
 # A lone "…" is a blank only after a label colon or "ngày/tháng/năm"; elsewhere ("thu nhập, …")
 # it is the prose ellipsis.
@@ -100,15 +102,16 @@ class DocxAnalyzer:
     def analyze(self, payload: bytes, filename: str) -> FormGeneration:
         if not payload.startswith(b"PK"):
             raise DocxAnalysisError("Only .docx files are supported")
+        self._field_spans: dict[str, list[tuple[int, int, str]]] = {}
         try:
-            with zipfile.ZipFile(BytesIO(payload)) as archive:
-                document = etree.fromstring(archive.read("word/document.xml"), SAFE_XML_PARSER)
-                comments = self._read_comments(archive)
-                headers = self._read_parts(archive, "word/header")
-                footers = self._read_parts(archive, "word/footer")
-                footnotes = self._read_parts(archive, "word/footnotes")
-                endnotes = self._read_parts(archive, "word/endnotes")
-        except (KeyError, zipfile.BadZipFile, etree.XMLSyntaxError) as exc:
+            parts = read_safe_docx_parts(payload)
+            document = etree.fromstring(parts["word/document.xml"], SAFE_XML_PARSER)
+            comments = self._read_comments(parts)
+            headers = self._read_parts(parts, "word/header")
+            footers = self._read_parts(parts, "word/footer")
+            footnotes = self._read_parts(parts, "word/footnotes")
+            endnotes = self._read_parts(parts, "word/endnotes")
+        except (KeyError, BadZipFile, etree.XMLSyntaxError) as exc:
             raise DocxAnalysisError("The file is not a readable DOCX document") from exc
 
         blocks: list[DocumentBlock] = []
@@ -236,25 +239,25 @@ class DocxAnalyzer:
         visit(body, "body")
 
     def _read_parts(
-        self, archive: zipfile.ZipFile, prefix: str
+        self, parts_by_name: dict[str, bytes], prefix: str
     ) -> list[tuple[str, etree._Element]]:
         parts: list[tuple[str, etree._Element]] = []
-        for name in archive.namelist():
+        for name, raw in parts_by_name.items():
             if name.startswith(prefix) and name.endswith(".xml"):
                 try:
                     parts.append(
                         (
                             name.rsplit("/", 1)[-1],
-                            etree.fromstring(archive.read(name), SAFE_XML_PARSER),
+                            etree.fromstring(raw, SAFE_XML_PARSER),
                         )
                     )
                 except etree.XMLSyntaxError:
                     continue
         return parts
 
-    def _read_comments(self, archive: zipfile.ZipFile) -> dict[str, str]:
+    def _read_comments(self, parts_by_name: dict[str, bytes]) -> dict[str, str]:
         try:
-            root = etree.fromstring(archive.read("word/comments.xml"), SAFE_XML_PARSER)
+            root = etree.fromstring(parts_by_name["word/comments.xml"], SAFE_XML_PARSER)
         except KeyError:
             return {}
         comments: dict[str, str] = {}
@@ -400,6 +403,7 @@ class DocxAnalyzer:
     ) -> tuple[str, list[CommentAnchor]]:
         text_parts: list[str] = []
         active: dict[str, int] = {}
+        open_fields: dict[str, tuple[int, str]] = {}
         anchors: list[CommentAnchor] = []
         for node in paragraph.iter():
             if node.tag == f"{{{W}}}commentRangeStart":
@@ -414,6 +418,18 @@ class DocxAnalyzer:
                             comment_id, block_id, active.pop(comment_id), len("".join(text_parts))
                         )
                     )
+            elif node.tag == f"{{{W}}}bookmarkStart":
+                bookmark_id = node.get(f"{{{W}}}id")
+                matched = FIELD_BOOKMARK_RE.fullmatch(node.get(f"{{{W}}}name", ""))
+                if bookmark_id is not None and matched is not None:
+                    open_fields[bookmark_id] = (len("".join(text_parts)), matched.group(1))
+            elif node.tag == f"{{{W}}}bookmarkEnd":
+                bookmark_id = node.get(f"{{{W}}}id")
+                if bookmark_id is not None and bookmark_id in open_fields:
+                    start, key = open_fields.pop(bookmark_id)
+                    end = len("".join(text_parts))
+                    if end > start:
+                        self._field_spans.setdefault(block_id, []).append((start, end, key))
             elif node.tag == f"{{{W}}}t":
                 text_parts.append(node.text or "")
             elif node.tag == f"{{{W}}}tab":
@@ -489,6 +505,19 @@ class DocxAnalyzer:
                     )
                     self._merge_or_append(candidates, by_label, candidate, allow_merge=False)
                     continue
+            named_blanks = self._field_spans.get(block.id, [])
+            if named_blanks:
+                for start, end, key in named_blanks:
+                    label = self._normal_label(key)
+                    candidate = self._new_candidate(
+                        block, start, end, label, DetectionMethod.MARKER, 0.99
+                    )
+                    candidate.evidence.append(
+                        "Dotted blank; the field key is stored in a hidden bookmark."
+                    )
+                    self._attach_comments(candidate, comment_by_block.get(block.id, []))
+                    self._merge_or_append(candidates, by_label, candidate, allow_merge=True)
+                continue
             marker_found = False
             for match in MARKER_RE.finditer(block.text):
                 if (

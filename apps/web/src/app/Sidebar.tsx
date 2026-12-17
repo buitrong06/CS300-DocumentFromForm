@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { useAuth } from '../features/auth/useAuth';
-import { apiJson, getDevPersonaUid, setDevPersonaUid } from '../shared/api/http';
-import { setDemoMode, setDevEnabled, useDemoMode } from './demoMode';
-import { SIDEBAR_NAV_ITEMS } from './navigation';
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { useAuth } from "../features/auth/useAuth";
+import { apiJson, getDevPersonaUid, setDevPersonaUid } from "../shared/api/http";
+import { setDemoMode, setDevEnabled, useDemoMode } from "./demoMode";
+import { SIDEBAR_NAV_ITEMS } from "./navigation";
 
 interface DevPersonaOption {
   id: number;
@@ -17,14 +17,16 @@ export function Sidebar() {
   const { mode } = useAuth();
   const demoMode = useDemoMode();
   const [personas, setPersonas] = useState<DevPersonaOption[]>([]);
-  const [selectedUid, setSelectedUid] = useState<string>(() => getDevPersonaUid() ?? 'dev-user-001');
+  const [selectedUid, setSelectedUid] = useState<string>(
+    () => getDevPersonaUid() ?? "dev-user-001",
+  );
 
   useEffect(() => {
-    if (mode !== 'dev') {
+    if (mode !== "dev") {
       return undefined;
     }
     let active = true;
-    apiJson<DevPersonaOption[]>('/api/auth/dev-personas')
+    apiJson<DevPersonaOption[]>("/api/auth/dev-personas")
       .then((items) => {
         if (!active) return;
         setDevEnabled(true);
@@ -49,14 +51,14 @@ export function Sidebar() {
   };
 
   const isActive = (prefixes: string[], id: string) => {
-    if (id === 'overview' && (pathname === '/app' || pathname === '/app/')) return true;
+    if (id === "overview" && (pathname === "/app" || pathname === "/app/")) return true;
     return prefixes.some((p) => pathname.startsWith(p));
   };
 
   return (
     <aside className="app-sidebar">
       <div className="app-brand">
-        <div className="app-brand-name">EXTRACT FIELD</div>
+        <div className="app-brand-name">DocFill</div>
         <div className="app-brand-sub">Không gian tài liệu</div>
       </div>
 
@@ -65,25 +67,31 @@ export function Sidebar() {
           <Link
             key={id}
             to={path}
-            className={`app-nav-item${isActive(matchPrefixes, id) ? ' active' : ''}`}
-            aria-current={isActive(matchPrefixes, id) ? 'page' : undefined}
+            className={`app-nav-item${isActive(matchPrefixes, id) ? " active" : ""}`}
+            aria-current={isActive(matchPrefixes, id) ? "page" : undefined}
           >
-            <span className="app-nav-icon" aria-hidden="true">{icon}</span>
+            <span className="app-nav-icon" aria-hidden="true">
+              {icon}
+            </span>
             <span>{label}</span>
           </Link>
         ))}
       </nav>
 
-      {mode === 'dev' && personas.length > 0 && (
+      {mode === "dev" && personas.length > 0 && (
         <div className="app-workspace" style={{ marginBottom: 8 }}>
-          <label htmlFor="dev-persona-select" className="app-workspace-note" style={{ display: 'block', marginBottom: 4 }}>
+          <label
+            htmlFor="dev-persona-select"
+            className="app-workspace-note"
+            style={{ display: "block", marginBottom: 4 }}
+          >
             Dev user
           </label>
           <select
             id="dev-persona-select"
             value={selectedUid}
             onChange={(e) => handlePersonaChange(e.target.value)}
-            style={{ width: '100%', fontSize: 12, padding: '4px 6px' }}
+            style={{ width: "100%", fontSize: 12, padding: "4px 6px" }}
           >
             {personas.map((persona) => (
               <option key={persona.firebase_uid} value={persona.firebase_uid}>
@@ -105,7 +113,6 @@ export function Sidebar() {
           </label>
         </div>
       )}
-
     </aside>
   );
 }

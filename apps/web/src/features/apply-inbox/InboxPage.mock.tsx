@@ -32,6 +32,12 @@ const KIND_CHIP: Record<NotificationKind, string> = {
   task_cancelled: "app-chip app-chip-red",
 };
 
+const KIND_LABEL: Record<NotificationKind, string> = {
+  assignment_created: "Giao việc",
+  submission_reviewed: "Duyệt bài",
+  task_cancelled: "Hủy việc",
+};
+
 /** Demo body for `InboxPage` (Owner: TV5 in the real slice). */
 export function InboxPageMock() {
   const { data, loading, error } = useMockData<MockNotifications>("/api/me/notifications");
@@ -96,7 +102,7 @@ export function InboxPageMock() {
                 <span className="app-section-help">{item.body}</span>
               </button>
               <div className="app-toolbar">
-                <span className={KIND_CHIP[item.kind]}>{item.kind}</span>
+                <span className={KIND_CHIP[item.kind]}>{KIND_LABEL[item.kind]}</span>
                 <span className="app-section-help">
                   {new Date(item.created_at).toLocaleString("vi-VN")}
                 </span>
