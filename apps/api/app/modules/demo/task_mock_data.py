@@ -361,6 +361,7 @@ def templates_payload() -> list[TemplateSummary]:
             source_type="preset",
             created_at=_at(400),
             published_at=_at(390),
+            updated_at=_at(390),
         ),
         TemplateSummary(
             id=12,
@@ -370,6 +371,7 @@ def templates_payload() -> list[TemplateSummary]:
             source_type="uploaded_docx",
             created_at=_at(300),
             published_at=_at(290),
+            updated_at=_at(290),
         ),
         TemplateSummary(
             id=13,
@@ -379,5 +381,6 @@ def templates_payload() -> list[TemplateSummary]:
             source_type="preset",
             created_at=_at(100),
             published_at=None,
+            updated_at=_at(100),
         ),
     ]

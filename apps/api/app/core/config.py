@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     render_service_url: str = ""
     render_timeout_seconds: int = 60
     render_work_dir: str = str(REPO_ROOT / "tmp" / "render")
+    # Library previews: PDF page 1 -> PNG via poppler's pdftoppm (same install as LibreOffice).
+    preview_pdftoppm_binary: str = "pdftoppm"
+    preview_image_width: int = 640
 
     llm_enabled: bool = False
     llm_base_url: str = "http://127.0.0.1:11434"

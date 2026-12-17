@@ -3,12 +3,21 @@ from __future__ import annotations
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
+from app.core.models import FileArtifact
 from app.modules.auth.dependencies import CurrentUserId
+from app.modules.drafts.service import resolve_accessible_draft
+from app.modules.rendering.previews import (
+    PNG_MEDIA_TYPE,
+    PreviewImage,
+    PreviewRenderError,
+    draft_preview,
+    template_preview,
+)
 from app.modules.rendering.schemas import ExportRequest, PreviewRequest, RenderSnapshotView
 from app.modules.rendering.service import (
     DOCX_MEDIA_TYPE,
@@ -31,6 +40,7 @@ from app.modules.submissions.schemas import (
     SubmissionPreviewRequest,
     SubmissionPreviewResponse,
 )
+from app.modules.templates.lifecycle import owned_template
 from app.shared.errors import raise_api_error
 from app.shared.storage import get_object_store
 
@@ -39,6 +49,72 @@ router = APIRouter(prefix="/api", tags=["rendering"])
 
 Database = Annotated[Session, Depends(get_db)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
+
+
+def _preview_response(image: PreviewImage) -> Response:
+    return Response(
+        content=image.content,
+        media_type=PNG_MEDIA_TYPE,
+        headers={
+            "Cache-Control": "private, max-age=0, must-revalidate",
+            "ETag": f'"{image.etag}"',
+        },
+    )
+
+
+@router.get("/templates/{template_id}/preview")
+def get_template_preview(
+    template_id: int,
+    owner_id: CurrentUserId,
+    db: Database,
+    settings: AppSettings,
+    refresh: bool = False,
+) -> Response:
+    """First-page PNG of the owner's Template source (Library screen, UC-A05)."""
+    with db.begin():
+        row = owned_template(db, owner_id, template_id)
+        if row is None:
+            raise_api_error(404, "TEMPLATE_NOT_FOUND", "Template not found.")
+        template, artifact = row
+        db.expunge(template)
+        db.expunge(artifact)
+    try:
+        image = template_preview(
+            get_object_store(settings), template, artifact, settings, refresh=refresh
+        )
+    except PreviewRenderError as exc:
+        raise_api_error(422, "PREVIEW_FAILED", str(exc))
+    return _preview_response(image)
+
+
+@router.get("/drafts/{draft_id}/preview")
+def get_draft_preview(
+    draft_id: int,
+    owner_id: CurrentUserId,
+    db: Database,
+    settings: AppSettings,
+    refresh: bool = Query(default=False),
+) -> Response:
+    """First-page PNG of a Draft filled with its saved values (Library screen)."""
+    with db.begin():
+        accessible = resolve_accessible_draft(db, owner_id, draft_id)
+        if accessible is None:
+            raise_api_error(404, "DRAFT_NOT_FOUND", "Draft not found.")
+        draft = accessible.draft
+        template = accessible.template
+        artifact = db.get(FileArtifact, template.source_artifact_id)
+        if artifact is None:
+            raise_api_error(422, "PREVIEW_FAILED", "This Template has no source DOCX artifact.")
+        db.expunge(draft)
+        db.expunge(template)
+        db.expunge(artifact)
+    try:
+        image = draft_preview(
+            get_object_store(settings), draft, template, artifact, settings, refresh=refresh
+        )
+    except PreviewRenderError as exc:
+        raise_api_error(422, "PREVIEW_FAILED", str(exc))
+    return _preview_response(image)
 
 
 @router.post("/drafts/{draft_id}/renders/preview", response_model=RenderSnapshotView)

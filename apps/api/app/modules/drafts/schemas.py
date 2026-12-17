@@ -57,6 +57,7 @@ class DraftSummary(BaseModel):
     template_name: str
     title: str
     version: int
+    created_at: datetime
     updated_at: datetime
 
 

@@ -370,3 +370,42 @@ def test_one_off_personal_docx_import_is_hidden_from_library_and_creates_single_
     )
     assert task_resp.status_code == 422
     assert task_resp.json()["detail"]["code"] == "TEMPLATE_NOT_ELIGIBLE"
+
+
+def test_template_can_be_renamed_from_the_library_card_menu(client: TestClient) -> None:
+    template = upload_template(client)
+
+    renamed = client.patch(f"/api/templates/{template['id']}", json={"name": "  Tờ trình mới  "})
+    assert renamed.status_code == 200, renamed.text
+    body = renamed.json()
+    assert body["id"] == template["id"]
+    assert body["name"] == "Tờ trình mới"
+    assert body["updated_at"]
+
+    listed = client.get("/api/templates").json()
+    assert any(item["id"] == template["id"] and item["name"] == "Tờ trình mới" for item in listed)
+
+    blank = client.patch(f"/api/templates/{template['id']}", json={"name": "   "})
+    assert blank.status_code == 422
+    missing = client.patch("/api/templates/999999", json={"name": "X"})
+    assert missing.status_code == 404
+
+
+def test_deleting_a_template_archives_it_and_hides_it_from_the_library(
+    client: TestClient, postgres_sessions: sessionmaker[Session]
+) -> None:
+    template = upload_template(client)
+
+    deleted = client.delete(f"/api/templates/{template['id']}")
+    assert deleted.status_code == 204, deleted.text
+
+    listed = client.get("/api/templates").json()
+    assert all(item["id"] != template["id"] for item in listed)
+    with postgres_sessions() as db:
+        row = db.get(DocumentTemplate, template["id"])
+        assert row is not None
+        assert row.status == "archived"  # soft-deleted, not hard-deleted
+
+    # Idempotent and owner-scoped
+    assert client.delete(f"/api/templates/{template['id']}").status_code == 204
+    assert client.delete("/api/templates/999999").status_code == 404

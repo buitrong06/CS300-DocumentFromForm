@@ -1,4 +1,4 @@
-import { apiDownload, apiJson, apiText } from "../../shared/api/http";
+import { apiDownload, apiJson, apiText, apiVoid } from "../../shared/api/http";
 import type { DraftEditor } from "../document-filling/types";
 import type {
   ContentCheck,
@@ -179,6 +179,18 @@ export async function testCheckTemplate(
 
 export async function listTemplates(): Promise<TemplateSummary[]> {
   return apiJson<TemplateSummary[]>("/api/templates");
+}
+
+export async function renameTemplate(templateId: number, name: string): Promise<TemplateSummary> {
+  return apiJson<TemplateSummary>(`/api/templates/${templateId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+}
+
+export async function deleteTemplate(templateId: number): Promise<void> {
+  await apiVoid(`/api/templates/${templateId}`, { method: "DELETE" });
 }
 
 export async function testFillTemplate(templateId: number, values: Record<string, string>) {

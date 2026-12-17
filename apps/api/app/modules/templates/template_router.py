@@ -17,10 +17,12 @@ from app.modules.templates.bindings import BindingError
 from app.modules.templates.lifecycle import (
     ContentCheckView,
     CreatePresetTemplateRequest,
+    RenameTemplateRequest,
     TemplateDraftView,
     TemplatePublishError,
     TemplateSummary,
     UpdatePresetCompositionRequest,
+    archive_template,
     create_preset_template,
     create_uploaded_template,
     fields_for_template,
@@ -28,6 +30,7 @@ from app.modules.templates.lifecycle import (
     list_templates,
     owned_template,
     publish_template,
+    rename_template,
     save_field_review,
     template_view,
     test_fill,
@@ -123,6 +126,32 @@ def list_template_library(owner_id: CurrentUserId, db: Database) -> list[Templat
 def get_mock_templates(_: Annotated[None, Depends(require_mock_mode)]) -> list[TemplateSummary]:
     """Static template library for local Create Task demos (404 outside development)."""
     return templates_payload()
+
+
+@router.patch("/{template_id}", response_model=TemplateSummary)
+def rename_template_route(
+    template_id: int,
+    request: RenameTemplateRequest,
+    owner_id: CurrentUserId,
+    db: Database,
+) -> TemplateSummary:
+    """Rename a Template from its Library card settings menu."""
+    try:
+        renamed = rename_template(db, owner_id, template_id, request.name)
+    except TemplatePublishError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if renamed is None:
+        raise HTTPException(status_code=404, detail="Template not found")
+    return renamed
+
+
+@router.delete("/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_template_route(template_id: int, owner_id: CurrentUserId, db: Database) -> Response:
+    """Remove a Template from the Library (archived, not hard-deleted)."""
+    deleted = archive_template(db, owner_id, template_id)
+    if deleted is None:
+        raise HTTPException(status_code=404, detail="Template not found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{template_id}", response_model=TemplateDraftView)

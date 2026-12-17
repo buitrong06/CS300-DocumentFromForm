@@ -6,7 +6,7 @@ from typing import Any, Literal, cast
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -97,6 +97,9 @@ class TemplateSummary(BaseModel):
     source_type: str
     created_at: datetime
     published_at: datetime | None
+    # Last modification: the newest personal Draft made from this Template, else
+    # the publish time, else creation (the Library shows it under each entry).
+    updated_at: datetime
 
 
 class ContentCheckView(BaseModel):
@@ -115,21 +118,48 @@ def list_templates(db: Session, owner_id: int) -> list[TemplateSummary]:
         .where(
             DocumentTemplate.owner_id == owner_id,
             DocumentTemplate.is_one_off.is_(False),
+            DocumentTemplate.status != "archived",
         )
         .order_by(DocumentTemplate.created_at.desc(), DocumentTemplate.id.desc())
-    )
-    return [
-        TemplateSummary(
-            id=template.id,
-            name=template.name,
-            version=template.version,
-            status=cast(Literal["draft", "published", "archived"], template.status),
-            source_type=template.source_type,
-            created_at=template.created_at,
-            published_at=template.published_at,
+    ).all()
+    latest_drafts: dict[int, datetime] = {}
+    if templates:
+        rows = db.execute(
+            select(DocumentDraft.template_id, func.max(DocumentDraft.updated_at))
+            .where(
+                DocumentDraft.owner_id == owner_id,
+                DocumentDraft.deleted_at.is_(None),
+                DocumentDraft.template_id.in_([template.id for template in templates]),
+            )
+            .group_by(DocumentDraft.template_id)
         )
+        latest_drafts = {template_id: updated for template_id, updated in rows}
+    return [
+        template_summary(template, latest_draft_at=latest_drafts.get(template.id))
         for template in templates
     ]
+
+
+def template_summary(
+    template: DocumentTemplate, *, latest_draft_at: datetime | None = None
+) -> TemplateSummary:
+    """The Library view of a Template: its last modification is the newest of its
+    personal Drafts, its publish time and its creation time."""
+    candidates = [
+        moment
+        for moment in (latest_draft_at, template.published_at, template.created_at)
+        if moment is not None
+    ]
+    return TemplateSummary(
+        id=template.id,
+        name=template.name,
+        version=template.version,
+        status=cast(Literal["draft", "published", "archived"], template.status),
+        source_type=template.source_type,
+        created_at=template.created_at,
+        published_at=template.published_at,
+        updated_at=max(candidates),
+    )
 
 
 class CreatePresetTemplateRequest(BaseModel):
@@ -147,6 +177,12 @@ class UpdatePresetCompositionRequest(BaseModel):
 
     org_constants: dict[str, str] = Field(default_factory=dict)
     composition: PresetTemplateComposition
+
+
+class RenameTemplateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=255)
 
 
 class TemplatePublishError(ValueError):
@@ -432,6 +468,62 @@ def publish_template(
         template.status = "published"
         template.published_at = datetime.now(UTC)
         return template_view(db, template, artifact)
+
+
+def rename_template(
+    db: Session, owner_id: int, template_id: int, name: str
+) -> TemplateSummary | None:
+    """Rename the owner's Template (Library card menu). Returns None when not owned."""
+    trimmed = name.strip()
+    if not trimmed:
+        raise TemplatePublishError("Template name must not be empty")
+    with db.begin():
+        template = db.scalar(
+            select(DocumentTemplate)
+            .where(
+                DocumentTemplate.id == template_id,
+                DocumentTemplate.owner_id == owner_id,
+            )
+            .with_for_update()
+        )
+        if template is None:
+            return None
+        template.name = trimmed
+        db.flush()
+        latest_draft_at = db.scalar(
+            select(func.max(DocumentDraft.updated_at)).where(
+                DocumentDraft.template_id == template.id,
+                DocumentDraft.owner_id == owner_id,
+                DocumentDraft.deleted_at.is_(None),
+            )
+        )
+        return template_summary(template, latest_draft_at=latest_draft_at)
+
+
+def archive_template(db: Session, owner_id: int, template_id: int) -> bool | None:
+    """Soft-delete the owner's Template by archiving it (removed from the Library).
+
+    Existing Tasks and Drafts keep pointing at the archived Template row, so in-flight
+    work is untouched; only new assignments (which require ``published``) are blocked.
+    Returns None when the Template does not exist for this owner.
+    """
+    with db.begin():
+        template = db.scalar(
+            select(DocumentTemplate)
+            .where(
+                DocumentTemplate.id == template_id,
+                DocumentTemplate.owner_id == owner_id,
+            )
+            .with_for_update()
+        )
+        if template is None:
+            return None
+        if template.status != "archived":
+            template.status = "archived"
+            if template.published_at is None:
+                template.published_at = datetime.now(UTC)
+        db.flush()
+        return True
 
 
 def finalize_one_off_personal_draft(
