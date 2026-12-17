@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
+import zipfile
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -22,6 +23,7 @@ from docx import Document
 from docx.oxml.ns import qn
 from docx.table import Table
 from docx.text.paragraph import Paragraph
+from lxml import etree
 from pydantic import BaseModel, ConfigDict
 
 from app.modules.templates.preset_skeletons import DEFAULT_VARIANTS
@@ -159,7 +161,39 @@ def analyze_preset_docx(source: bytes, filename: str) -> PresetImportView:
         raise PresetImportError("The DOCX file has no page layout to read")
 
     analysis = Analysis()
-    defaults = _defaults(document)
+    theme_fonts = _theme_fonts(source)
+    defaults = _defaults(document, theme_fonts)
+    theme_references = _theme_font_references(document)
+    if defaults.family is None and theme_fonts:
+        for theme_key in ("minorHAnsi", "majorHAnsi", "minorEastAsia", "majorEastAsia"):
+            if theme_key in theme_references and theme_key in theme_fonts:
+                defaults.family = theme_fonts[theme_key]
+                break
+    if theme_references and not theme_fonts:
+        analysis.flags.append(
+            ImportFlag(
+                path="core.font.family",
+                level="uncertain",
+                message=(
+                    "File tham chiếu phông qua theme nhưng không có theme1.xml; "
+                    "phông mặc định không thể xác định chắc chắn."
+                ),
+            )
+        )
+        analysis.unsupported.append(
+            "Phông khai báo qua theme nhưng thiếu theme1.xml; cần kiểm tra lại khi xuất bản."
+        )
+    elif theme_references:
+        analysis.flags.append(
+            ImportFlag(
+                path="core.font.family",
+                level="info",
+                message=(
+                    "Phông được resolve từ theme1.xml; hãy kiểm tra vì theme có thể phụ thuộc "
+                    "vào bộ font của máy mở file."
+                ),
+            )
+        )
     _collect(document, defaults, analysis)
     if not any(item.text for item in analysis.items):
         raise PresetImportError("The DOCX file has no text to read formatting from")
@@ -245,7 +279,7 @@ def _suggested_name(filename: str) -> str:
 # ----- reading the file --------------------------------------------------------------
 
 
-def _defaults(document: Any) -> Defaults:
+def _defaults(document: Any, theme_fonts: dict[str, str] | None = None) -> Defaults:
     defaults = Defaults()
     styles_element = document.styles.element
     size = styles_element.find(
@@ -258,7 +292,41 @@ def _defaults(document: Any) -> Defaults:
     )
     if fonts is not None:
         defaults.family = fonts.get(qn("w:ascii")) or fonts.get(qn("w:hAnsi"))
+        if defaults.family is None and theme_fonts:
+            theme_key = fonts.get(qn("w:asciiTheme")) or fonts.get(qn("w:hAnsiTheme"))
+            defaults.family = theme_fonts.get(theme_key or "")
     return defaults
+
+
+def _theme_font_references(document: Any) -> set[str]:
+    references: set[str] = set()
+    for root in (document.element, document.styles.element):
+        for element in root.iter():
+            for attribute, value in element.attrib.items():
+                if attribute.endswith("asciiTheme") or attribute.endswith("hAnsiTheme"):
+                    references.add(value)
+    return references
+
+
+def _theme_fonts(source: bytes) -> dict[str, str]:
+    try:
+        with zipfile.ZipFile(BytesIO(source)) as archive:
+            payload = archive.read("word/theme/theme1.xml")
+        root = etree.fromstring(payload)
+    except (KeyError, zipfile.BadZipFile, etree.XMLSyntaxError):
+        return {}
+    namespaces = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+    result: dict[str, str] = {}
+    for key, path in (
+        ("majorEastAsia", "a:themeElements/a:fontScheme/a:majorFont/a:ea"),
+        ("majorHAnsi", "a:themeElements/a:fontScheme/a:majorFont/a:latin"),
+        ("minorEastAsia", "a:themeElements/a:fontScheme/a:minorFont/a:ea"),
+        ("minorHAnsi", "a:themeElements/a:fontScheme/a:minorFont/a:latin"),
+    ):
+        element = root.find(path, namespaces)
+        if element is not None and element.get("typeface"):
+            result[key] = element.get("typeface") or ""
+    return result
 
 
 def _collect(document: Any, defaults: Defaults, analysis: Analysis) -> None:
@@ -267,8 +335,9 @@ def _collect(document: Any, defaults: Defaults, analysis: Analysis) -> None:
     for child in document.element.body.iterchildren():
         if child.tag == qn("w:p"):
             paragraph = Paragraph(child, document)
-            analysis.items.append(_item(paragraph, "body", order, defaults))
-            order += 1
+            items = _paragraph_items(paragraph, "body", order, defaults)
+            analysis.items.extend(items)
+            order += len(items)
         elif child.tag == qn("w:tbl"):
             table = Table(child, document)
             analysis.tables.append(table)
@@ -280,9 +349,33 @@ def _collect(document: Any, defaults: Defaults, analysis: Analysis) -> None:
                     seen.add(cell._tc)
                     container = f"t{table_number}r{row_number}c{cell_number}"
                     for paragraph in cell.paragraphs:
-                        analysis.items.append(_item(paragraph, container, order, defaults))
-                        order += 1
+                        items = _paragraph_items(paragraph, container, order, defaults)
+                        analysis.items.extend(items)
+                        order += len(items)
             table_number += 1
+
+
+def _paragraph_items(
+    paragraph: Paragraph, container: str, order: int, defaults: Defaults
+) -> list[Item]:
+    item = _item(paragraph, container, order, defaults)
+    if "\n" not in item.text:
+        return [item]
+    parts = [part.strip() for part in item.text.splitlines()]
+    parts = [part for part in parts if part]
+    if not parts:
+        return [item]
+    return [
+        Item(
+            paragraph=paragraph,
+            container=container,
+            order=order + index,
+            text=part,
+            folded=fold(part),
+            props=item.props,
+        )
+        for index, part in enumerate(parts)
+    ]
 
 
 def _chain(style: Any) -> Iterator[Any]:
@@ -382,7 +475,7 @@ def _item(paragraph: Paragraph, container: str, order: int, defaults: Defaults) 
         "families": families,
         "mixed": mixed,
         "weight": sum(sizes.values()),
-        "numbered": paragraph._p.find(f"{qn('w:pPr')}/{qn('w:numPr')}") is not None,
+        "numbered": _is_numbered_paragraph(paragraph),
     }
     return Item(
         paragraph=paragraph,
@@ -392,6 +485,23 @@ def _item(paragraph: Paragraph, container: str, order: int, defaults: Defaults) 
         folded=fold(text),
         props=props,
     )
+
+
+def _is_numbered_paragraph(paragraph: Paragraph) -> bool:
+    if paragraph._p.find(f"{qn('w:pPr')}/{qn('w:numPr')}") is not None:
+        return True
+    style = getattr(paragraph, "style", None)
+    visited: set[int] = set()
+    while style is not None and id(style) not in visited:
+        visited.add(id(style))
+        element = getattr(style, "element", None)
+        if element is not None and element.find(f"{qn('w:pPr')}/{qn('w:numPr')}") is not None:
+            return True
+        name = (getattr(style, "name", "") or "").casefold()
+        if "list number" in name:
+            return True
+        style = getattr(style, "base_style", None)
+    return False
 
 
 def _alignment_name(alignment: str | None) -> str:
@@ -449,6 +559,8 @@ def _classify(items: list[Item]) -> None:
             _set_role(item, "ten_loai", 0.85, "Tên loại văn bản căn giữa")
         elif re.match(r"^dieu \d+", folded):
             _set_role(item, "dieu", 0.8, "Bắt đầu bằng “Điều N”")
+        elif in_body and item.props["numbered"] and len(item.text) >= 20:
+            _set_role(item, "dieu", 0.6, "Đoạn có đánh số tự động của Word")
         elif re.match(r"^phu luc\b", folded) and centered and len(folded) < 40:
             _set_role(item, "phu_luc_label", 0.8, "Nhãn phụ lục căn giữa")
         elif re.match(r"^(chuong|phan|muc) [0-9ivxlc]+", folded) and centered:
@@ -965,7 +1077,8 @@ def _detect_unsupported(document: Any, analysis: Analysis) -> None:
     numbered = sum(1 for item in analysis.items if item.props["numbered"])
     if numbered:
         analysis.unsupported.append(
-            f"Danh sách đánh số tự động ({numbered} đoạn): quy tắc đánh số chưa được đọc."
+            f"Danh sách đánh số tự động ({numbered} đoạn) được nhận diện; số bắt đầu cụ thể "
+            "vẫn do Word tính khi mở file."
         )
     if len(document.sections) > 1:
         analysis.unsupported.append(
@@ -981,5 +1094,26 @@ def _detect_unsupported(document: Any, analysis: Analysis) -> None:
                 path="core.styles",
                 level="info",
                 message="Một số đoạn trộn nhiều cỡ hoặc kiểu chữ; chỉ lưu giá trị chủ yếu.",
+            )
+        )
+    legacy_families = {
+        family
+        for item in analysis.items
+        for family in item.props["families"]
+        if re.search(r"(?:^|[ ._-])(?:\.vn|vn|vni)(?:[ ._-]|$)", family, flags=re.IGNORECASE)
+    }
+    legacy_text = any(
+        any(char in item.text for char in "µª§Þ¤") for item in analysis.items if item.text
+    )
+    if legacy_families or legacy_text:
+        detail = ", ".join(sorted(legacy_families)) if legacy_families else "mã ký tự cũ"
+        analysis.flags.append(
+            ImportFlag(
+                path="core.font.family",
+                level="uncertain",
+                message=(
+                    f"Có dấu hiệu mã hóa/phông TCVN3 hoặc VNI ({detail}); "
+                    "hãy kiểm tra tiếng Việt trước khi lưu preset."
+                ),
             )
         )

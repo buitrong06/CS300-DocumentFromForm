@@ -36,6 +36,9 @@ class DetectionMethod(StrEnum):
     CHECKBOX = "checkbox"
     VML_FIELD = "vml_field"
     BOXED_FIELD = "boxed_field"
+    CONTENT_CONTROL = "content_control"
+    MERGE_FIELD = "merge_field"
+    UNDERLINED_BLANK = "underlined_blank"
     MANUAL = "manual"
     LLM = "llm"
 

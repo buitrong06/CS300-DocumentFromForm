@@ -167,6 +167,8 @@ class DocxFiller:
                 name == "word/document.xml"
                 or (name.startswith("word/header") and name.endswith(".xml"))
                 or (name.startswith("word/footer") and name.endswith(".xml"))
+                or (name.startswith("word/footnotes") and name.endswith(".xml"))
+                or (name.startswith("word/endnotes") and name.endswith(".xml"))
             ):
                 roots[name] = etree.fromstring(payload, SAFE_XML_PARSER)
 
@@ -179,23 +181,56 @@ class DocxFiller:
             value: str | list[RichTextRun] = raw_value
             if DetectionMethod.CHECKBOX in field.methods:
                 assert isinstance(value, str)
-                selected = value.strip().casefold() in {
-                    "checked",
-                    "true",
-                    "yes",
-                    "1",
-                    "đã chọn",
-                    "có",
-                }
-                value = "☒" if selected else "☐"
+                selected_raw = value.strip().casefold()
+                true_values = {"checked", "true", "yes", "1", "đã chọn", "có"}
+                if len(field.occurrences) > 1 and len(field.options) >= len(field.occurrences):
+                    # A group is answered by option name; "có" is a choice, not "checked".
+                    selected_index = next(
+                        (
+                            index
+                            for index, option in enumerate(field.options)
+                            if selected_raw
+                            in {option.value.casefold(), option.label.casefold()}
+                        ),
+                        None,
+                    )
+                    for index, occurrence in enumerate(field.occurrences):
+                        replacements[occurrence.block_id].append(
+                            (
+                                occurrence.start,
+                                occurrence.end,
+                                "☒" if selected_index == index else "☐",
+                            )
+                        )
+                    continue
+                is_selected = selected_raw in true_values
+                value = "☒" if is_selected else "☐"
             elif field.type is FieldType.DATE:
                 assert isinstance(value, str)
                 kind, _, argument = (field.rules.format or "").partition(":")
-                value = (
+                formatted_date = (
                     format_vn_long_date(value, argument)
                     if kind == "vn_long_date"
                     else format_date_value(value)
                 )
+                for occurrence in field.occurrences:
+                    occurrence_value = formatted_date
+                    if (
+                        kind == "vn_long_date"
+                        and occurrence_value.casefold().startswith("ngày ")
+                    ):
+                        paragraph = paragraphs.get(occurrence.block_id)
+                        preceding = (
+                            self._plain_paragraph_text(paragraph)[: occurrence.start]
+                            if paragraph is not None
+                            else ""
+                        )
+                        if re.search(r"\bngày\s*$", preceding, flags=re.IGNORECASE):
+                            occurrence_value = occurrence_value[5:]
+                    replacements[occurrence.block_id].append(
+                        (occurrence.start, occurrence.end, occurrence_value)
+                    )
+                continue
             elif field.type is FieldType.MONEY:
                 assert isinstance(value, str)
                 for occurrence in field.occurrences:
@@ -274,6 +309,7 @@ class DocxFiller:
             parts[name] = etree.tostring(
                 root, xml_declaration=True, encoding="UTF-8", standalone=True
             )
+        self._strip_word_comments(parts)
         return self._archive(parts)
 
     def _line_mode(self, paragraph: etree._Element) -> str | None:
@@ -520,6 +556,16 @@ class DocxFiller:
                 self._index_container(root, f"header:{name.rsplit('/', 1)[-1]}", indexed)
             elif name.startswith("word/footer"):
                 self._index_container(root, f"footer:{name.rsplit('/', 1)[-1]}", indexed)
+            elif name.startswith("word/footnotes"):
+                for note in root.findall("w:footnote", NS):
+                    note_id = note.get(f"{{{W}}}id", "unknown")
+                    path = f"note:{name.rsplit('/', 1)[-1]}/id:{note_id}"
+                    self._index_container(note, path, indexed)
+            elif name.startswith("word/endnotes"):
+                for note in root.findall("w:endnote", NS):
+                    note_id = note.get(f"{{{W}}}id", "unknown")
+                    path = f"note:{name.rsplit('/', 1)[-1]}/id:{note_id}"
+                    self._index_container(note, path, indexed)
         return indexed
 
     def _index_container(
@@ -946,3 +992,63 @@ class DocxFiller:
             for name, payload in parts.items():
                 archive.writestr(name, payload)
         return stream.getvalue()
+
+    @staticmethod
+    def _strip_word_comments(parts: dict[str, bytes]) -> None:
+        """Remove authoring comments and all OOXML references from exported DOCX files."""
+        comment_parts = {
+            "word/comments.xml",
+            "word/commentsExtended.xml",
+            "word/commentsIds.xml",
+            "word/people.xml",
+        }
+        for name in list(parts):
+            if name in comment_parts:
+                del parts[name]
+                continue
+            payload = parts[name]
+            if name == "[Content_Types].xml":
+                try:
+                    root = etree.fromstring(payload, SAFE_XML_PARSER)
+                    for override in list(root):
+                        part_name = override.get("PartName", "")
+                        if any(
+                            part_name.endswith(f"/{part.split('/', 1)[1]}")
+                            for part in comment_parts
+                        ):
+                            root.remove(override)
+                    parts[name] = etree.tostring(
+                        root, xml_declaration=True, encoding="UTF-8", standalone=True
+                    )
+                except etree.XMLSyntaxError:
+                    pass
+                continue
+            if name.endswith(".rels"):
+                try:
+                    root = etree.fromstring(payload, SAFE_XML_PARSER)
+                    for relationship in list(root):
+                        relationship_type = relationship.get("Type", "").casefold()
+                        # By type only: a hyperlink or image may have "comment" in its target.
+                        if any(token in relationship_type for token in ("/comments", "/people")):
+                            root.remove(relationship)
+                    parts[name] = etree.tostring(
+                        root, xml_declaration=True, encoding="UTF-8", standalone=True
+                    )
+                except etree.XMLSyntaxError:
+                    pass
+                continue
+            if not (name.startswith("word/") and name.endswith(".xml")):
+                continue
+            try:
+                root = etree.fromstring(payload, SAFE_XML_PARSER)
+            except etree.XMLSyntaxError:
+                continue
+            for element in list(root.iter()):
+                local_name = etree.QName(element).localname
+                if local_name in {"commentReference", "commentRangeStart", "commentRangeEnd"}:
+                    parent = element.getparent()
+                    if parent is not None:
+                        parent.remove(element)
+            parts[name] = etree.tostring(
+                root, xml_declaration=True, encoding="UTF-8", standalone=True
+            )

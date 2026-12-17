@@ -47,7 +47,7 @@ ENDS_WITH_BLANK_RE = re.compile(r"(?:…|[.·_]{2})[.…·_]*\s*$")
 DATE_BLANK = r"(?:…|[._·]{2})(?:[ \t]?[.…·_])*"
 DATE_CHAIN_RE = re.compile(
     rf"{DATE_BLANK}\s*(?:tháng|month)\s*{DATE_BLANK}\s*(?:năm|year)"
-    rf"(?:\s*20(?=\s*[.…·_]))?\s*{DATE_BLANK}",
+    rf"(?:\s*(?P<fixed_year>(?:19|20)\d{{2}})|(?:\s*20(?=\s*[.…·_]))?\s*{DATE_BLANK})",
     flags=re.IGNORECASE,
 )
 YEAR_RANGE_BLANK_RE = re.compile(
@@ -80,6 +80,18 @@ class CommentAnchor:
     end: int
 
 
+@dataclass(frozen=True)
+class StructuralField:
+    """A field represented by an OOXML structure instead of visible marker text."""
+
+    block_id: str
+    method: DetectionMethod
+    label: str = ""
+    visible_text: str = ""
+    start: int | None = None
+    end: int | None = None
+
+
 class DocxAnalysisError(ValueError):
     pass
 
@@ -97,21 +109,51 @@ class DocxAnalyzer:
             comments = self._read_comments(parts)
             headers = self._read_parts(parts, "word/header")
             footers = self._read_parts(parts, "word/footer")
+            footnotes = self._read_parts(parts, "word/footnotes")
+            endnotes = self._read_parts(parts, "word/endnotes")
         except (KeyError, BadZipFile, etree.XMLSyntaxError) as exc:
             raise DocxAnalysisError("The file is not a readable DOCX document") from exc
 
         blocks: list[DocumentBlock] = []
         anchors: list[CommentAnchor] = []
+        structural_fields: list[StructuralField] = []
         body = document.find("w:body", NS)
         if body is None:
             raise DocxAnalysisError("The document has no body")
-        self._read_container(body, "body", blocks, anchors)
+        self._read_container(body, "body", blocks, anchors, structural_fields)
         for part_name, root in headers:
-            self._read_container(root, f"header:{part_name}", blocks, anchors, kind="header")
+            self._read_container(
+                root,
+                f"header:{part_name}",
+                blocks,
+                anchors,
+                structural_fields,
+                kind="header",
+            )
         for part_name, root in footers:
-            self._read_container(root, f"footer:{part_name}", blocks, anchors, kind="footer")
+            self._read_container(
+                root,
+                f"footer:{part_name}",
+                blocks,
+                anchors,
+                structural_fields,
+                kind="footer",
+            )
+        for part_name, root in (*footnotes, *endnotes):
+            for note in root.findall("w:footnote", NS) + root.findall("w:endnote", NS):
+                note_id = note.get(f"{{{W}}}id", "unknown")
+                self._read_container(
+                    note,
+                    f"note:{part_name}/id:{note_id}",
+                    blocks,
+                    anchors,
+                    structural_fields,
+                )
 
-        candidates, warnings = self._detect(blocks, anchors, comments)
+        candidates, warnings = self._detect(blocks, anchors, comments, structural_fields)
+        warnings.extend(self._legacy_font_warnings(document))
+        if not any(block.text.strip() for block in blocks) and not candidates:
+            raise DocxAnalysisError("The document has no text or fillable fields")
         self._detect_vml_entry_fields(body, blocks, candidates)
         return FormGeneration(
             id=str(uuid4()),
@@ -123,6 +165,34 @@ class DocxAnalyzer:
             candidates=candidates,
             warnings=warnings,
         )
+
+    def _legacy_font_warnings(self, document: etree._Element) -> list[AnalysisWarning]:
+        legacy_fonts: list[str] = []
+        seen: set[str] = set()
+        for rfonts in document.iter(f"{{{W}}}rFonts"):
+            for attr in (f"{{{W}}}ascii", f"{{{W}}}hAnsi", f"{{{W}}}cs"):
+                font = (rfonts.get(attr) or "").strip()
+                if not font or font in seen:
+                    continue
+                if re.search(
+                    r"(?:^\.vn|^vni(?:[-_ ]|$)|(?:^|[ ._-])(?:vn|vni)(?:[ ._-]|$))",
+                    font,
+                    flags=re.IGNORECASE,
+                ):
+                    seen.add(font)
+                    legacy_fonts.append(font)
+        if not legacy_fonts:
+            return []
+        joined = ", ".join(legacy_fonts[:4])
+        return [
+            AnalysisWarning(
+                code="legacy_font_encoding",
+                message=(
+                    f"Legacy TCVN3/VNI font encoding detected ({joined}); "
+                    "extracted labels may need Unicode conversion."
+                ),
+            )
+        ]
 
     def _detect_vml_entry_fields(
         self, body: etree._Element, blocks: list[DocumentBlock], candidates: list[FieldCandidate]
@@ -203,6 +273,7 @@ class DocxAnalyzer:
         path: str,
         blocks: list[DocumentBlock],
         anchors: list[CommentAnchor],
+        structural_fields: list[StructuralField],
         *,
         kind: str = "paragraph",
     ) -> None:
@@ -215,10 +286,11 @@ class DocxAnalyzer:
                 text, paragraph_anchors = self._paragraph_text_and_anchors(child, block_id)
                 blocks.append(DocumentBlock(id=block_id, kind=kind, text=text, path=block_id))
                 anchors.extend(paragraph_anchors)
+                structural_fields.extend(self._structural_fields(child, block_id, text))
             elif child.tag == f"{{{W}}}tbl":
                 table_path = f"{path}/tbl:{table_index}"
                 table_index += 1
-                self._read_table(child, table_path, blocks, anchors, kind)
+                self._read_table(child, table_path, blocks, anchors, structural_fields, kind)
 
     def _read_table(
         self,
@@ -226,6 +298,7 @@ class DocxAnalyzer:
         table_path: str,
         blocks: list[DocumentBlock],
         anchors: list[CommentAnchor],
+        structural_fields: list[StructuralField],
         kind: str,
     ) -> None:
         rows = table.findall("w:tr", NS)
@@ -234,9 +307,96 @@ class DocxAnalyzer:
             for cell_index, cell in enumerate(cells):
                 cell_path = f"{table_path}/r:{row_index}/c:{cell_index}"
                 before = len(blocks)
-                self._read_container(cell, cell_path, blocks, anchors, kind="table_cell")
+                self._read_container(
+                    cell,
+                    cell_path,
+                    blocks,
+                    anchors,
+                    structural_fields,
+                    kind="table_cell",
+                )
                 for block in blocks[before:]:
                     block.parent_table = table_path
+
+    def _structural_fields(
+        self, paragraph: etree._Element, block_id: str, text: str
+    ) -> list[StructuralField]:
+        fields: list[StructuralField] = []
+        sdt_starts: dict[int, tuple[etree._Element, int]] = {}
+        field_stack: list[tuple[int, str | None]] = []
+        offset = 0
+        for node in paragraph.iter():
+            if node.tag == f"{{{W}}}sdt":
+                sdt_starts[id(node)] = (node, offset)
+            elif node.tag == f"{{{W}}}fldChar":
+                fld_type = node.get(f"{{{W}}}fldCharType")
+                if fld_type == "begin":
+                    field_stack.append((offset, None))
+                elif fld_type == "end" and field_stack:
+                    field_start, merge_label = field_stack.pop()
+                    if merge_label is not None:
+                        fields.append(
+                            StructuralField(
+                                block_id,
+                                DetectionMethod.MERGE_FIELD,
+                                merge_label,
+                                f"«{merge_label}»",
+                                start=field_start,
+                                end=offset,
+                            )
+                        )
+            elif node.tag == f"{{{W}}}instrText" and field_stack:
+                match = re.search(
+                    r"\bMERGEFIELD\s+(?:\\\S+\s+)*[\"']?([^\s\\\"']+)",
+                    node.text or "",
+                    flags=re.IGNORECASE,
+                )
+                if match is not None:
+                    field_start, _ = field_stack[-1]
+                    field_stack[-1] = (field_start, match.group(1).strip("«»"))
+            elif node.tag == f"{{{W}}}t":
+                value = node.text or ""
+                parent = node.getparent()
+                run = parent if parent is not None and parent.tag == f"{{{W}}}r" else None
+                underline = run.find("w:rPr/w:u", NS) if run is not None else None
+                underline_value = underline.get(f"{{{W}}}val") if underline is not None else None
+                if (
+                    len(value) >= 3
+                    and value.isspace()
+                    and underline_value not in {None, "none", "nil"}
+                ):
+                    fields.append(
+                        StructuralField(
+                            block_id,
+                            DetectionMethod.UNDERLINED_BLANK,
+                            start=offset,
+                            end=offset + len(value),
+                        )
+                    )
+                offset += len(value)
+            elif node.tag == f"{{{W}}}tab":
+                offset += 1
+            elif node.tag in {f"{{{W}}}br", f"{{{W}}}cr", f"{{{W}}}sym"}:
+                offset += 1
+
+        for sdt, sdt_start in sdt_starts.values():
+            properties = sdt.find("w:sdtPr", NS)
+            alias = properties.find("w:alias", NS) if properties is not None else None
+            tag = properties.find("w:tag", NS) if properties is not None else None
+            label = alias if alias is not None else tag
+            label_text = label.get(f"{{{W}}}val", "") if label is not None else ""
+            visible = self._element_text(sdt)
+            fields.append(
+                StructuralField(
+                    block_id,
+                    DetectionMethod.CONTENT_CONTROL,
+                    label_text,
+                    visible,
+                    start=sdt_start,
+                    end=sdt_start + len(visible),
+                )
+            )
+        return fields
 
     def _paragraph_text_and_anchors(
         self, paragraph: etree._Element, block_id: str
@@ -299,9 +459,11 @@ class DocxAnalyzer:
         blocks: list[DocumentBlock],
         anchors: list[CommentAnchor],
         comments: dict[str, str],
+        structural_fields: list[StructuralField] | None = None,
     ) -> tuple[list[FieldCandidate], list[AnalysisWarning]]:
         candidates: list[FieldCandidate] = []
         warnings: list[AnalysisWarning] = []
+        structural_fields = structural_fields or []
         by_label: dict[str, FieldCandidate] = {}
         bracket_labels: dict[str, int] = defaultdict(int)
         comment_by_block: dict[str, list[tuple[CommentAnchor, str]]] = defaultdict(list)
@@ -318,6 +480,7 @@ class DocxAnalyzer:
         for block in blocks:
             if not block.text.strip() and block.kind != "table_cell":
                 continue
+            warnings.extend(self._marker_warnings(block))
             boxed_run = BOXED_CHARACTER_RE.search(block.text)
             if (
                 boxed_run
@@ -357,6 +520,11 @@ class DocxAnalyzer:
                 continue
             marker_found = False
             for match in MARKER_RE.finditer(block.text):
+                if (
+                    (match.start() > 0 and block.text[match.start() - 1] == "{")
+                    or (match.end() < len(block.text) and block.text[match.end()] == "}")
+                ):
+                    continue
                 marker_found = True
                 label = self._normal_label(match.group(1))
                 candidate = self._new_candidate(
@@ -397,7 +565,14 @@ class DocxAnalyzer:
                 )
                 self._merge_or_append(candidates, by_label, candidate, allow_merge=True)
                 reference_spans.append((match.start(), match.end()))
-            for match in CHECKBOX_RE.finditer(block.text):
+            checkbox_matches = list(CHECKBOX_RE.finditer(block.text))
+            grouped_checkbox = self._checkbox_group_candidate(block, checkbox_matches)
+            if grouped_checkbox is not None:
+                self._merge_or_append(
+                    candidates, by_label, grouped_checkbox, allow_merge=False
+                )
+                checkbox_matches = []
+            for match in checkbox_matches:
                 if self._overlaps(match.start(), match.end(), bracket_spans):
                     continue
                 label = self._checkbox_label(block.text, match.start())
@@ -462,6 +637,7 @@ class DocxAnalyzer:
                 )
                 candidate.type = FieldType.DATE
                 candidate.options = []
+                candidate.rules.format = "vn_long_date"
                 candidates.append(candidate)
             for start, end, method in blank_spans:
                 if self._overlaps(start, end, dated):
@@ -488,13 +664,55 @@ class DocxAnalyzer:
                     continue
                 if self._is_heading_placeholder(block.text, start, end, label):
                     continue
+                partial_date_slot = self._partial_date_slot_label(block.text, start, end)
+                if partial_date_slot is not None:
+                    label = partial_date_slot
                 candidate = self._new_candidate(block, start, end, label, method, 0.62)
+                if partial_date_slot is not None:
+                    candidate.type = FieldType.NUMBER
                 self._apply_parenthetical_hint(candidate, hint)
                 self._attach_comments(candidate, comment_by_block.get(block.id, []))
                 candidates.append(candidate)
             self._detect_short_structured_blanks(
                 block, claimed, dated, candidates, comment_by_block
             )
+
+        blocks_by_id = {item.id: item for item in blocks}
+        for field in structural_fields:
+            target_block = blocks_by_id.get(field.block_id)
+            if target_block is None:
+                continue
+            if field.method is DetectionMethod.UNDERLINED_BLANK:
+                start, end = field.start or 0, field.end or 0
+                label, _ = self._extract_label_and_hint(target_block.text, start)
+                if label is None:
+                    warnings.append(
+                        AnalysisWarning(
+                            code="ambiguous_underlined_blank",
+                            message="An underlined blank could not be associated with a label.",
+                            block_id=target_block.id,
+                        )
+                    )
+                    continue
+                candidate = self._new_candidate(
+                    target_block, start, end, label, field.method, 0.72
+                )
+            else:
+                label = self._normal_label(field.label or field.visible_text)
+                if not label or label == "Untitled field":
+                    label = (
+                        self._label_before_blank(target_block.text, len(target_block.text))
+                        or "Nội dung"
+                    )
+                start = field.start if field.start is not None else 0
+                end = field.end if field.end is not None else len(target_block.text)
+                candidate = self._new_candidate(
+                    target_block, start, end, label, field.method, 0.9
+                )
+                candidate.evidence.append(
+                    "Detected from an OOXML structural field instead of a visible marker."
+                )
+            self._merge_or_append(candidates, by_label, candidate, allow_merge=True)
 
         self._detect_below_heading_blanks(blocks, candidates, warnings, comment_by_block)
         self._detect_empty_cells(blocks, candidates, by_label, warnings)
@@ -567,9 +785,22 @@ class DocxAnalyzer:
             ):
                 continue
             prior = cells[index - 1] if index else None
+            if prior is not None and MARKER_RE.search(prior.text):
+                # A marker cell followed by a layout spacer is already occupied.
+                continue
+            prior_row, prior_col = (
+                self._table_cell_coordinates(prior.id) if prior else (None, None)
+            )
+            cell_row, cell_col = self._table_cell_coordinates(cell.id)
             label = (
                 self._normal_label(prior.text)
-                if prior and prior.parent_table == cell.parent_table and prior.text.strip()
+                if prior
+                and prior.parent_table == cell.parent_table
+                and (
+                    (prior_row is not None and prior_row == cell_row)
+                    or (prior_col is not None and prior_col == cell_col)
+                )
+                and prior.text.strip()
                 else None
             )
             if label is None or self._is_non_field_table_label(label):
@@ -639,15 +870,28 @@ class DocxAnalyzer:
                 for (row, column), parts in table.items()
                 if row == 0
             }
-            if sum(bool(label) for label in header_cells.values()) < 4:
+            header_count = sum(bool(label) for label in header_cells.values())
+            if header_count < 2:
                 continue
+            rows_below: dict[int, list[DocumentBlock]] = defaultdict(list)
+            for (row, _column), parts in table.items():
+                if row > 0:
+                    rows_below[row].extend(parts)
+            has_blank_row = any(
+                not any(part.text.strip() for part in row_parts)
+                for row_parts in rows_below.values()
+            )
+            if header_count < 4 and not has_blank_row:
+                continue
+            is_member_table = header_count >= 4 or any(
+                re.search(r"thành viên|họ\s+(?:và\s+)?tên", label, flags=re.IGNORECASE)
+                for label in header_cells.values()
+            )
+            row_prefix = "Thành viên" if is_member_table else "Dòng"
             for (row, column), parts in sorted(table.items()):
                 if row == 0:
                     continue
                 if any(part.text.strip() for part in parts):
-                    continue
-                if column == 0:
-                    handled.update(part.id for part in parts)
                     continue
                 header = header_cells.get(column, "")
                 if not header:
@@ -657,12 +901,12 @@ class DocxAnalyzer:
                 ):
                     handled.update(part.id for part in parts)
                     continue
-                label = self._normal_label(f"Thành viên {row}: {header}")
+                label = self._normal_label(f"{row_prefix} {row}: {header}")
                 candidate = self._new_candidate(
                     parts[0], 0, 0, label, DetectionMethod.EMPTY_TABLE_CELL, 0.78
                 )
                 candidate.evidence.append(
-                    f"Mapped to the '{header}' column header in a repeated member table row."
+                    f"Mapped to the '{header}' column header in a repeated table row."
                 )
                 candidates.append(candidate)
                 handled.update(part.id for part in parts)
@@ -790,6 +1034,84 @@ class DocxAnalyzer:
             option = " ".join(words[-5:])
         return self._normal_label(option) if option else None
 
+    def _checkbox_group_candidate(
+        self, block: DocumentBlock, matches: list[re.Match[str]]
+    ) -> FieldCandidate | None:
+        if len(matches) < 2:
+            return None
+        first = matches[0]
+        prefix = block.text[: first.start()].strip()
+        colon = max(prefix.rfind(":"), prefix.rfind("："))
+        if colon >= 0:
+            prefix = prefix[:colon].strip()
+        prefix = re.sub(r"^\s*\d+[.)]\s*", "", prefix)
+        if not any(character.isalnum() for character in prefix):
+            return None
+        options: list[str] = []
+        for index, current in enumerate(matches):
+            end = matches[index + 1].start() if index + 1 < len(matches) else len(block.text)
+            option = re.sub(r"\s+", " ", block.text[current.end() : end]).strip(
+                " \t:：,;.-"
+            )
+            if not option or len(option) > 80 or "\n" in option:
+                return None
+            options.append(option)
+        if len({option.casefold() for option in options}) != len(options):
+            return None
+        candidate = self._new_candidate(
+            block,
+            first.start(),
+            matches[-1].end(),
+            self._normal_label(prefix),
+            DetectionMethod.CHECKBOX,
+            0.9,
+        )
+        candidate.occurrences = [
+            self._location(block, match.start(), match.end()) for match in matches
+        ]
+        candidate.type = FieldType.CHOICE
+        candidate.options = [
+            ChoiceOption(
+                value=re.sub(r"[^\w]+", "_", option.casefold(), flags=re.UNICODE).strip("_")
+                or f"option_{index + 1}",
+                label=option,
+            )
+            for index, option in enumerate(options)
+        ]
+        candidate.evidence.append(
+            f"Grouped {len(options)} adjacent checkboxes as one single-choice field."
+        )
+        return candidate
+
+    def _marker_warnings(self, block: DocumentBlock) -> list[AnalysisWarning]:
+        text = block.text
+        warnings: list[AnalysisWarning] = []
+        if re.search(r"\{\{\s*\}\}", text):
+            warnings.append(
+                AnalysisWarning(
+                    code="malformed_marker",
+                    message="An empty {{}} marker was ignored.",
+                    block_id=block.id,
+                )
+            )
+        if re.search(r"\{\{\{|\}\}\}", text):
+            warnings.append(
+                AnalysisWarning(
+                    code="malformed_marker",
+                    message="A marker with unmatched braces was ignored.",
+                    block_id=block.id,
+                )
+            )
+        if re.search(r"\{\{[^{}\n]*$", text):
+            warnings.append(
+                AnalysisWarning(
+                    code="malformed_marker",
+                    message="An unclosed marker was ignored.",
+                    block_id=block.id,
+                )
+            )
+        return warnings
+
     def _date_spans(self, text: str) -> list[tuple[int, int, str]]:
         """Group only "<day> tháng <month> năm <year>"; never other words between blanks."""
         groups: list[tuple[int, int, str]] = []
@@ -802,6 +1124,7 @@ class DocxAnalyzer:
             )
             raw = re.sub(r"^[\s.…·_,\d]+", "", label_match.group(1)) if label_match else ""
             # A bare "ngày", or a prefix that is really a sentence, makes a poor label.
+            fixed_year = match.group("fixed_year")
             generic = (
                 raw.strip().casefold() in {"", "ngày", "date"}
                 or len(raw) > 40
@@ -809,7 +1132,10 @@ class DocxAnalyzer:
                 or "[" in raw
                 or "]" in raw
             )
-            label = "Ngày, tháng, năm" if generic else self._normal_label(raw)
+            if fixed_year and raw.casefold().rstrip().endswith("ngày"):
+                label = "Ngày ban hành"
+            else:
+                label = "Ngày, tháng, năm" if generic else self._normal_label(raw)
             groups.append((start, match.end(), label))
         return groups
 
@@ -850,8 +1176,9 @@ class DocxAnalyzer:
     ) -> FieldCandidate | None:
         inner = block.text[start + 1 : end - 1].strip()
         has_words = any(character.isalpha() for character in inner)
+        blank_only = not inner or bool(re.fullmatch(r"[\s.…·_.-]+", inner))
         # "[1]" is a citation; "[...]" is an unnamed blank.
-        if len(inner) > MAX_BRACKET_CHARS or not (has_words or re.search(r"…|\.{2,}", inner)):
+        if len(inner) > MAX_BRACKET_CHARS or not (has_words or blank_only):
             return None
         hint = inner.rstrip(" .…")
         if has_words:
@@ -998,6 +1325,9 @@ class DocxAnalyzer:
     def _normal_label(self, raw: str) -> str:
         cleaned = re.sub(r"^\s*[-+•–—]\s+", "", raw)
         label = re.sub(r"\s+", " ", cleaned.strip().strip(":.-_")).strip()
+        label = re.sub(r"\s*[\(\[]\s*$", "", label).strip()
+        if label.startswith("(") and ")" not in label:
+            label = label[1:].strip()
         return label[:255] or "Untitled field"
 
     def _label_before_blank(self, text: str, start: int) -> str | None:
@@ -1358,6 +1688,19 @@ class DocxAnalyzer:
         short_dots = len(text[start:end].replace("…", "...")) <= 8
         numeric_reference = bool(re.match(r"\d+\s*\.", right) or re.search(r"\.\s*\d+$", left))
         return short_dots and numeric_reference
+
+    def _partial_date_slot_label(self, text: str, start: int, end: int) -> str | None:
+        prefix = text[:start]
+        suffix = text[end:]
+        if re.search(r"\bngày\s*$", prefix, flags=re.IGNORECASE) and re.match(
+            r"^\s*tháng\b", suffix, flags=re.IGNORECASE
+        ):
+            return "Ngày"
+        if re.search(r"\btháng\s*$", prefix, flags=re.IGNORECASE) and re.match(
+            r"^\s*năm\b", suffix, flags=re.IGNORECASE
+        ):
+            return "Tháng"
+        return None
 
     def _infer_type(self, label: str) -> FieldType:
         lower = label.casefold()

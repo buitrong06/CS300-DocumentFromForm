@@ -85,6 +85,9 @@ class BodyFieldItem(StrictModel):
     options: list[str] = Field(default_factory=list)
     min_length: int | None = Field(default=None, ge=0)
     max_length: int | None = Field(default=None, ge=1)
+    minimum: float | None = None
+    maximum: float | None = None
+    decimal_places: int | None = Field(default=None, ge=0, le=6)
 
     @model_validator(mode="after")
     def choice_has_options(self) -> BodyFieldItem:
@@ -98,6 +101,12 @@ class BodyFieldItem(StrictModel):
             and self.min_length > self.max_length
         ):
             raise ValueError("min_length cannot exceed max_length")
+        if self.minimum is not None and self.maximum is not None and self.minimum > self.maximum:
+            raise ValueError("minimum cannot exceed maximum")
+        if self.field_type not in {"number", "money"} and any(
+            value is not None for value in (self.minimum, self.maximum, self.decimal_places)
+        ):
+            raise ValueError("numeric rules require a number or money field")
         return self
 
 

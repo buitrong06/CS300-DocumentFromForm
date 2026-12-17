@@ -200,6 +200,45 @@ def test_fixed_marker_text_does_not_become_a_field() -> None:
     assert "docfill_field_bi_mat_" not in _document_xml(source)
 
 
+def test_composed_numeric_field_carries_deterministic_numeric_rules(
+    client: TestClient, owner: User, postgres_sessions: sessionmaker[Session]
+) -> None:
+    preset_id = _save_preset(postgres_sessions, owner)
+    composition = _composition(
+        _section(
+            "chi_phi",
+            "Chi phí",
+            BodyFieldItem(
+                kind="field",
+                key="chi_phi",
+                label="Chi phí",
+                field_type="money",
+                minimum=1000,
+                maximum=500000,
+                decimal_places=0,
+            ),
+        ),
+        heading="none",
+    )
+    response = client.post(
+        "/api/templates/from-preset",
+        json={
+            "preset_id": preset_id,
+            "document_type_key": "phu_luc",
+            "name": "Phụ lục chi phí",
+            "composition": composition.model_dump(mode="json"),
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    candidate = next(
+        item for item in response.json()["review"]["candidates"] if item["id"] == "chi_phi"
+    )
+    assert candidate["rules"]["minimum"] == 1000
+    assert candidate["rules"]["maximum"] == 500000
+    assert candidate["rules"]["decimal_places"] == 0
+
+
 def test_absent_can_cu_drops_the_slot_even_on_a_decision() -> None:
     composition = PresetTemplateComposition(can_cu=BlockToggleSpec(mode="absent"))
     plan = build_plan(

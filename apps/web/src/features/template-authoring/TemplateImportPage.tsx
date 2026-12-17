@@ -254,9 +254,9 @@ export function TemplateImportPage() {
   useEffect(() => {
     if (sourceMode !== "preset" || !presetForm.presetId) return;
     let active = true;
-    void getPresetDetail(Number(presetForm.presetId))
+    void Promise.resolve(getPresetDetail(Number(presetForm.presetId)))
       .then((detail) => {
-        if (!active) return;
+        if (!active || !detail) return;
         setPresetDetail(detail);
         setPresetForm((current) => {
           const keys = detail.document_types.map((type) => type.key);
