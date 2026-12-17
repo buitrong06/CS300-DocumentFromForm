@@ -94,46 +94,38 @@ function TaskPage() {
 }
 
 interface PageMeta {
-  breadcrumb: string;
   title: string;
   sub?: string;
 }
 
 const META_BY_PATH: Record<string, PageMeta> = {
-  "/app": { breadcrumb: "Workspace / Tổng quan", title: "Tổng quan" },
-  "/app/overview": { breadcrumb: "Workspace / Tổng quan", title: "Tổng quan" },
+  "/app": { title: "Tổng quan" },
+  "/app/overview": { title: "Tổng quan" },
   "/app/workspaces": {
-    breadcrumb: "Không gian làm việc",
     title: "Không gian làm việc",
     sub: "Quản lý Workspace, thành viên và công việc được giao.",
   },
   "/app/tasks": {
-    breadcrumb: "Công việc / Việc của tôi",
     title: "Việc của tôi",
     sub: "Theo dõi các công việc được giao và tiến độ nộp bài.",
   },
   "/app/tasks/assign": {
-    breadcrumb: "Công việc / Giao việc",
     title: "Giao việc",
     sub: "Gửi biểu mẫu kèm bộ tài liệu cho người nhận.",
   },
   "/app/presets/import": {
-    breadcrumb: "Workspace / Preset / Import",
     title: "Import preset",
     sub: "Đọc định dạng từ DOCX mẫu, kiểm tra từng giá trị rồi lưu vào thư viện.",
   },
   "/app/presets": {
-    breadcrumb: "Workspace / Preset",
     title: "Thư viện preset",
     sub: "Quy chuẩn định dạng để tạo mẫu và dựng file xuất.",
   },
   "/app/inbox": {
-    breadcrumb: "Thông báo",
     title: "Thông báo",
     sub: "Cập nhật giao việc, bài nộp, duyệt, hủy việc và thảo luận.",
   },
   "/app/profile": {
-    breadcrumb: "Tài khoản / Hồ sơ",
     title: "Hồ sơ cá nhân",
     sub: "Quản lý thông tin tài khoản và workspace.",
   },
@@ -143,23 +135,22 @@ function resolvePageMeta(pathname: string): PageMeta {
   if (META_BY_PATH[pathname]) return META_BY_PATH[pathname];
   if (matchPath("/app/presets/:presetId", pathname)) {
     return {
-      breadcrumb: "Workspace / Preset / Chi tiết",
       title: "Chi tiết preset",
       sub: "Quy cách trang, kiểu chữ, loại văn bản và bản xem trước trước khi tạo mẫu.",
     };
   }
   if (matchPath("/app/workspaces/:workspaceId/tasks/new", pathname)) {
-    return { breadcrumb: "Không gian làm việc / Giao việc", title: "Giao việc mới" };
+    return { title: "Giao việc mới" };
   }
   if (matchPath("/app/workspaces/:workspaceId", pathname)) {
-    return { breadcrumb: "Không gian làm việc / Chi tiết", title: "Chi tiết Workspace" };
+    return { title: "Chi tiết Workspace" };
   }
   if (matchPath("/app/team", pathname)) return META_BY_PATH["/app/workspaces"];
   if (matchPath("/app/tasks/:taskId/submissions/:submissionId", pathname)) {
-    return { breadcrumb: "Công việc / Bài nộp", title: "Chi tiết bài nộp" };
+    return { title: "Chi tiết bài nộp" };
   }
   if (matchPath("/app/tasks/:taskId", pathname)) {
-    return { breadcrumb: "Công việc / Chi tiết", title: "Chi tiết công việc" };
+    return { title: "Chi tiết công việc" };
   }
   return META_BY_PATH["/app/overview"];
 }
@@ -184,7 +175,6 @@ export function AppShell() {
       <main className="app-main">
         {!pageOwnsHeader(pathname) && (
           <PageHeader
-            breadcrumb={meta.breadcrumb}
             title={meta.title}
             sub={meta.sub}
             right={

@@ -146,11 +146,6 @@
   margin-bottom: 32px;
 }
 
-.app-breadcrumb {
-  font-size: 13px;
-  color: #64748b;
-  margin-bottom: 8px;
-}
 
 .app-heading {
   font-size: 28px;
@@ -1227,7 +1222,7 @@ a.app-row-title:hover {
   grid-template-columns: 1fr;
 }
 
-.ws-page .app-two-column-list > ul.app-column:empty {
+.ws-page .app-two-column-list>ul.app-column:empty {
   display: none;
 }
 
@@ -1272,7 +1267,7 @@ a.app-row-title:hover {
   border-radius: 9px;
 }
 
-.app-user-result + .app-user-result {
+.app-user-result+.app-user-result {
   border-top: 1px solid #eef2f7;
 }
 
