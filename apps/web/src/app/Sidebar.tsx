@@ -63,7 +63,7 @@ export function Sidebar() {
       </div>
 
       <nav className="app-nav-section" aria-label="Điều hướng chính">
-        {SIDEBAR_NAV_ITEMS.map(({ id, label, icon, path, matchPrefixes }) => (
+        {SIDEBAR_NAV_ITEMS.map(({ id, label, icon: Icon, path, matchPrefixes }) => (
           <Link
             key={id}
             to={path}
@@ -71,7 +71,7 @@ export function Sidebar() {
             aria-current={isActive(matchPrefixes, id) ? "page" : undefined}
           >
             <span className="app-nav-icon" aria-hidden="true">
-              {icon}
+              <Icon fontSize={20} />
             </span>
             <span>{label}</span>
           </Link>

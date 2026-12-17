@@ -1,3 +1,13 @@
+import type { FluentIcon } from "@fluentui/react-icons";
+import {
+  Clipboard24Regular,
+  Desk24Regular,
+  DocumentSettings20Regular,
+  Home24Regular,
+  MailInbox24Regular,
+  TaskListSquareLtr24Regular,
+} from "@fluentui/react-icons";
+
 /** URL paths and navigation metadata for the Figma-matched application under /app/*. */
 export type FigmaRoutePath =
   | '/app'
@@ -23,7 +33,7 @@ export type FigmaRoutePath =
 export interface SidebarNavItem {
   id: 'overview' | 'workspaces' | 'forms' | 'tasks' | 'inbox' | 'presets';
   label: string;
-  icon: string;
+  icon: FluentIcon;
   path: FigmaRoutePath;
   matchPrefixes: string[];
 }
@@ -32,42 +42,42 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
   {
     id: 'overview',
     label: 'Tổng quan',
-    icon: '◌',
+    icon: Home24Regular,
     path: '/app/overview',
     matchPrefixes: ['/app/overview'],
   },
   {
     id: 'workspaces',
     label: 'Không gian làm việc',
-    icon: '▦',
+    icon: Desk24Regular,
     path: '/app/workspaces',
     matchPrefixes: ['/app/workspaces'],
   },
   {
     id: 'forms',
     label: 'Biểu mẫu',
-    icon: '▣',
+    icon: Clipboard24Regular,
     path: '/app/forms',
     matchPrefixes: ['/app/forms', '/app/drafts/'],
   },
   {
     id: 'tasks',
     label: 'Việc của tôi',
-    icon: '◉',
+    icon: TaskListSquareLtr24Regular,
     path: '/app/tasks',
     matchPrefixes: ['/app/tasks'],
   },
   {
     id: 'inbox',
     label: 'Thông báo',
-    icon: '◎',
+    icon: MailInbox24Regular,
     path: '/app/inbox',
     matchPrefixes: ['/app/inbox'],
   },
   {
     id: 'presets',
     label: 'Preset',
-    icon: '◇',
+    icon: DocumentSettings20Regular,
     path: '/app/presets',
     matchPrefixes: ['/app/presets'],
   },
