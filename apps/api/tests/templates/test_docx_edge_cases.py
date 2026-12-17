@@ -5,7 +5,9 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import pytest
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
 from docx.shared import Pt
 
 from app.modules.presets.importer import analyze_preset_docx
@@ -512,3 +514,46 @@ def test_sdt_and_mergefield_preserve_surrounding_labels_on_fill() -> None:
 
 
 
+
+
+@pytest.mark.parametrize(
+    ("choice", "expected"),
+    [
+        ("có", "☐ Không ☒ Có"),
+        ("không", "☒ Không ☐ Có"),
+        ("yes", "☐ Không ☐ Có"),
+    ],
+)
+def test_checkbox_group_ticks_only_the_named_option(choice: str, expected: str) -> None:
+    """"Có" is an option name here, not a generic "checked" flag for the first box."""
+    document = Document()
+    document.add_paragraph("Đồng ý tham gia: ☐ Không ☐ Có")
+    payload = _save_docx(document)
+
+    generation = DocxAnalyzer().analyze(payload, "consent.docx")
+    field = generation.candidates[0]
+
+    filled = _fill_accepted(payload, generation, {field.id: choice})
+
+    assert expected in Document(BytesIO(filled)).paragraphs[0].text
+
+
+def test_comment_stripping_keeps_links_whose_url_mentions_comments() -> None:
+    document = Document()
+    document.add_paragraph("Họ tên: {{ho_ten}}")
+    link_id = document.part.relate_to(
+        "https://example.com/comments", RELATIONSHIP_TYPE.HYPERLINK, is_external=True
+    )
+    document.add_paragraph()._p.append(
+        parse_xml(
+            f'<w:hyperlink {nsdecls("w", "r")} r:id="{link_id}">'
+            "<w:r><w:t>Góp ý</w:t></w:r></w:hyperlink>"
+        )
+    )
+    payload = _save_docx(document)
+
+    generation = DocxAnalyzer().analyze(payload, "link.docx")
+    filled = _fill_accepted(payload, generation, {generation.candidates[0].id: "An"})
+
+    relationships = Document(BytesIO(filled)).part.rels
+    assert relationships[link_id].target_ref == "https://example.com/comments"

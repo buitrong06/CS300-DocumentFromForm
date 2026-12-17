@@ -184,19 +184,16 @@ class DocxFiller:
                 selected_raw = value.strip().casefold()
                 true_values = {"checked", "true", "yes", "1", "đã chọn", "có"}
                 if len(field.occurrences) > 1 and len(field.options) >= len(field.occurrences):
-                    selected_index: int | None
-                    if selected_raw in true_values:
-                        selected_index = 0
-                    else:
-                        selected_index = next(
-                            (
-                                index
-                                for index, option in enumerate(field.options)
-                                if selected_raw
-                                in {option.value.casefold(), option.label.casefold()}
-                            ),
-                            None,
-                        )
+                    # A group is answered by option name; "có" is a choice, not "checked".
+                    selected_index = next(
+                        (
+                            index
+                            for index, option in enumerate(field.options)
+                            if selected_raw
+                            in {option.value.casefold(), option.label.casefold()}
+                        ),
+                        None,
+                    )
                     for index, occurrence in enumerate(field.occurrences):
                         replacements[occurrence.block_id].append(
                             (
@@ -1031,11 +1028,8 @@ class DocxFiller:
                     root = etree.fromstring(payload, SAFE_XML_PARSER)
                     for relationship in list(root):
                         relationship_type = relationship.get("Type", "").casefold()
-                        target = relationship.get("Target", "").casefold()
-                        if (
-                            any(token in relationship_type for token in ("/comments", "/people"))
-                            or "comment" in target
-                        ):
+                        # By type only: a hyperlink or image may have "comment" in its target.
+                        if any(token in relationship_type for token in ("/comments", "/people")):
                             root.remove(relationship)
                     parts[name] = etree.tostring(
                         root, xml_declaration=True, encoding="UTF-8", standalone=True
