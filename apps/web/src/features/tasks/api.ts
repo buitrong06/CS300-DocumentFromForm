@@ -6,7 +6,7 @@ import type {
   TaskSummary,
   WorkspaceMemberView,
 } from "../../shared/api/contracts";
-import { demoPath } from "../../figma-app/demoMode";
+import { demoPath } from "../../app/demoMode";
 import { apiJson } from "../../shared/api/http";
 import type {
   CreateTaskPayload,

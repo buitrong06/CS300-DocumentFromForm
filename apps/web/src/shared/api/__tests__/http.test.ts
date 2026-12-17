@@ -82,7 +82,19 @@ describe("shared http client", () => {
     );
     await expect(apiJson("/api/drafts/999")).rejects.toMatchObject({
       status: 404,
-      message: "Draft not found",
+      message: "Không tìm thấy bản nháp.",
+    });
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ detail: { code: "WORKSPACE_NOT_FOUND", message: "Workspace not found." } }),
+        { status: 404 },
+      ),
+    );
+    await expect(apiJson("/api/workspaces/999")).rejects.toMatchObject({
+      status: 404,
+      code: "WORKSPACE_NOT_FOUND",
+      message: "Không tìm thấy không gian làm việc.",
     });
 
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(

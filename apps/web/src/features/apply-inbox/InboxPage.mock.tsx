@@ -27,9 +27,15 @@ const KIND_FILTERS: Array<{ value: NotificationKind | "all"; label: string }> = 
 ];
 
 const KIND_CHIP: Record<NotificationKind, string> = {
-  assignment_created: "fapp-chip fapp-chip-violet",
-  submission_reviewed: "fapp-chip fapp-chip-green",
-  task_cancelled: "fapp-chip fapp-chip-red",
+  assignment_created: "app-chip app-chip-violet",
+  submission_reviewed: "app-chip app-chip-green",
+  task_cancelled: "app-chip app-chip-red",
+};
+
+const KIND_LABEL: Record<NotificationKind, string> = {
+  assignment_created: "Giao việc",
+  submission_reviewed: "Duyệt bài",
+  task_cancelled: "Hủy việc",
 };
 
 /** Demo body for `InboxPage` (Owner: TV5 in the real slice). */
@@ -45,13 +51,13 @@ export function InboxPageMock() {
 
   return (
     <section aria-label="Thông báo">
-      <div className="fapp-toolbar">
+      <div className="app-toolbar">
         <h2>Thông báo</h2>
         <MockBadge label={data?.mock_label} />
-        <span className="fapp-chip fapp-chip-gray">{unread} chưa đọc</span>
+        <span className="app-chip app-chip-gray">{unread} chưa đọc</span>
         <button
           type="button"
-          className="fapp-btn fapp-btn-secondary fapp-btn-sm"
+          className="app-btn app-btn-secondary app-btn-sm"
           disabled={unread === 0}
           onClick={() => setLocalItems((previous) => markAllRead(previous ?? data?.items ?? []))}
         >
@@ -60,15 +66,15 @@ export function InboxPageMock() {
       </div>
       <MockNote>Đánh dấu đã đọc chỉ đổi trên màn hình, không gửi lên máy chủ.</MockNote>
 
-      <div className="fapp-toolbar" role="group" aria-label="Lọc thông báo">
+      <div className="app-toolbar" role="group" aria-label="Lọc thông báo">
         {KIND_FILTERS.map((option) => (
           <button
             key={option.value}
             type="button"
             className={
               filter === option.value
-                ? "fapp-btn fapp-btn-primary fapp-btn-sm"
-                : "fapp-btn fapp-btn-ghost fapp-btn-sm"
+                ? "app-btn app-btn-primary app-btn-sm"
+                : "app-btn app-btn-ghost app-btn-sm"
             }
             aria-pressed={filter === option.value}
             onClick={() => setFilter(option.value)}
@@ -82,22 +88,22 @@ export function InboxPageMock() {
       {error && <MockError message={error} />}
 
       {!loading && !error && (
-        <ul className="fapp-row-list">
+        <ul className="app-row-list">
           {visible.map((item) => (
-            <li className="fapp-row-item" key={item.id}>
+            <li className="app-row-item" key={item.id}>
               <button
                 type="button"
-                className="fapp-btn fapp-btn-ghost"
+                className="app-btn app-btn-ghost"
                 onClick={() =>
                   setLocalItems((previous) => markRead(previous ?? data?.items ?? [], item.id))
                 }
               >
-                <span className="fapp-row-title">{item.read ? item.title : `● ${item.title}`}</span>
-                <span className="fapp-section-help">{item.body}</span>
+                <span className="app-row-title">{item.read ? item.title : `● ${item.title}`}</span>
+                <span className="app-section-help">{item.body}</span>
               </button>
-              <div className="fapp-toolbar">
-                <span className={KIND_CHIP[item.kind]}>{item.kind}</span>
-                <span className="fapp-section-help">
+              <div className="app-toolbar">
+                <span className={KIND_CHIP[item.kind]}>{KIND_LABEL[item.kind]}</span>
+                <span className="app-section-help">
                   {new Date(item.created_at).toLocaleString("vi-VN")}
                 </span>
               </div>

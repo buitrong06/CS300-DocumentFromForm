@@ -2,7 +2,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setDemoMode, setDevEnabled } from "../../../figma-app/demoMode";
+import { setDemoMode, setDevEnabled } from "../../../app/demoMode";
 import { ApplyTab } from "../../../features/apply-inbox/ApplyTab";
 import { InboxPage } from "../../../features/apply-inbox/InboxPage";
 import { SubmissionDetailPage } from "../../../features/submissions/SubmissionDetailPage";
@@ -90,7 +90,7 @@ describe("Group B placeholders", () => {
     // The workspace list card is server-rendered with a note; the amber badge rides on
     // each loaded row, so the note is what proves the demo branch rendered.
     expect(withRouter(<WorkspacesPage />, "/app/workspaces", "/app/workspaces")).toContain(
-      "Workspace tạo ở đây chỉ tồn tại trên màn hình minh hoạ.",
+      "Không gian làm việc tạo ở đây chỉ tồn tại trên màn hình minh hoạ.",
     );
     expect(
       withRouter(
@@ -113,16 +113,16 @@ describe("Group B placeholders", () => {
     const real = withRouter(<WorkspacesPage />, "/app/workspaces", "/app/workspaces");
     const structural = (html: string) =>
       [...new Set(html.match(/class="([^"]*)"/g) ?? [])]
-        .map((match) => match.slice(7, -1).split(" ").filter((name) => name.startsWith("fapp-")))
+        .map((match) => match.slice(7, -1).split(" ").filter((name) => name.startsWith("app-")))
         .flat()
         .sort();
 
     const demoClasses = structural(demo);
     const realClasses = structural(real);
-    expect(demoClasses).toEqual(expect.arrayContaining(["fapp-card", "fapp-input", "fapp-btn-primary"]));
-    expect(realClasses).toEqual(expect.arrayContaining(["fapp-card", "fapp-input", "fapp-btn-primary"]));
+    expect(demoClasses).toEqual(expect.arrayContaining(["app-card", "app-input", "app-btn-primary"]));
+    expect(realClasses).toEqual(expect.arrayContaining(["app-card", "app-input", "app-btn-primary"]));
     // The demo note is the only demo-only class; nothing uses another design source.
-    expect(demoClasses.filter((name) => !realClasses.includes(name))).toEqual(["fapp-demo-note"]);
+    expect(demoClasses.filter((name) => !realClasses.includes(name))).toEqual(["app-demo-note"]);
     expect(real).not.toContain("workspace-flow");
   });
 

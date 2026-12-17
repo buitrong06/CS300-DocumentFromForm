@@ -1,15 +1,15 @@
 /* ============================================================
-   APP STYLES — the /app/* shell (FigmaApp) and every fapp-* view.
-   Merged from figma-app/styles.css, features/workspaces/TaskDiscussion.css
+   APP STYLES — the /app/* shell (AppShell) and every app-* view.
+   Merged from the old figma-app styles, features/workspaces/TaskDiscussion.css
    and features/apply-inbox/apply-inbox.css, in that cascade order.
    ============================================================ */
 
 /* ============================================================
-   FIGMA-APP STYLES — Strict Figma Light Theme (#f6f7fb / #edf0f9 / #4f38c7)
+   APP SHELL STYLES — Strict Figma Light Theme (#f6f7fb / #edf0f9 / #4f38c7)
    Sparser component layout matching the 1240×760 Figma frames.
    ============================================================ */
 
-.fapp-shell {
+.app-shell {
   display: flex;
   min-height: 100dvh;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -22,7 +22,7 @@
    LEFT SIDEBAR (224px, #edf0f9)
    ============================================================ */
 
-.fapp-sidebar {
+.app-sidebar {
   width: 224px;
   flex-shrink: 0;
   display: flex;
@@ -35,30 +35,30 @@
   height: 100dvh;
 }
 
-.fapp-brand {
+.app-brand {
   padding: 0 12px 28px;
 }
 
-.fapp-brand-name {
+.app-brand-name {
   font-size: 16px;
   font-weight: 800;
   letter-spacing: 0.02em;
   color: #111827;
 }
 
-.fapp-brand-sub {
+.app-brand-sub {
   font-size: 12.5px;
   color: #64748b;
   margin-top: 4px;
 }
 
-.fapp-nav-section {
+.app-nav-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.fapp-nav-item {
+.app-nav-item {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -77,25 +77,25 @@
   transition: background 0.12s, color 0.12s;
 }
 
-.fapp-nav-item:hover {
+.app-nav-item:hover {
   background: #e2e7f5;
   color: #111827;
 }
 
-.fapp-nav-item.active {
+.app-nav-item.active {
   background: #ebe3ff;
   color: #4f38c7;
   font-weight: 600;
 }
 
-.fapp-nav-icon {
+.app-nav-icon {
   font-size: 14px;
   width: 16px;
   text-align: center;
   flex-shrink: 0;
 }
 
-.fapp-workspace {
+.app-workspace {
   margin-top: auto;
   background: #ffffff;
   border: 1px solid #d6deed;
@@ -107,11 +107,11 @@
   transition: border-color 0.12s;
 }
 
-.fapp-workspace:hover {
+.app-workspace:hover {
   border-color: #4f38c7;
 }
 
-.fapp-workspace-name {
+.app-workspace-name {
   font-size: 13px;
   font-weight: 600;
   color: #111827;
@@ -120,7 +120,7 @@
   text-overflow: ellipsis;
 }
 
-.fapp-workspace-note {
+.app-workspace-note {
   font-size: 11.5px;
   color: #64748b;
   margin-top: 2px;
@@ -130,7 +130,7 @@
    MAIN COLUMN (Sparser Layout)
    ============================================================ */
 
-.fapp-main {
+.app-main {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -138,7 +138,7 @@
   padding: 28px 48px 48px;
 }
 
-.fapp-page-header {
+.app-page-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -146,13 +146,13 @@
   margin-bottom: 32px;
 }
 
-.fapp-breadcrumb {
+.app-breadcrumb {
   font-size: 13px;
   color: #64748b;
   margin-bottom: 8px;
 }
 
-.fapp-heading {
+.app-heading {
   font-size: 28px;
   font-weight: 700;
   color: #111827;
@@ -161,20 +161,20 @@
   letter-spacing: -0.02em;
 }
 
-.fapp-subheading {
+.app-subheading {
   font-size: 14px;
   color: #64748b;
   margin-top: 8px;
 }
 
-.fapp-header-right {
+.app-header-right {
   display: flex;
   align-items: center;
   gap: 14px;
   flex-shrink: 0;
 }
 
-.fapp-avatar {
+.app-avatar {
   width: 40px;
   height: 40px;
   border-radius: 10px;
@@ -189,23 +189,23 @@
   border: 1px solid #d6deed;
 }
 
-.fapp-btn:focus-visible,
-.fapp-nav-item:focus-visible,
-.fapp-row-title:focus-visible,
-.fapp-back:focus-visible,
-.fapp-workspace:focus-visible,
-.fapp-avatar:focus-visible {
+.app-btn:focus-visible,
+.app-nav-item:focus-visible,
+.app-row-title:focus-visible,
+.app-back:focus-visible,
+.app-workspace:focus-visible,
+.app-avatar:focus-visible {
   outline: 2px solid #4f38c7;
   outline-offset: 2px;
 }
 
-.fapp-stack {
+.app-stack {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.fapp-task-list {
+.app-task-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -214,7 +214,7 @@
   gap: 10px;
 }
 
-.fapp-page-body {
+.app-page-body {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -224,7 +224,7 @@
    CARDS, CHIPS & BUTTONS
    ============================================================ */
 
-.fapp-card {
+.app-card {
   background: #ffffff;
   border: 1px solid #d6deed;
   border-radius: 12px;
@@ -233,20 +233,20 @@
 
 }
 
-.fapp-section-title {
+.app-section-title {
   font-size: 17px;
   font-weight: 700;
   color: #111827;
   margin: 0 0 6px;
 }
 
-.fapp-section-help {
+.app-section-help {
   font-size: 13.5px;
   color: #64748b;
   margin: 0;
 }
 
-.fapp-btn {
+.app-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -263,15 +263,15 @@
   transition: background 0.12s, border-color 0.12s;
 }
 
-.fapp-btn-sm {
+.app-btn-sm {
   height: 34px;
   padding: 0 12px;
   font-size: 14px;
 }
 
-/* Row above a fapp-row-list holding the section title and its pager; pads out to
+/* Row above a app-row-list holding the section title and its pager; pads out to
    the card edge so it reads as a header, not a floating element. */
-.fapp-list-header {
+.app-list-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -280,7 +280,7 @@
   margin: -4px -4px 0;
 }
 
-.fapp-pager {
+.app-pager {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -289,16 +289,16 @@
   color: #64748b;
 }
 
-.fapp-pager-label {
+.app-pager-label {
   min-width: 44px;
   padding: 0 6px;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
-/* Column captions over a fapp-row-list. Shares .fapp-row-grid with the rows so
+/* Column captions over a app-row-list. Shares .app-row-grid with the rows so
    the captions sit exactly above the cells they name. */
-.fapp-double-column-header {
+.app-double-column-header {
   display: flex;
   justify-content: space-between;
   gap: 16px;
@@ -312,89 +312,89 @@
   color: #64748b;
 }
 
-.fapp-double-column-header> :last-child {
+.app-double-column-header> :last-child {
   text-align: right;
 }
 
 /* Two cells per row (identity | actions); a single-cell row spans both. */
-.fapp-row-grid {
+.app-row-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
 }
 
-.fapp-btn-primary {
+.app-btn-primary {
   background: #4f38c7;
   color: #ffffff;
   border-color: #4f38c7;
 }
 
-.fapp-btn-primary:hover {
+.app-btn-primary:hover {
   background: #432eb0;
 }
 
-.fapp-btn-secondary {
+.app-btn-secondary {
   background: #ffffff;
   color: #111827;
   border-color: #d6deed;
 }
 
-.fapp-btn-secondary:hover {
+.app-btn-secondary:hover {
   background: #f8fafc;
 }
 
-.fapp-btn:disabled,
-.fapp-btn[disabled] {
+.app-btn:disabled,
+.app-btn[disabled] {
   background: #f1f5f9;
   color: #94a3b8;
   border-color: #e2e8f0;
   cursor: not-allowed;
 }
 
-.fapp-btn-danger {
+.app-btn-danger {
   background: #ffffff;
   color: #b91c1c;
   border-color: #fecaca;
 }
 
-.fapp-btn-danger:hover {
+.app-btn-danger:hover {
   background: #fee2e2;
   border-color: #fca5a5;
 }
 
-.fapp-btn-ghost {
+.app-btn-ghost {
   background: transparent;
   color: #4f38c7;
   border-color: transparent;
   padding: 0 6px;
 }
 
-.fapp-btn-ghost:hover {
+.app-btn-ghost:hover {
   background: #f1f5f9;
   text-decoration: underline;
 }
 
-.fapp-toolbar {
+.app-toolbar {
   display: flex;
   align-items: center;
   /* flex-wrap: wrap; */
   gap: 8px;
 }
 
-.fapp-toolbar>select {
+.app-toolbar>select {
   flex: 2;
   min-width: 0;
 }
 
-.fapp-toolbar>label {
+.app-toolbar>label {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.fapp-toolbar>input {
+.app-toolbar>input {
   flex: 10;
   display: flex;
   align-items: center;
@@ -402,7 +402,7 @@
 }
 
 /* Toolbar whose title/help block sits on the left and the action(s) on the right. */
-.fapp-toolbar-between {
+.app-toolbar-between {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -410,7 +410,7 @@
   gap: 16px;
 }
 
-.fapp-badge {
+.app-badge {
   display: inline-flex;
   align-items: center;
   height: 24px;
@@ -422,7 +422,7 @@
   color: #475569;
 }
 
-.fapp-demo-badge {
+.app-demo-badge {
   display: inline-flex;
   align-items: center;
   height: 22px;
@@ -437,14 +437,14 @@
   border: 1px dashed #f59e0b;
 }
 
-.fapp-demo-note {
+.app-demo-note {
   font-size: 12.5px;
   font-style: italic;
   color: #94a3b8;
   margin: 6px 0 12px;
 }
 
-.fapp-task-card {
+.app-task-card {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -455,30 +455,30 @@
   border-radius: 12px;
 }
 
-.fapp-task-title {
+.app-task-title {
   display: inline-block;
   color: #111827;
   text-decoration: none;
 }
 
-.fapp-task-title h3 {
+.app-task-title h3 {
   margin: 0 0 4px;
   font-size: 15.5px;
   font-weight: 700;
 }
 
-.fapp-task-title:hover h3 {
+.app-task-title:hover h3 {
   color: #4f38c7;
 }
 
-.fapp-task-meta {
+.app-task-meta {
   display: grid;
   gap: 2px;
   font-size: 13px;
   color: #64748b;
 }
 
-.fapp-task-actions {
+.app-task-actions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -486,7 +486,7 @@
   flex-shrink: 0;
 }
 
-.fapp-back {
+.app-back {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -497,11 +497,11 @@
   text-decoration: none;
 }
 
-.fapp-back:hover {
+.app-back:hover {
   text-decoration: underline;
 }
 
-.fapp-switch {
+.app-switch {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -510,7 +510,7 @@
   cursor: pointer;
 }
 
-.fapp-table {
+.app-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
@@ -520,7 +520,7 @@
   overflow: hidden;
 }
 
-.fapp-table th {
+.app-table th {
   text-align: left;
   font-size: 12px;
   font-weight: 700;
@@ -530,22 +530,22 @@
   border-bottom: 1px solid #d6deed;
 }
 
-.fapp-table td {
+.app-table td {
   padding: 10px 12px;
   border-bottom: 1px solid #eef2f7;
   color: #111827;
   vertical-align: middle;
 }
 
-.fapp-table tbody tr:last-child td {
+.app-table tbody tr:last-child td {
   border-bottom: none;
 }
 
-.fapp-table tr[aria-selected="true"] td {
+.app-table tr[aria-selected="true"] td {
   background: #f5f3ff;
 }
 
-.fapp-chip {
+.app-chip {
   display: inline-flex;
   align-items: center;
   height: 28px;
@@ -556,32 +556,32 @@
   white-space: nowrap;
 }
 
-.fapp-chip-violet {
+.app-chip-violet {
   background: #ebe3ff;
   color: #4f38c7;
 }
 
-.fapp-chip-green {
+.app-chip-green {
   background: #dcfce7;
   color: #15803d;
 }
 
-.fapp-chip-yellow {
+.app-chip-yellow {
   background: #fef3c7;
   color: #b45309;
 }
 
-.fapp-chip-red {
+.app-chip-red {
   background: #fee2e2;
   color: #b91c1c;
 }
 
-.fapp-chip-gray {
+.app-chip-gray {
   background: #f1f5f9;
   color: #475569;
 }
 
-.fapp-status {
+.app-status {
   display: inline-flex;
   align-items: start;
   height: 32px;
@@ -591,35 +591,35 @@
   white-space: nowrap;
 }
 
-.fapp-status-violet {
+.app-status-violet {
   color: #4f38c7;
 }
 
-.fapp-status-green {
+.app-status-green {
   color: #15803d;
 }
 
-.fapp-status-yellow {
+.app-status-yellow {
   color: #b45309;
 }
 
-.fapp-status-red {
+.app-status-red {
   color: #b91c1c;
 }
 
-.fapp-status-gray {
+.app-status-gray {
   color: #475569;
 }
 
 
-.fapp-actions {
+.app-actions {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
 
-.fapp-footer-bar {
+.app-footer-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -631,27 +631,27 @@
    METRICS & OVERVIEW
    ============================================================ */
 
-.fapp-metrics-grid {
+.app-metrics-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 24px;
 }
 
-.fapp-metric-card {
+.app-metric-card {
   background: #ffffff;
   border: 1px solid #d6deed;
   border-radius: 12px;
   padding: 20px;
 }
 
-.fapp-metric-label {
+.app-metric-label {
   font-size: 13px;
   color: #64748b;
   font-weight: 500;
   margin-bottom: 10px;
 }
 
-.fapp-metric-value {
+.app-metric-value {
   font-size: 28px;
   font-weight: 700;
   color: #111827;
@@ -659,25 +659,25 @@
   margin-bottom: 8px;
 }
 
-.fapp-metric-note {
+.app-metric-note {
   font-size: 12.5px;
   color: #94a3b8;
 }
 
-.fapp-overview-grid {
+.app-overview-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 24px;
   align-items: start;
 }
 
-.fapp-row-list {
+.app-row-list {
   display: flex;
   flex-direction: column;
 }
 
 /* Row item that stacks its title/help lines (e.g. a ghost-button link). */
-button.fapp-row-item {
+button.app-row-item {
   width: 100%;
   padding: 18px 0;
   background: none;
@@ -690,82 +690,82 @@ button.fapp-row-item {
 }
 
 /* Row lists rendered as `<ul>`/`<ol>` instead of plain `<div>`s. */
-ul.fapp-row-list {
+ul.app-row-list {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
 /* Main column of a row: avatar/initial + title + secondary line. */
-.fapp-row-main {
+.app-row-main {
   display: flex;
   align-items: center;
   gap: 14px;
   min-width: 0;
 }
 
-.fapp-row-title {
+.app-row-title {
   font-size: 14px;
   font-weight: 600;
   color: #111827;
   text-decoration: none;
 }
 
-a.fapp-row-title:hover {
+a.app-row-title:hover {
   color: #4f38c7;
   text-decoration: underline;
 }
 
-.fapp-row-sub {
+.app-row-sub {
   font-size: 12.5px;
   color: #64748b;
   margin-top: 2px;
 }
 
 /* Stacked-text row (no avatar), e.g. the recent-activity column. */
-.fapp-row-activity {
+.app-row-activity {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
 }
 
-.fapp-row-activity-title {
+.app-row-activity-title {
   font-size: 13.5px;
   font-weight: 500;
   color: #111827;
 }
 
-.fapp-row-activity-time {
+.app-row-activity-time {
   font-size: 12px;
   color: #94a3b8;
 }
 
-.fapp-avatar-circle {
+.app-avatar-circle {
   border-radius: 50%;
 }
 
-.fapp-avatar-sm {
+.app-avatar-sm {
   width: 34px;
   height: 34px;
   font-size: 12px;
 }
 
-.fapp-avatar-lg {
+.app-avatar-lg {
   width: 68px;
   height: 68px;
   font-size: 20px;
   border-radius: 16px;
 }
 
-.fapp-avatar-xl {
+.app-avatar-xl {
   width: 72px;
   height: 72px;
   font-size: 22px;
   border-radius: 16px;
 }
 
-.fapp-row-item {
+.app-row-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -774,7 +774,7 @@ a.fapp-row-title:hover {
   border-bottom: 1px solid #eef2f7;
 }
 
-.fapp-row-item:last-child {
+.app-row-item:last-child {
   border-bottom: none;
   padding-bottom: 0;
 }
@@ -784,24 +784,24 @@ a.fapp-row-title:hover {
    FORM INPUTS & PREVIEW PAPER
    ============================================================ */
 
-.fapp-field-group {
+.app-field-group {
   display: flex;
   flex-direction: column;
   gap: 8px;
   margin-bottom: 20px;
 }
 
-.fapp-field-group:last-child {
+.app-field-group:last-child {
   margin-bottom: 0;
 }
 
-.fapp-field-label {
+.app-field-label {
   font-size: 16px;
   font-weight: 600;
   color: #334155;
 }
 
-.fapp-input {
+.app-input {
   width: 100%;
   padding: 10px 14px;
   border: 1px solid #d6deed;
@@ -814,19 +814,19 @@ a.fapp-row-title:hover {
   transition: border-color 0.12s, box-shadow 0.12s;
 }
 
-.fapp-input:focus {
+.app-input:focus {
   border-color: #4f38c7;
   box-shadow: 0 0 0 3px rgba(79, 56, 199, 0.12);
 }
 
-.fapp-two-col {
+.app-two-col {
   display: grid;
   grid-template-columns: 1fr 360px;
   gap: 28px;
   align-items: start;
 }
 
-.fapp-two-col-wide {
+.app-two-col-wide {
   display: grid;
   grid-template-columns: 1.15fr 1fr;
   gap: 28px;
@@ -834,23 +834,23 @@ a.fapp-row-title:hover {
 }
 
 /* Inline creation/invite row: the text field grows, the submit button keeps its size. */
-.fapp-inline-form {
+.app-inline-form {
   display: flex;
   align-items: flex-end;
   flex-wrap: wrap;
   gap: 12px;
 }
 
-.fapp-inline-form>.fapp-field-group {
+.app-inline-form>.app-field-group {
   flex: 1 1 260px;
   margin-bottom: 0;
 }
 
-.fapp-inline-form .fapp-switch {
+.app-inline-form .app-switch {
   min-height: 38px;
 }
 
-.fapp-paper {
+.app-paper {
   background: #ffffff;
   border: 1px solid #d6deed;
   border-radius: 10px;
@@ -862,7 +862,7 @@ a.fapp-row-title:hover {
   min-height: 320px;
 }
 
-.fapp-paper-heading {
+.app-paper-heading {
   text-align: center;
   font-weight: 700;
   font-size: 14px;
@@ -870,7 +870,7 @@ a.fapp-row-title:hover {
   letter-spacing: 0.02em;
 }
 
-.fapp-paper-span {
+.app-paper-span {
   padding: 2px 6px;
   border-radius: 4px;
   background: #f1f5f9;
@@ -878,12 +878,12 @@ a.fapp-row-title:hover {
   transition: background 0.12s;
 }
 
-.fapp-paper-span.active {
+.app-paper-span.active {
   background: #ebe3ff;
   outline: 1.5px solid #4f38c7;
 }
 
-.fapp-proposal-row {
+.app-proposal-row {
   border: 1px solid #d6deed;
   border-radius: 10px;
   padding: 14px 16px;
@@ -896,12 +896,12 @@ a.fapp-row-title:hover {
   transition: border-color 0.12s, background 0.12s;
 }
 
-.fapp-proposal-row.selected {
+.app-proposal-row.selected {
   border-color: #4f38c7;
   background: #f8f6ff;
 }
 
-.fapp-toast {
+.app-toast {
   position: fixed;
   right: 28px;
   bottom: 28px;
@@ -916,17 +916,17 @@ a.fapp-row-title:hover {
 }
 
 @media (max-width: 1024px) {
-  .fapp-main {
+  .app-main {
     padding: 24px;
   }
 
-  .fapp-metrics-grid {
+  .app-metrics-grid {
     grid-template-columns: repeat(2, 1fr);
   }
 
-  .fapp-overview-grid,
-  .fapp-two-col,
-  .fapp-two-col-wide {
+  .app-overview-grid,
+  .app-two-col,
+  .app-two-col-wide {
     grid-template-columns: 1fr;
   }
 }
@@ -1176,7 +1176,7 @@ a.fapp-row-title:hover {
    scrolling, so nothing here may set max-height or overflow.
    ============================================================ */
 
-.fapp-two-column-list {
+.app-two-column-list {
   display: grid;
   /* minmax(0, 1fr) — not 1fr — so a long title in one column can never
      widen that column past the other; both stay exactly equal. */
@@ -1186,7 +1186,7 @@ a.fapp-row-title:hover {
   margin-top: 14px;
 }
 
-.fapp-column {
+.app-column {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1196,52 +1196,52 @@ a.fapp-row-title:hover {
   padding: 0;
 }
 
-.fapp-column-item {
+.app-column-item {
   display: flex;
   min-width: 0;
 }
 
-.fapp-column-item>* {
+.app-column-item>* {
   flex: 1 1 auto;
   min-width: 0;
 }
 
 /* Half-width cards stack their title above the actions instead of fighting
    for the same line. */
-.fapp-two-column-list .fapp-task-card {
+.app-two-column-list .app-task-card {
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
   gap: 10px;
 }
 
-.fapp-two-column-list .fapp-task-actions {
+.app-two-column-list .app-task-actions {
   flex-wrap: wrap;
 }
 
-.fapp-two-column-list .fapp-row-item {
+.app-two-column-list .app-row-item {
   width: 100%;
 }
 
-.ws-page .fapp-two-column-list:has(> ul.fapp-column:nth-child(2):empty) {
+.ws-page .app-two-column-list:has(> ul.app-column:nth-child(2):empty) {
   grid-template-columns: 1fr;
 }
 
-.ws-page .fapp-two-column-list > ul.fapp-column:empty {
+.ws-page .app-two-column-list > ul.app-column:empty {
   display: none;
 }
 
-.ws-members-panel .fapp-row-item {
+.ws-members-panel .app-row-item {
   flex-wrap: wrap;
   padding: 14px 2px;
 }
 
-.ws-members-panel .fapp-row-item .fapp-toolbar {
+.ws-members-panel .app-row-item .app-toolbar {
   flex-wrap: wrap;
 }
 
 @media (max-width: 1024px) {
-  .fapp-two-column-list {
+  .app-two-column-list {
     grid-template-columns: 1fr;
   }
 }
@@ -1252,7 +1252,7 @@ a.fapp-row-title:hover {
    result list under a search field, not the page body.
    ============================================================ */
 
-.fapp-user-results {
+.app-user-results {
   list-style: none;
   margin: 12px 0 0;
   padding: 4px;
@@ -1263,7 +1263,7 @@ a.fapp-row-title:hover {
   background: #ffffff;
 }
 
-.fapp-user-result {
+.app-user-result {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1272,20 +1272,20 @@ a.fapp-row-title:hover {
   border-radius: 9px;
 }
 
-.fapp-user-result + .fapp-user-result {
+.app-user-result + .app-user-result {
   border-top: 1px solid #eef2f7;
 }
 
-.fapp-user-result:hover {
+.app-user-result:hover {
   background: #f7f8fc;
 }
 
 @media (max-width: 760px) {
-  .fapp-shell {
+  .app-shell {
     flex-direction: column;
   }
 
-  .fapp-sidebar {
+  .app-sidebar {
     position: static;
     width: 100%;
     height: auto;
@@ -1294,45 +1294,45 @@ a.fapp-row-title:hover {
     border-bottom: 1px solid #d6deed;
   }
 
-  .fapp-brand {
+  .app-brand {
     padding: 2px 8px 8px;
   }
 
-  .fapp-nav-section {
+  .app-nav-section {
     flex-direction: row;
     flex-wrap: wrap;
     gap: 6px;
   }
 
-  .fapp-nav-item {
+  .app-nav-item {
     width: auto;
     padding: 0 10px;
   }
 
-  .fapp-workspace {
+  .app-workspace {
     margin-top: 10px;
   }
 
-  .fapp-main {
+  .app-main {
     padding: 18px 14px 32px;
   }
 
-  .fapp-card {
+  .app-card {
     padding: 16px;
   }
 
-  .fapp-toolbar,
-  .fapp-row-main,
-  .fapp-row-item {
+  .app-toolbar,
+  .app-row-main,
+  .app-row-item {
     flex-wrap: wrap;
   }
 
-  .fapp-page-header {
+  .app-page-header {
     gap: 12px;
     margin-bottom: 20px;
   }
 
-  .fapp-heading {
+  .app-heading {
     font-size: 22px;
   }
 }

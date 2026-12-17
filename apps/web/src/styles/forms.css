@@ -1,10 +1,8 @@
 /* ============================================================
    FORM STYLES — the template-authoring (/app/forms/*) and draft
-   (/app/drafts/:id) screens.
-
-   Was split between src/styles.css (.pa04-* / .docx-* base rules) and
-   figma-app/pa04.css (`.fapp-pa04 .pa04-*` overrides); they are merged
-   here, base rules first, so a single file owns every pa04-* property.
+   (/app/drafts/:id) screens. These pages use the shared app shell
+   (src/app) and its .app-page-header; a single file owns every
+   pa04-* property.
    ============================================================ */
 
 /* --- DOCX preview & fillable field --- */
@@ -165,31 +163,6 @@
 }
 
 /* --- PA04 page base rules --- */
-.pa04-shell {
-  max-width: 1480px;
-  margin: 0 auto;
-  padding: 42px 28px 96px;
-  color: #17212b;
-}
-
-.pa04-hero {
-  max-width: 760px;
-  margin: 5vh auto;
-  padding: 36px;
-  border: 1px solid #d4dce4;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 14px 38px rgb(12 31 48 / 8%);
-}
-
-.pa04-hero h1,
-.pa04-page-header h1 {
-  margin: 0;
-  font-size: clamp(28px, 4vw, 38px);
-  letter-spacing: -.03em;
-}
-
-.pa04-hero>p,
 .pa04-card>p {
   color: #526270;
   line-height: 1.55;
@@ -334,12 +307,20 @@
   font-weight: 600;
 }
 
-.pa04-page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 24px;
+/* "← Lưu và quay lại thư viện": a top-left back control that is a real button
+   because it first flushes the unsaved review/composition, then navigates. */
+.pa04-save-back {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.pa04-save-back:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .pa04-actions,
@@ -367,11 +348,11 @@
   align-items: start;
 }
 
-.preset-composer-grid > .pa04-review-panel > .pa04-review-scroll {
+.preset-composer-grid>.pa04-review-panel>.pa04-review-scroll {
   padding: 20px 22px 28px;
 }
 
-.pa04-shell.is-composer .pa04-page-header {
+.is-composer .app-page-header {
   position: sticky;
   top: 0;
   z-index: 5;
@@ -381,14 +362,14 @@
 }
 
 @media (min-width: 981px) {
-  .preset-composer-grid > .pa04-source-preview {
+  .preset-composer-grid>.pa04-source-preview {
     position: sticky;
     top: 128px;
     max-height: calc(100dvh - 144px);
     overflow: hidden;
   }
 
-  .preset-composer-grid > .pa04-source-preview .pa04-preview-scroll {
+  .preset-composer-grid>.pa04-source-preview .pa04-preview-scroll {
     overflow: auto;
     max-height: calc(100dvh - 224px);
   }
@@ -918,6 +899,18 @@
   border-radius: 7px;
 }
 
+.pa04-export-actions .pa04-primary {
+  border-color: #15803d;
+  background: #15803d;
+  color: #ffffff;
+}
+
+.pa04-export-actions .pa04-primary:hover:not(:disabled) {
+  border-color: #166534;
+  background: #166534;
+  color: #ffffff;
+}
+
 .pa04-export-toggle {
   border-color: #d6deed;
   color: #475569;
@@ -954,7 +947,7 @@
 }
 
 @media (min-width: 741px) {
-  .fapp-pa04 .pa04-export-panel {
+  .pa04-export-panel {
     position: sticky;
     bottom: 10px;
     z-index: 20;
@@ -1053,6 +1046,123 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.pa04-title-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pa04-title-count h2 {
+  margin: 0;
+}
+
+.pa04-count-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pa04-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.pa04-filter-pill {
+  padding: 4px 9px;
+  border: 1px solid #d6deed;
+  border-radius: 999px;
+  background: #fff;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pa04-filter-pill:hover {
+  border-color: #c4b5fd;
+  color: #4f38c7;
+}
+
+.pa04-filter-pill.active {
+  border-color: #d6cafa;
+  background: #ebe3ff;
+  color: #4f38c7;
+}
+
+.pa04-panel-footer {
+  padding: 12px 16px;
+  border-top: 1px solid #d6deed;
+  background: #f8fafc;
+}
+
+.pa04-add-field-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.pa04-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.pa04-danger-btn {
+  align-self: flex-start;
+  padding: 7px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 7px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pa04-danger-btn:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+.pa04-test-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(15 23 42 / 36%);
+}
+
+.pa04-test-drawer {
+  display: flex;
+  flex-direction: column;
+  width: min(460px, 100vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  border-right: 0;
+  border-top: 0;
+  border-bottom: 0;
+  box-shadow: -8px 0 28px rgb(15 23 42 / 14%);
+}
+
+.pa04-test-drawer .pa04-review-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pa04-test-drawer .pa04-draft-fields {
+  margin: 4px 0 14px;
+}
+
 .pa04-test-fill .pa04-draft-fields {
   margin: 14px 0;
 }
@@ -1103,11 +1213,7 @@
     font-size: 24px;
   }
 
-  .pa04-shell {
-    padding: 28px 14px 86px;
-  }
-
-  .pa04-page-header,
+  .app-page-header,
   .pa04-panel-heading,
   .pa04-export-panel {
     display: flex;
@@ -1155,63 +1261,36 @@
   }
 }
 
-/* --- PA04 overrides inside the /app/forms and /app/drafts shell --- */
+/* --- PA04 form styles inside the shared /app shell --- */
 
-.fapp-pa04 .fapp-main,
-.fapp-pa04 .pa04-shell {
-  max-width: none;
-}
-
-.fapp-pa04 .pa04-shell {
-  width: 100%;
-  margin: 0 auto;
-  padding: 0;
-}
-
-.fapp-pa04 .pa04-create h1,
-.fapp-pa04 .pa04-page-header h1,
-.fapp-pa04 .pa04-hero h1 {
-  margin: 0;
-  color: #111827;
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -.02em;
-}
-
-.fapp-pa04 .pa04-hero,
-.fapp-pa04 .pa04-card {
+.pa04-card {
   border-color: #d6deed;
   border-radius: 12px;
   box-shadow: none;
 }
 
-.fapp-pa04 .pa04-hero {
-  margin: 0;
-  padding: 24px;
-}
-
-.fapp-pa04 .pa04-primary {
+.pa04-primary {
   border-color: #4f38c7;
   background: #4f38c7;
 }
 
-.fapp-pa04 .pa04-primary:hover:not(:disabled) {
+.pa04-primary:hover:not(:disabled) {
   border-color: #402bb0;
   background: #402bb0;
 }
 
-.fapp-pa04 .pa04-field-row.active,
-.fapp-pa04 .pa04-progress {
+.pa04-field-row.active,
+.pa04-progress {
   border-color: #d6cafa;
   background: #ebe3ff;
   color: #4f38c7;
 }
 
-.fapp-pa04 .pa04-source-preview {
+.pa04-source-preview {
   background: #edf0f9;
 }
 
-.fapp-pa04 .pa04-source-heading-row {
+.pa04-source-heading-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1220,17 +1299,17 @@
   margin-bottom: 6px;
 }
 
-.fapp-pa04 .pa04-source-heading-row h2 {
+.pa04-source-heading-row h2 {
   margin: 0;
 }
 
-.fapp-pa04 .pa04-zoom-controls {
+.pa04-zoom-controls {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
-.fapp-pa04 .pa04-zoom-btn {
+.pa04-zoom-btn {
   min-width: 28px;
   height: 28px;
   padding: 0 8px;
@@ -1243,18 +1322,18 @@
   cursor: pointer;
 }
 
-.fapp-pa04 .pa04-zoom-btn:hover {
+.pa04-zoom-btn:hover {
   border-color: #94a3b8;
   background: #f8fafc;
 }
 
-.fapp-pa04 .pa04-zoom-btn.active {
+.pa04-zoom-btn.active {
   border-color: #4f38c7;
   background: #ebe3ff;
   color: #4f38c7;
 }
 
-.fapp-pa04 .pa04-zoom-value {
+.pa04-zoom-value {
   min-width: 42px;
   text-align: center;
   font-size: 12.5px;
@@ -1263,57 +1342,57 @@
   font-variant-numeric: tabular-nums;
 }
 
-.fapp-pa04 .pa04-source-stage {
+.pa04-source-stage {
   position: relative;
   margin: 0 auto;
 }
 
-.fapp-pa04 .pa04-source-paper {
+.pa04-source-paper {
   min-width: 0;
   padding: 0;
   background: transparent;
   box-shadow: none;
 }
 
-.fapp-pa04 .pa04-source-paper .docx-preview-page {
+.pa04-source-paper .docx-preview-page {
   max-width: none;
   margin: 0 auto;
 }
 
-.fapp-pa04 .pa04-preview-scroll {
+.pa04-preview-scroll {
   scrollbar-gutter: stable;
 }
 
-.fapp-pa04 .pa04-source-paper [data-field-id] {
+.pa04-source-paper [data-field-id] {
   cursor: pointer;
   caret-color: transparent;
   resize: none;
 }
 
-.fapp-pa04 .pa04-source-paper [data-field-id]:hover {
+.pa04-source-paper [data-field-id]:hover {
   filter: brightness(0.96);
 }
 
-.fapp-pa04 .pa04-source-paper .pa04-binding-proposed {
+.pa04-source-paper .pa04-binding-proposed {
   border: 1px dashed #d97706;
   background-color: #fffbeb;
   color: #92400e;
 }
 
-.fapp-pa04 .pa04-source-paper .pa04-binding-accepted {
+.pa04-source-paper .pa04-binding-accepted {
   border: 1px solid #16a34a;
   background-color: #f0fdf4;
   color: #14532d;
 }
 
-.fapp-pa04 .pa04-source-paper .pa04-binding-rejected {
+.pa04-source-paper .pa04-binding-rejected {
   border: 1px dashed #9ca3af;
   background-color: #f3f4f6;
   color: #6b7280;
   opacity: 0.55;
 }
 
-.fapp-pa04 .pa04-source-paper .pa04-selected-binding {
+.pa04-source-paper .pa04-selected-binding {
   border-style: solid;
   border-color: #4f38c7;
   outline: 2px solid #4f38c7;
@@ -1322,19 +1401,19 @@
   opacity: 1;
 }
 
-.fapp-pa04 .pa04-library-panel a,
-.fapp-pa04 .pa04-eyebrow {
+.pa04-library-panel a,
+.pa04-eyebrow {
   color: #4f38c7;
 }
 
-.fapp-source-options {
+.app-source-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin-top: 20px;
 }
 
-.fapp-source-options button {
+.app-source-options button {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1343,42 +1422,42 @@
   font: inherit;
 }
 
-.fapp-source-options button[aria-pressed="true"] {
+.app-source-options button[aria-pressed="true"] {
   border-color: #4f38c7;
   background: #f5f1ff;
 }
 
 @media (min-width: 1121px) {
-  .fapp-pa04 .pa04-draft-grid {
+  .pa04-draft-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: stretch;
     grid-auto-rows: max(38rem, calc(100dvh - 11.5rem));
   }
 
-  .fapp-pa04 .pa04-draft-grid.collapsed {
+  .pa04-draft-grid.collapsed {
     grid-template-columns: minmax(0, 780px) auto;
     justify-content: space-between;
     align-items: start;
     grid-auto-rows: auto;
   }
 
-  .fapp-pa04 .pa04-draft-form,
-  .fapp-pa04 .pa04-preview-panel {
+  .pa04-draft-form,
+  .pa04-preview-panel {
     display: flex;
     flex-direction: column;
     min-height: 0;
     overflow: hidden;
   }
 
-  .fapp-pa04 .pa04-draft-grid.collapsed .pa04-draft-form {
+  .pa04-draft-grid.collapsed .pa04-draft-form {
     max-height: max(38rem, calc(100dvh - 11.5rem));
   }
 
-  .fapp-pa04 .pa04-draft-grid.collapsed .pa04-preview-panel {
+  .pa04-draft-grid.collapsed .pa04-preview-panel {
     height: auto;
   }
 
-  .fapp-pa04 .pa04-draft-form .pa04-draft-fields {
+  .pa04-draft-form .pa04-draft-fields {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
@@ -1386,7 +1465,7 @@
     padding-right: 6px;
   }
 
-  .fapp-pa04 .pa04-preview-panel .pa04-pdf-frame {
+  .pa04-preview-panel .pa04-pdf-frame {
     flex: 1;
     min-height: 0;
     height: 100%;
@@ -1395,18 +1474,18 @@
 
 @media (min-width: 1261px) {
 
-  .fapp-pa04 .pa04-authoring-grid,
-  .fapp-pa04 .pa04-authoring-grid.is-selecting {
+  .pa04-authoring-grid,
+  .pa04-authoring-grid.is-selecting {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     align-items: stretch;
     grid-auto-rows: max(22rem, calc(100dvh - 12rem));
   }
 
-  .fapp-pa04 .pa04-authoring-grid.is-configuring {
+  .pa04-authoring-grid.is-configuring {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
 
-  .fapp-pa04 .pa04-review-scroll {
+  .pa04-review-scroll {
     overflow: auto;
     overscroll-behavior: contain;
   }
@@ -1414,25 +1493,25 @@
 
 @media (max-width: 1260px) {
 
-  .fapp-pa04 .pa04-authoring-grid,
-  .fapp-pa04 .pa04-authoring-grid.is-selecting {
+  .pa04-authoring-grid,
+  .pa04-authoring-grid.is-selecting {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
 
-  .fapp-pa04 .pa04-authoring-grid.is-configuring {
+  .pa04-authoring-grid.is-configuring {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
 }
 
 @media (max-width: 760px) {
-  .fapp-pa04 .fapp-main {
+  .app-main {
     padding: 18px 12px;
   }
 
-  .fapp-pa04 .pa04-authoring-grid,
-  .fapp-pa04 .pa04-authoring-grid.is-selecting,
-  .fapp-pa04 .pa04-authoring-grid.is-configuring,
-  .fapp-source-options {
+  .pa04-authoring-grid,
+  .pa04-authoring-grid.is-selecting,
+  .pa04-authoring-grid.is-configuring,
+  .app-source-options {
     grid-template-columns: 1fr;
   }
 }

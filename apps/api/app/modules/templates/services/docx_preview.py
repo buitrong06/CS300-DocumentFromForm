@@ -4,13 +4,13 @@ import math
 import re
 from collections import defaultdict
 from html import escape
-from io import BytesIO
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile
 
 from lxml import etree
 
 from app.modules.templates.schemas import FormGeneration
 from app.modules.templates.services.docx_analyzer import NS, W
+from app.shared.docx_zip import read_safe_docx_parts
 
 DOTTED_BLANK_RE = re.compile(r"(?:[.…·]\s*){8,}")
 BULLETED_DOTTED_LINE_RE = re.compile(r"^\s*[-+•–—]\s*(?:[.…·]\s*){3,}\s*$")
@@ -66,8 +66,8 @@ class DocxPreviewRenderer:
 
     def _render(self, source: bytes, generation: FormGeneration) -> str:
         try:
-            with ZipFile(BytesIO(source)) as archive:
-                document = etree.fromstring(archive.read("word/document.xml"), SAFE_XML_PARSER)
+            parts = read_safe_docx_parts(source)
+            document = etree.fromstring(parts["word/document.xml"], SAFE_XML_PARSER)
         except (KeyError, BadZipFile, etree.XMLSyntaxError) as exc:
             raise DocxPreviewError("The source DOCX cannot be rendered") from exc
 

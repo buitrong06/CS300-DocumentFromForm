@@ -11,6 +11,8 @@ from app.core.db import get_db
 from app.modules.auth.dependencies import CurrentUserId
 from app.modules.rendering.schemas import ExportRequest, PreviewRequest, RenderSnapshotView
 from app.modules.rendering.service import (
+    DOCX_MEDIA_TYPE,
+    PDF_MEDIA_TYPE,
     FinalExportBlockedError,
     RenderConflictError,
     RenderError,
@@ -67,18 +69,26 @@ def export_document(
     settings: AppSettings,
 ) -> Response:
     try:
-        snapshot = export_draft(db, owner_id, draft_id, request, settings)
+        prefetched_buf: list[bytes] = []
+        snapshot = export_draft(
+            db, owner_id, draft_id, request, settings, prefetched=prefetched_buf
+        )
         if snapshot is None:
             raise HTTPException(status_code=404, detail="Draft not found")
-        with db.begin():
-            row = get_owned_snapshot(db, owner_id, snapshot.id)
-            if row is None:
-                raise HTTPException(status_code=404, detail="Rendered artifact not found")
-            _, artifact = row
-            storage_key = artifact.storage_key
-            mime_type = artifact.mime_type
-            sha256 = artifact.sha256
-        content = read_snapshot_content(get_object_store(settings), storage_key)
+        if prefetched_buf:
+            content = prefetched_buf[0]
+            mime_type = DOCX_MEDIA_TYPE if request.format == "docx" else PDF_MEDIA_TYPE
+            sha256 = snapshot.sha256
+        else:
+            with db.begin():
+                row = get_owned_snapshot(db, owner_id, snapshot.id)
+                if row is None:
+                    raise HTTPException(status_code=404, detail="Rendered artifact not found")
+                _, artifact = row
+                storage_key = artifact.storage_key
+                mime_type = artifact.mime_type
+                sha256 = artifact.sha256
+            content = read_snapshot_content(get_object_store(settings), storage_key)
     except RenderConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except FinalExportBlockedError as exc:

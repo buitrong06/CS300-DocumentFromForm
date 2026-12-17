@@ -106,13 +106,13 @@ export function OverviewScreen() {
           </p>
         </div>
         <div className="ov-banner-actions">
-          <Link to="/app/forms/new" className="fapp-btn fapp-btn-primary">
+          <Link to="/app/forms/new" className="app-btn app-btn-primary">
             Tạo biểu mẫu mới
           </Link>
-          <Link to="/app/tasks/assign" className="fapp-btn fapp-btn-secondary">
+          <Link to="/app/tasks/assign" className="app-btn app-btn-secondary">
             Giao việc mới
           </Link>
-          <Link to="/app/forms" className="fapp-btn fapp-btn-secondary">
+          <Link to="/app/forms" className="app-btn app-btn-secondary">
             Thư viện mẫu
           </Link>
         </div>
@@ -122,7 +122,7 @@ export function OverviewScreen() {
         <div className="ov-panel" role="alert">
           <div className="ov-empty">
             <p>Không tải được dữ liệu tổng quan từ máy chủ.</p>
-            <button type="button" className="fapp-btn fapp-btn-secondary" onClick={() => void loadDashboard()}>
+            <button type="button" className="app-btn app-btn-secondary" onClick={() => void loadDashboard()}>
               Thử lại
             </button>
           </div>
@@ -167,11 +167,11 @@ export function OverviewScreen() {
                       {assignment.overdue ? 'Quá hạn' : STATUS_LABEL[assignment.status]}
                     </span>
                     {assignment.draft_id !== null ? (
-                      <Link to={`/app/drafts/${assignment.draft_id}`} className="fapp-btn fapp-btn-secondary">
+                      <Link to={`/app/drafts/${assignment.draft_id}`} className="app-btn app-btn-secondary">
                         Điền biểu mẫu
                       </Link>
                     ) : (
-                      <Link to={`/app/tasks/${task.id}`} className="fapp-btn fapp-btn-secondary">
+                      <Link to={`/app/tasks/${task.id}`} className="app-btn app-btn-secondary">
                         Chi tiết
                       </Link>
                     )}

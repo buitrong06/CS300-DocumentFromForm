@@ -25,6 +25,7 @@ from docx.text.paragraph import Paragraph
 from pydantic import BaseModel, ConfigDict
 
 from app.modules.templates.preset_skeletons import DEFAULT_VARIANTS
+from app.shared.docx_zip import validate_docx_zip
 
 
 class PresetImportError(ValueError):
@@ -150,6 +151,7 @@ class Analysis:
 
 def analyze_preset_docx(source: bytes, filename: str) -> PresetImportView:
     try:
+        validate_docx_zip(source)
         document = Document(BytesIO(source))
     except Exception as exc:
         raise PresetImportError("The file is not a readable DOCX document") from exc

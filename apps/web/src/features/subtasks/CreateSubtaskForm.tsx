@@ -173,7 +173,7 @@ export function CreateSubtaskForm({
     return (
       <div role="alert">
         <p>{optionsError ?? "Không thể tải tùy chọn giao việc con."}</p>
-        <button type="button" className="fapp-btn fapp-btn-secondary" onClick={onCancel}>
+        <button type="button" className="app-btn app-btn-secondary" onClick={onCancel}>
           Đóng
         </button>
       </div>
@@ -184,7 +184,7 @@ export function CreateSubtaskForm({
     <form
       onSubmit={handleSubmit}
       aria-label="Tạo việc con mới"
-      className="fapp-card fapp-stack"
+      className="app-card app-stack"
     >
       <h3>Tạo việc con mới</h3>
 
@@ -194,10 +194,10 @@ export function CreateSubtaskForm({
         </p>
       )}
 
-      <label className="fapp-field-group">
+      <label className="app-field-group">
         <span>Không gian làm việc đích</span>
         <select
-          className="fapp-input"
+          className="app-input"
           value={workspaceId}
           onChange={(e) => {
             const nextId = e.target.value ? Number(e.target.value) : "";
@@ -219,10 +219,10 @@ export function CreateSubtaskForm({
         </select>
       </label>
 
-      <label className="fapp-field-group">
+      <label className="app-field-group">
         <span>Tiêu đề việc con</span>
         <input
-          className="fapp-input"
+          className="app-input"
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -231,10 +231,10 @@ export function CreateSubtaskForm({
         />
       </label>
 
-      <label className="fapp-field-group">
+      <label className="app-field-group">
         <span>Hướng dẫn (tùy chọn)</span>
         <textarea
-          className="fapp-input"
+          className="app-input"
           rows={2}
           value={instructions}
           onChange={(e) => setInstructions(e.target.value)}
@@ -242,17 +242,17 @@ export function CreateSubtaskForm({
         />
       </label>
 
-      <label className="fapp-field-group">
+      <label className="app-field-group">
         <span>Hạn hoàn thành (tùy chọn)</span>
         <input
-          className="fapp-input"
+          className="app-input"
           type="datetime-local"
           value={dueAt}
           onChange={(e) => setDueAt(e.target.value)}
         />
       </label>
 
-      <fieldset className="fapp-recipient-list">
+      <fieldset className="app-recipient-list">
         <legend>Người nhận việc</legend>
         {loadingMembers ? (
           <p>Đang tải danh sách thành viên…</p>
@@ -263,7 +263,7 @@ export function CreateSubtaskForm({
         ) : (
           <div style={{ display: "grid", gap: 6 }}>
             {members.map((member) => (
-              <label key={member.user_id} className="fapp-switch">
+              <label key={member.user_id} className="app-switch">
                 <input
                   type="checkbox"
                   checked={selectedAssigneeIds.includes(member.user_id)}
@@ -276,7 +276,7 @@ export function CreateSubtaskForm({
         )}
       </fieldset>
 
-      <fieldset className="fapp-recipient-list">
+      <fieldset className="app-recipient-list">
         <legend>Phạm vi trường dữ liệu</legend>
         <div style={{ display: "grid", gap: 8 }}>
           {options.fields.map((field) => {
@@ -285,13 +285,13 @@ export function CreateSubtaskForm({
             return (
               <div
                 key={field.template_field_id}
-                className="fapp-toolbar-between fapp-scope-row"
+                className="app-toolbar-between app-scope-row"
               >
                 <span>
                   <strong>{field.label}</strong> ({field.field_key})
                 </span>
                 <select
-                  className="fapp-input"
+                  className="app-input"
                   aria-label={`Quyền trường ${field.label}`}
                   value={current}
                   onChange={(e) =>
@@ -336,11 +336,11 @@ export function CreateSubtaskForm({
         </p>
       )}
 
-      <div className="fapp-toolbar">
-        <button type="submit" className="fapp-btn fapp-btn-primary" disabled={submitting || options.workspaces.length === 0}>
+      <div className="app-toolbar">
+        <button type="submit" className="app-btn app-btn-primary" disabled={submitting || options.workspaces.length === 0}>
           {submitting ? "Đang tạo việc con…" : "Xác nhận tạo việc con"}
         </button>
-        <button type="button" className="fapp-btn fapp-btn-secondary" onClick={onCancel} disabled={submitting}>
+        <button type="button" className="app-btn app-btn-secondary" onClick={onCancel} disabled={submitting}>
           Hủy
         </button>
       </div>

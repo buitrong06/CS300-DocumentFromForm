@@ -6,14 +6,14 @@ import { MOCK_LABEL } from "./mockData";
 /** Amber badge every mock section carries, so demo rows are never mistaken for real ones. */
 export function MockBadge({ label }: { label?: string }) {
   return (
-    <span className="fapp-demo-badge" title="Dữ liệu giả lập cho bản minh hoạ">
+    <span className="app-demo-badge" title="Dữ liệu giả lập cho bản minh hoạ">
       {label ?? MOCK_LABEL} · Dữ liệu minh hoạ
     </span>
   );
 }
 
 export function MockNote({ children }: { children: ReactNode }) {
-  return <p className="fapp-demo-note">{children}</p>;
+  return <p className="app-demo-note">{children}</p>;
 }
 
 export function MockLoading() {
