@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { PageHeader } from "../../app/PageHeader";
+import { FloatingNotification } from "../../shared/ui";
 import { createDraft } from "../document-filling/api";
 import { DraftFieldInput } from "../document-filling/components/DraftFieldInput";
 import { PresetPreview } from "../presets/PresetPreview";
@@ -1137,11 +1138,7 @@ export function TemplateImportPage() {
               </button>
             </form>
           )}
-          {message && (
-            <p className="doc-message" role="status">
-              {message}
-            </p>
-          )}
+          <FloatingNotification message={message} onDismiss={() => setMessage(null)} />
         </section>
       </>
     );
@@ -1277,11 +1274,7 @@ export function TemplateImportPage() {
           </div>
         }
       />
-      {message && (
-        <p className="doc-message" role="status">
-          {message}
-        </p>
-      )}
+      <FloatingNotification message={message} onDismiss={() => setMessage(null)} />
       {template.source_type === "preset" && composition ? (
         <div className="preset-composer-grid">
           <section className="doc-card doc-review-panel">

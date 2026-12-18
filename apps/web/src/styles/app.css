@@ -242,7 +242,10 @@
   align-items: center;
   gap: 10px;
   padding: 4px 8px 4px 4px;
+  border: none;
   border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
   text-decoration: none;
   color: var(--text-primary);
   transition: background-color 100ms ease;
@@ -250,6 +253,25 @@
 
 .app-avatar-link:hover {
   background: var(--bg-surface-hover);
+}
+
+.app-profile-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: transparent;
+}
+
+.app-profile-popover {
+  position: fixed;
+  top: 64px;
+  right: 24px;
+  z-index: 910;
+  width: min(380px, calc(100vw - 32px));
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
 }
 
 .app-avatar {

@@ -21,7 +21,7 @@ export function AppToastProvider({ children }: { children: ReactNode }) {
           <ToastTitle>{title}</ToastTitle>
           {body ? <ToastBody>{body}</ToastBody> : null}
         </Toast>,
-        { intent, timeout: 4000 },
+        { intent, timeout: 5000 },
       );
     },
     [dispatchToast],
@@ -31,7 +31,7 @@ export function AppToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <AppToastContext.Provider value={value}>
-      <Toaster toasterId={toasterId} position="bottom-end" />
+      <Toaster toasterId={toasterId} position="top" />
       {children}
     </AppToastContext.Provider>
   );

@@ -96,7 +96,7 @@ async function settle() {
 }
 
 describe("two-column tasks lists", () => {
-  it("mounts one page: two columns of five rows", async () => {
+  it("mounts one page of ten rows in the tasks table", async () => {
     vi.mocked(tasksApi.listWorkspaceTasks).mockImplementation(async (_id, query) => {
       const next = await feed(30)(query?.cursor ?? null);
       return { items: next.items.map(taskCard), next_cursor: next.next_cursor };
@@ -106,13 +106,10 @@ describe("two-column tasks lists", () => {
     await settle();
     await settle();
 
-    const columns = [...view.container.querySelectorAll("ul.app-column")];
-    expect(columns).toHaveLength(2);
-    expect(columns.map((column) => column.querySelectorAll("li").length)).toEqual([5, 5]);
-
-    // Column-wise: the left column reads 1–5, the right 6–10.
-    expect(columns[0]?.querySelector("li h3")?.textContent).toBe("Công việc 1");
-    expect(columns[1]?.querySelector("li h3")?.textContent).toBe("Công việc 6");
+    const rows = [...view.container.querySelectorAll("table.tsk-table tbody tr")];
+    expect(rows).toHaveLength(10);
+    expect(rows[0]?.querySelector("td a")?.textContent).toBe("Công việc 1");
+    expect(rows[5]?.querySelector("td a")?.textContent).toBe("Công việc 6");
   });
 
   it("never renders a scrolling container or a load-more button", async () => {
@@ -125,11 +122,11 @@ describe("two-column tasks lists", () => {
     await settle();
     await settle();
 
-    const list = view.element(".app-two-column-list");
+    const list = view.element(".tsk-table-wrap");
     expect(list.getAttribute("style")).toBeNull();
     expect(view.container.querySelector(".app-scroll")).toBeNull();
     expect(view.container.textContent).not.toContain("Tải thêm");
-    expect(view.container.querySelectorAll("li").length).toBe(10);
+    expect(view.container.querySelectorAll("table.tsk-table tbody tr").length).toBe(10);
   });
 
   it("prefetches ahead so the next page needs no further request", async () => {
@@ -150,10 +147,10 @@ describe("two-column tasks lists", () => {
     await settle();
     // Page 2 was already buffered by the prefetch.
     expect(load.mock.calls.length).toBe(before);
-    expect(view.container.querySelector("ul.app-column li h3")?.textContent).toBe("Công việc 11");
+    expect(view.container.querySelector("table.tsk-table tbody tr td a")?.textContent).toBe("Công việc 11");
   });
 
-  it("keeps a short page column-wise: all rows in the left column", async () => {
+  it("renders a short page of 3 rows in the tasks table", async () => {
     vi.mocked(tasksApi.listWorkspaceTasks).mockImplementation(async (_id, query) => {
       const next = await feed(3)(query?.cursor ?? null);
       return { items: next.items.map(taskCard), next_cursor: next.next_cursor };
@@ -162,10 +159,8 @@ describe("two-column tasks lists", () => {
     await view.render(<MemoryRouter><WorkspaceTasksList workspace={workspace} /></MemoryRouter>);
     await settle();
 
-    // Column-wise: 1-3 fill the left column top-to-bottom; the right one stays empty.
-    const columns = [...view.container.querySelectorAll("ul.app-column")];
-    expect(columns).toHaveLength(2);
-    expect(columns.map((column) => column.querySelectorAll("li").length)).toEqual([3, 0]);
+    const rows = [...view.container.querySelectorAll("table.tsk-table tbody tr")];
+    expect(rows).toHaveLength(3);
   });
 
   it("puts the pager above the list, matching My Tasks", async () => {
@@ -178,7 +173,7 @@ describe("two-column tasks lists", () => {
     await settle();
 
     const pager = view.element(".app-pager");
-    const list = view.element(".app-two-column-list");
+    const list = view.element(".tsk-table-wrap");
     // DOCUMENT_POSITION_FOLLOWING: the list comes after the pager.
     expect(pager.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

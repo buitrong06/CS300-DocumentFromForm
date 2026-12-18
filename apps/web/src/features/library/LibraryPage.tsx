@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { FloatingNotification } from "../../shared/ui";
 import { deleteDraft, listDrafts, renameDraft } from "../document-filling/api";
 import type { DraftSummary } from "../document-filling/types";
 import { deleteTemplate, listTemplates, renameTemplate, uploadTemplate } from "../template-authoring/api";
@@ -182,11 +183,11 @@ export function LibraryPage() {
 
   return (
     <>
-      {error && (
-        <p className="doc-message" role="alert">
-          {error}
-        </p>
-      )}
+      <FloatingNotification
+        message={error}
+        intent="error"
+        onDismiss={() => setError(null)}
+      />
       <input
         ref={addDocumentInput}
         type="file"

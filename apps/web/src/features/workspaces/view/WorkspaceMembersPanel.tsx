@@ -2,10 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { WorkspaceMemberView } from "../../../shared/api/contracts";
 import { ApiError } from "../../../shared/api/http";
+import { FloatingNotification } from "../../../shared/ui";
 import { WorkspaceSignIn } from "../WorkspaceSignIn";
 import { MemberAvatar } from "../components/MemberAvatar";
 import {
-  assignPermissionLabel, hasAssignPermission, memberStatus, roleLabel,
+  assignPermissionLabel,
+  hasAssignPermission,
+  memberStatus,
+  roleLabel,
 } from "../components/labels";
 import { listWorkspaceMembers, removeWorkspaceMember, updateWorkspaceMember } from "../api";
 import { columnsOf, PAGE_ITEMS, usePrefetchList } from "../../tasks/prefetchList";
@@ -33,8 +37,12 @@ function memberMatchesEmail(member: WorkspaceMemberView, needle: string): boolea
 
 /** "Thành viên" tab against the real membership endpoints (owner: TV1 / UC-B01). */
 export function WorkspaceMembersPanel({
-  workspace, onChanged,
-}: { workspace: Workspace; onChanged: () => void }) {
+  workspace,
+  onChanged,
+}: {
+  workspace: Workspace;
+  onChanged: () => void;
+}) {
   const { id } = workspace;
   const load = useCallback(
     (cursor: string | null, signal: AbortSignal) => listWorkspaceMembers(id, cursor, signal),
@@ -44,8 +52,14 @@ export function WorkspaceMembersPanel({
   const [email, setEmail] = useState("");
   const [canAssign, setCanAssign] = useState(false);
   // Email → user lookup for the "Thêm thành viên" card.
-  const [lookup, setLookup] = useState<{ items: MemberLookup[]; settled: boolean; error: string | null }>({
-    items: [], settled: false, error: null,
+  const [lookup, setLookup] = useState<{
+    items: MemberLookup[];
+    settled: boolean;
+    error: string | null;
+  }>({
+    items: [],
+    settled: false,
+    error: null,
   });
   const [pending, setPending] = useState(false);
   const [signIn, setSignIn] = useState(false);
@@ -66,7 +80,8 @@ export function WorkspaceMembersPanel({
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) setSignIn(true);
       setFeedback({
-        error: true, text: error instanceof Error ? error.message : "Không thể cập nhật thành viên.",
+        error: true,
+        text: error instanceof Error ? error.message : "Không thể cập nhật thành viên.",
       });
       if (error instanceof ApiError && [403, 404, 409].includes(error.status)) {
         list.reload();
@@ -95,14 +110,16 @@ export function WorkspaceMembersPanel({
         (page) => {
           if (controller.signal.aborted) return;
           const needle = query.toLocaleLowerCase("vi");
-          const items = (page.items as WorkspaceMemberView[])
-            .filter((member) => memberMatchesEmail(member, needle));
+          const items = (page.items as WorkspaceMemberView[]).filter((member) =>
+            memberMatchesEmail(member, needle),
+          );
           setLookup({ items, settled: true, error: null });
         },
         (error: unknown) => {
           if (controller.signal.aborted) return;
           setLookup({
-            items: [], settled: true,
+            items: [],
+            settled: true,
             error: error instanceof Error ? error.message : "Không thể tìm người dùng.",
           });
         },
@@ -114,7 +131,8 @@ export function WorkspaceMembersPanel({
     };
   }, [id, query]);
 
-  if (signIn || (list.error instanceof ApiError && list.error.status === 401)) return <WorkspaceSignIn />;
+  if (signIn || (list.error instanceof ApiError && list.error.status === 401))
+    return <WorkspaceSignIn />;
 
   const members = list.items;
   const columns = columnsOf(members, list.page);
@@ -203,7 +221,9 @@ export function WorkspaceMembersPanel({
 
       <div className="app-card" style={{ marginBottom: 16 }}>
         <div className="app-toolbar-between" style={{ marginBottom: 10 }}>
-          <div className="app-section-title" style={{ margin: 0 }}>Thành viên trong nhóm</div>
+          <div className="app-section-title" style={{ margin: 0 }}>
+            Thành viên trong nhóm
+          </div>
           {members.length > 0 && (
             <ListPager
               pageIndex={pageIndex}
@@ -214,7 +234,11 @@ export function WorkspaceMembersPanel({
           )}
         </div>
 
-        {feedback && <p role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}
+        <FloatingNotification
+          message={feedback?.text ?? null}
+          intent={feedback?.error ? "error" : "success"}
+          onDismiss={() => setFeedback(null)}
+        />
 
         {list.loading && <ListLoading label="Đang tải thành viên…" />}
         {Boolean(list.error) && (
@@ -223,7 +247,10 @@ export function WorkspaceMembersPanel({
             <button
               type="button"
               className="app-btn app-btn-secondary"
-              onClick={() => { list.reload(); onChanged(); }}
+              onClick={() => {
+                list.reload();
+                onChanged();
+              }}
             >
               Tải lại
             </button>
@@ -249,7 +276,11 @@ export function WorkspaceMembersPanel({
                     </div>
                   </div>
                   <div className="app-toolbar">
-                    <span className={role === "admin" ? "app-chip app-chip-violet" : "app-chip app-chip-gray"}>
+                    <span
+                      className={
+                        role === "admin" ? "app-chip app-chip-violet" : "app-chip app-chip-gray"
+                      }
+                    >
                       {roleLabel(role)}
                     </span>
                     {!member.is_active && <span className={status.chip}>{status.label}</span>}
@@ -270,8 +301,6 @@ export function WorkspaceMembersPanel({
                         />{" "}
                         <span>Quyền giao việc</span>
                       </label>
-                    ) : role !== "admin" && member.can_assign ? (
-                      <span className="app-chip app-chip-green">Có quyền giao việc</span>
                     ) : null}
                     {canManage && (
                       <button
@@ -290,7 +319,6 @@ export function WorkspaceMembersPanel({
             }}
           />
         )}
-
       </div>
 
       {canManage && removal && (
@@ -302,17 +330,25 @@ export function WorkspaceMembersPanel({
         >
           <p>Gỡ {removal.display_name} khỏi không gian làm việc?</p>
           <div className="app-toolbar">
-            <button type="button" className="app-btn app-btn-secondary" disabled={pending} onClick={() => setRemoval(null)}>
+            <button
+              type="button"
+              className="app-btn app-btn-secondary"
+              disabled={pending}
+              onClick={() => setRemoval(null)}
+            >
               Hủy
             </button>
             <button
               type="button"
               className="app-btn app-btn-primary"
               disabled={pending}
-              onClick={() => void mutate(
-                () => removeWorkspaceMember(id, removal.user_id), "Đã gỡ thành viên.",
-                () => setRemoval(null),
-              )}
+              onClick={() =>
+                void mutate(
+                  () => removeWorkspaceMember(id, removal.user_id),
+                  "Đã gỡ thành viên.",
+                  () => setRemoval(null),
+                )
+              }
             >
               Xác nhận gỡ
             </button>

@@ -1,5 +1,7 @@
 export { EmptyState } from "./EmptyState";
 export type { EmptyStateProps } from "./EmptyState";
+export { FloatingNotification } from "./FloatingNotification";
+export type { FloatingNotificationProps } from "./FloatingNotification";
 export { SkeletonList } from "./SkeletonList";
 export type { SkeletonListProps } from "./SkeletonList";
 export { StatusIndicator } from "./StatusIndicator";

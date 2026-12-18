@@ -1,5 +1,5 @@
-import { lazy, Suspense } from "react";
-import { Link, matchPath, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { matchPath, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { PageHeader } from "./PageHeader";
 import { Sidebar } from "./Sidebar";
 import { OverviewScreen } from "./screens/OverviewScreen";
@@ -141,10 +141,22 @@ function pageOwnsHeader(pathname: string): boolean {
 export function AppShell() {
   const { pathname } = useLocation();
   const { user } = useAuth();
+  const [profileOpen, setProfileOpen] = useState(false);
   const meta = resolvePageMeta(pathname);
   const avatarInitials = userInitials(user?.display_name);
   const avatarTitle = user?.display_name ? `${user.display_name} - Hồ sơ cá nhân` : "Hồ sơ cá nhân";
   const editorRoute = pageOwnsHeader(pathname);
+
+  useEffect(() => {
+    if (!profileOpen) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setProfileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [profileOpen]);
 
   return (
     <div className={`app-shell${editorRoute ? " is-editor-route" : ""}`} lang="vi">
@@ -156,12 +168,41 @@ export function AppShell() {
             title={meta.title}
             sub={meta.sub}
             right={
-              <Link to="/app/profile" className="app-avatar-link" title={avatarTitle}>
+              <button
+                type="button"
+                className="app-avatar-link"
+                aria-haspopup="dialog"
+                aria-expanded={profileOpen}
+                title={avatarTitle}
+                onClick={() => setProfileOpen((open) => !open)}
+              >
                 <span className="app-avatar">{avatarInitials}</span>
                 {user?.display_name && <span className="app-avatar-name">{user.display_name}</span>}
-              </Link>
+              </button>
             }
           />
+        )}
+
+        {profileOpen && (
+          <>
+            <div
+              className="app-profile-backdrop"
+              aria-hidden="true"
+              onMouseDown={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setProfileOpen(false);
+              }}
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setProfileOpen(false);
+              }}
+            />
+            <div className="app-profile-popover" role="dialog" aria-label="Hồ sơ cá nhân">
+              <ProfileScreen compact onClose={() => setProfileOpen(false)} />
+            </div>
+          </>
         )}
 
         <div className="app-page-body">
