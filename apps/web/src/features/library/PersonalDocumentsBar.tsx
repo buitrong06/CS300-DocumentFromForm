@@ -1,3 +1,4 @@
+import { ChevronLeft20Regular, ChevronRight20Regular } from "@fluentui/react-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -32,6 +33,7 @@ export function PersonalDocumentsBar({
   const [fadeLeft, setFadeLeft] = useState(false);
   const [fadeRight, setFadeRight] = useState(false);
   const [sort, setSort] = useState(DEFAULT_SORT);
+  const [gridView, setGridView] = useState(false);
 
   const sortedDrafts = useMemo(
     () =>
@@ -76,30 +78,28 @@ export function PersonalDocumentsBar({
     <section className="lib-section lib-personal-section" aria-labelledby="lib-personal-heading">
       <header className="lib-section-header">
         <h2 id="lib-personal-heading" className="lib-section-title">
-          Bản nháp cá nhân
+          Bản nháp cá nhân{drafts ? ` (${drafts.length})` : ""}
         </h2>
-        <SortControls listLabel="bản nháp cá nhân" value={sort} onChange={setSort} />
+        <div className="lib-personal-actions">
+          {(drafts?.length ?? 0) > 6 && (
+            <button
+              type="button"
+              className="app-btn app-btn-secondary app-btn-sm"
+              onClick={() => setGridView((current) => !current)}
+            >
+              {gridView ? "Thu gọn" : "Xem dạng lưới"}
+            </button>
+          )}
+          <SortControls listLabel="bản nháp cá nhân" value={sort} onChange={setSort} />
+        </div>
       </header>
-      <div
-        className={`lib-hscroll${fadeLeft ? " has-fade-left" : ""}${fadeRight ? " has-fade-right" : ""}`}
-      >
-        <div
-          ref={trackRef}
-          className="lib-hscroll-track"
-          role="list"
-          aria-label="Bản nháp cá nhân"
-          tabIndex={0}
-        >
-          <div className="lib-hscroll-item" role="listitem">
+      {gridView ? (
+        <div className="lib-forms-grid" role="list" aria-label="Bản nháp cá nhân">
+          <div className="lib-forms-grid-item" role="listitem">
             <AddEntryButton onClick={onAddClick} title="Thêm tài liệu" hint="Tải lên DOCX cá nhân" />
           </div>
-          {!drafts && (
-            <p className="lib-hscroll-loading" role="status">
-              Đang tải…
-            </p>
-          )}
           {sortedDrafts?.map((draft) => (
-            <div className="lib-hscroll-item" role="listitem" key={draft.id}>
+            <div className="lib-forms-grid-item" role="listitem" key={draft.id}>
               <LibraryEntryItem
                 to={`/app/drafts/${draft.id}`}
                 title={draft.title}
@@ -126,7 +126,77 @@ export function PersonalDocumentsBar({
             </div>
           ))}
         </div>
-      </div>
+      ) : (
+        <div
+          className={`lib-hscroll${fadeLeft ? " has-fade-left" : ""}${fadeRight ? " has-fade-right" : ""}`}
+        >
+          {(fadeLeft || fadeRight) && (
+            <>
+              <button
+                type="button"
+                className="lib-hscroll-chevron is-left"
+                aria-label="Cuộn bản nháp sang trái"
+                disabled={!fadeLeft}
+                onClick={() => trackRef.current?.scrollBy({ left: -240, behavior: "smooth" })}
+              >
+                <ChevronLeft20Regular />
+              </button>
+              <button
+                type="button"
+                className="lib-hscroll-chevron is-right"
+                aria-label="Cuộn bản nháp sang phải"
+                disabled={!fadeRight}
+                onClick={() => trackRef.current?.scrollBy({ left: 240, behavior: "smooth" })}
+              >
+                <ChevronRight20Regular />
+              </button>
+            </>
+          )}
+          <div
+            ref={trackRef}
+            className="lib-hscroll-track"
+            role="list"
+            aria-label="Bản nháp cá nhân"
+            tabIndex={0}
+          >
+            <div className="lib-hscroll-item" role="listitem">
+              <AddEntryButton onClick={onAddClick} title="Thêm tài liệu" hint="Tải lên DOCX cá nhân" />
+            </div>
+            {!drafts && (
+              <p className="lib-hscroll-loading" role="status">
+                Đang tải…
+              </p>
+            )}
+            {sortedDrafts?.map((draft) => (
+              <div className="lib-hscroll-item" role="listitem" key={draft.id}>
+                <LibraryEntryItem
+                  to={`/app/drafts/${draft.id}`}
+                  title={draft.title}
+                  statusLabel="Bản nháp"
+                  statusTone="violet"
+                  updatedAt={draft.updated_at}
+                  previewPath={draftPreviewPath(draft.id)}
+                  previewKindLabel="Tài liệu"
+                  onOpen={() => recordAccess("draft", draft.id)}
+                  menuActions={[
+                    {
+                      label: "Đổi tên",
+                      onSelect: () => onRename(draft),
+                      disabled: busyDraftId === draft.id,
+                    },
+                    {
+                      label: "Xóa",
+                      onSelect: () => onDelete(draft),
+                      disabled: busyDraftId === draft.id,
+                      danger: true,
+                    },
+                  ]}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {drafts?.length === 0 && (
         <p className="lib-empty-hint">
           Chưa có tài liệu cá nhân nào. Chọn <strong>Thêm tài liệu</strong> để bắt đầu.

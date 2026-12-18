@@ -318,4 +318,37 @@ describe("LibraryPage", () => {
     expect(labels).toEqual(["Bản nháp", "Đã xuất bản"]);
     expect(view.container.textContent).not.toMatch(/\bv\d+\b/);
   });
+
+  it("filters templates by status pills and search text", async () => {
+    vi.mocked(listTemplates).mockResolvedValue([
+      sampleTemplate,
+      {
+        ...sampleTemplate,
+        id: 8,
+        name: "Công văn nháp",
+        status: "draft",
+      },
+    ]);
+    await renderLibrary();
+
+    expect(view.container.textContent).toContain("Tất cả (2)");
+    expect(view.container.textContent).toContain("Đã xuất bản (1)");
+    expect(view.container.textContent).toContain("Đang cấu hình (1)");
+
+    await click(view.button("Đang cấu hình (1)"));
+    const forms = view.element('[aria-labelledby="lib-forms-heading"]');
+    expect(forms.textContent).toContain("Công văn nháp");
+    expect(forms.textContent).not.toContain("Tờ trình cơ quan");
+
+    await click(view.button("Tất cả (2)"));
+    const search = view.element<HTMLInputElement>('input[aria-label="Tìm kiếm mẫu biểu hoặc bản nháp"]');
+    await typeText(search, "tháng 12");
+    expect(view.container.textContent).toContain("Bản nháp tháng 12");
+    expect(view.container.textContent).not.toContain("Tờ trình cơ quan");
+  });
+
+  it("shows the personal draft count next to the heading", async () => {
+    await renderLibrary();
+    expect(view.element("#lib-personal-heading").textContent).toContain("Bản nháp cá nhân (1)");
+  });
 });
