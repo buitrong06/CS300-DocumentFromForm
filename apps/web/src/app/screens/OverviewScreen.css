@@ -124,16 +124,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: 4px;
 }
 
 .ov-kpi-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
 }
 
 .ov-kpi-icon--info {
@@ -235,9 +235,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   flex-shrink: 0;
 }
 
@@ -305,10 +305,6 @@
 
 .ov-row--compact {
   padding: 12px 20px;
-}
-
-.ov-row.is-actionable {
-  border-left-color: var(--brand-primary);
 }
 
 .ov-row.is-urgent {
