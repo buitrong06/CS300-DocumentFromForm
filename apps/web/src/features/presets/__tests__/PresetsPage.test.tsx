@@ -36,7 +36,9 @@ describe("PresetsPage", () => {
     );
 
     expect(view.container.textContent).toContain("Thể thức văn bản hành chính");
-    expect(view.container.textContent).toContain("3 loại văn bản");
+    expect(view.container.textContent).toContain("Số loại văn bản: 3");
+    expect(view.container.textContent).toContain("Phiên bản 1");
+    expect(view.container.querySelector(".preset-list")).not.toBeNull();
     expect(view.container.textContent).not.toContain("Thể thức văn bản Đoàn");
     const hrefs = [...view.container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toContain("/app/presets/3");
