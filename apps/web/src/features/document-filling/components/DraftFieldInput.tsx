@@ -8,6 +8,12 @@ function currencyFor(field: DraftField): string | null {
   return typeof rule?.value === "string" && rule.value.trim() ? rule.value.trim() : null;
 }
 
+function formatVnAdminDate(value: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  return `ngày ${Number(match[3])} tháng ${Number(match[2])} năm ${match[1]}`;
+}
+
 function formatMoneyPreview(value: string, currency: string | null): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -50,6 +56,7 @@ export function DraftFieldInput({
       .join(" ") || undefined;
   const moneyPreview =
     field.field_type === "amount_of_money" ? formatMoneyPreview(value, currency) : null;
+  const datePreview = field.field_type === "date" ? formatVnAdminDate(value) : null;
   // A wrapping <label> would forward clicks to the rich-text toolbar buttons.
   const Wrapper = field.field_type === "long_text" ? "div" : "label";
   return (
@@ -108,6 +115,7 @@ export function DraftFieldInput({
         />
       )}
       {moneyPreview && <small>Hiển thị trên văn bản: {moneyPreview}</small>}
+      {datePreview && <small>Định dạng văn bản: {datePreview}</small>}
       {hasErrors && (
         <div id={errorId} className="doc-field-errors" aria-live="polite">
           {typingError && <small className="doc-field-error">{typingError}</small>}
