@@ -25,6 +25,9 @@ export function blankField(key: string, label = "Nội dung", required = false):
     options: [],
     min_length: null,
     max_length: null,
+    minimum: null,
+    maximum: null,
+    decimal_places: null,
   };
 }
 
@@ -55,6 +58,21 @@ export function validateComposition(composition: PresetTemplateComposition): str
         item.min_length > item.max_length
       ) {
         return `Trường “${label}”: độ dài tối thiểu không được lớn hơn độ dài tối đa.`;
+      }
+      if (
+        (item.field_type === "number" || item.field_type === "money") &&
+        item.minimum != null &&
+        item.maximum != null &&
+        item.minimum > item.maximum
+      ) {
+        return `Trường “${label}”: giá trị nhỏ nhất không được lớn hơn giá trị lớn nhất.`;
+      }
+      if (
+        item.field_type !== "number" &&
+        item.field_type !== "money" &&
+        (item.minimum != null || item.maximum != null || item.decimal_places != null)
+      ) {
+        return `Trường “${label}”: quy tắc số chỉ áp dụng cho kiểu Số hoặc Số tiền.`;
       }
     }
   }

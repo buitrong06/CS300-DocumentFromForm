@@ -567,6 +567,60 @@ function SectionItemEditor({
           }
         />
       </label>
+      {(item.field_type === "number" || item.field_type === "money") && (
+        <>
+          <label className="composer-field">
+            Giá trị nhỏ nhất
+            <input
+              aria-label="Giá trị nhỏ nhất"
+              disabled={disabled}
+              type="number"
+              step="any"
+              value={item.minimum ?? ""}
+              onChange={(event) =>
+                onChange({
+                  ...item,
+                  minimum: event.target.value === "" ? null : Number(event.target.value),
+                })
+              }
+            />
+          </label>
+          <label className="composer-field">
+            Giá trị lớn nhất
+            <input
+              aria-label="Giá trị lớn nhất"
+              disabled={disabled}
+              type="number"
+              step="any"
+              value={item.maximum ?? ""}
+              onChange={(event) =>
+                onChange({
+                  ...item,
+                  maximum: event.target.value === "" ? null : Number(event.target.value),
+                })
+              }
+            />
+          </label>
+          <label className="composer-field">
+            Số chữ số thập phân tối đa
+            <input
+              aria-label="Số chữ số thập phân tối đa"
+              disabled={disabled}
+              type="number"
+              min={0}
+              max={6}
+              step={1}
+              value={item.decimal_places ?? ""}
+              onChange={(event) =>
+                onChange({
+                  ...item,
+                  decimal_places: event.target.value === "" ? null : Number(event.target.value),
+                })
+              }
+            />
+          </label>
+        </>
+      )}
       <label className="composer-field">
         Hướng dẫn
         <input

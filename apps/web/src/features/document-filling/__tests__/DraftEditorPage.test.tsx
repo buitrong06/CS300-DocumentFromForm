@@ -1,9 +1,34 @@
+// @vitest-environment jsdom
+
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { apiDownload } from "../../../shared/api/http";
+import { getDraft, requestPreview } from "../api";
 import { DraftFieldInput } from "../components/DraftFieldInput";
 import { DraftEditorPage } from "../DraftEditorPage";
+
+vi.mock("../api", () => ({
+  getDraft: vi.fn(),
+  requestPreview: vi.fn(),
+  saveDraft: vi.fn(),
+  exportDraft: vi.fn(),
+}));
+
+vi.mock("../../../shared/api/http", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../shared/api/http")>();
+  return {
+    ...actual,
+    apiDownload: vi.fn(),
+  };
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
 
 describe("DraftEditorPage", () => {
   it("renders a clear loading state for the canonical Draft route", () => {
@@ -82,5 +107,135 @@ describe("DraftEditorPage", () => {
 
     expect(html).toContain("doc-field-warning");
     expect(html).toContain("Chưa nêu rõ đối tượng tham gia.");
+  });
+
+  it("remounts the PDF preview iframe when the blob URL changes so Back history is not polluted", async () => {
+    vi.mocked(getDraft).mockResolvedValue({
+      draft: {
+        id: 42,
+        template_id: 1,
+        title: "Tờ trình mẫu",
+        is_personal: true,
+        field_values: {},
+        version: 1,
+        updated_at: "2026-12-16T00:00:00Z",
+      },
+      template_name: "Mẫu",
+      fields: [],
+      validation: {
+        draft_id: 42,
+        draft_version: 1,
+        checked_field_keys: [],
+        findings: [],
+        gate: {
+          final_export_allowed: true,
+          submit_allowed: true,
+          blocking_codes: [],
+          warning_codes: [],
+        },
+      },
+      required_complete: 0,
+      required_total: 0,
+      assignment_context: null,
+    });
+    vi.mocked(requestPreview)
+      .mockResolvedValueOnce({
+        id: 10,
+        draft_id: 42,
+        source_draft_version: 1,
+        format: "pdf",
+        purpose: "preview",
+        artifact_id: 100,
+        sha256: "abc",
+        filename: "preview-v1.pdf",
+        rendered_at: "2026-12-16T00:00:00Z",
+        content_url: "/api/drafts/42/renders/10",
+      })
+      .mockResolvedValueOnce({
+        id: 11,
+        draft_id: 42,
+        source_draft_version: 1,
+        format: "pdf",
+        purpose: "preview",
+        artifact_id: 101,
+        sha256: "def",
+        filename: "preview-v2.pdf",
+        rendered_at: "2026-12-16T00:01:00Z",
+        content_url: "/api/drafts/42/renders/11",
+      });
+    vi.mocked(apiDownload)
+      .mockResolvedValueOnce({
+        blob: new Blob(["pdf-1"], { type: "application/pdf" }),
+        filename: "preview-v1.pdf",
+        headers: new Headers(),
+      })
+      .mockResolvedValueOnce({
+        blob: new Blob(["pdf-2"], { type: "application/pdf" }),
+        filename: "preview-v2.pdf",
+        headers: new Headers(),
+      });
+
+    let blobCounter = 0;
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => `blob:http://localhost/pdf-${++blobCounter}`);
+    URL.revokeObjectURL = vi.fn();
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      vi.useFakeTimers();
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={["/drafts/42"]}>
+            <Routes>
+              <Route path="/drafts/:draftId" element={<DraftEditorPage />} />
+            </Routes>
+          </MemoryRouter>,
+        );
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+
+      const firstIframe = container.querySelector("iframe.doc-pdf-frame");
+      expect(firstIframe).not.toBeNull();
+      expect(firstIframe?.getAttribute("src")).toBe("blob:http://localhost/pdf-1");
+
+      const refreshButton = Array.from(container.querySelectorAll("button")).find((btn) =>
+        btn.textContent?.includes("Cập nhật preview"),
+      );
+      expect(refreshButton).toBeDefined();
+
+      await act(async () => {
+        refreshButton?.click();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+
+      const secondIframe = container.querySelector("iframe.doc-pdf-frame");
+      expect(secondIframe).not.toBeNull();
+      expect(secondIframe?.getAttribute("src")).toBe("blob:http://localhost/pdf-2");
+      expect(secondIframe).not.toBe(firstIframe);
+      expect(firstIframe?.isConnected).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
   });
 });

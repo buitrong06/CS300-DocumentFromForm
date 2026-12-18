@@ -774,6 +774,9 @@ def apply_preset_field_defaults(
         candidate.rules.required = spec.required
         candidate.rules.min_length = spec.min_length
         candidate.rules.max_length = spec.max_length
+        candidate.rules.minimum = spec.minimum
+        candidate.rules.maximum = spec.maximum
+        candidate.rules.decimal_places = spec.decimal_places
         candidate.rules.currency = spec.currency
         candidate.rules.format = spec.format
         if spec.options:

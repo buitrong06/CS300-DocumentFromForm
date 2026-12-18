@@ -135,6 +135,9 @@ class FieldSpec:
     instruction: str | None = None
     max_length: int | None = None
     options: tuple[str, ...] = ()
+    minimum: float | None = None
+    maximum: float | None = None
+    decimal_places: int | None = None
 
 
 @dataclass
@@ -999,6 +1002,9 @@ def _field_spec_from_item(entry: BodyFieldItem) -> FieldSpec:
         instruction=entry.instruction,
         max_length=entry.max_length,
         options=tuple(option.strip() for option in entry.options if option.strip()),
+        minimum=entry.minimum,
+        maximum=entry.maximum,
+        decimal_places=entry.decimal_places,
     )
 
 

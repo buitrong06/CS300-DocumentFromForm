@@ -141,6 +141,9 @@ export interface BodyFieldItem {
   options?: string[];
   min_length?: number | null;
   max_length?: number | null;
+  minimum?: number | null;
+  maximum?: number | null;
+  decimal_places?: number | null;
 }
 
 export interface BodyFixedItem {

@@ -528,6 +528,7 @@ export function DraftEditorPage() {
               )}
               {displayedPreview && previewBlobUrl ? (
                 <iframe
+                  key={previewBlobUrl}
                   className="doc-pdf-frame"
                   title={`PDF preview ${displayedPreview.filename}`}
                   src={previewBlobUrl}
