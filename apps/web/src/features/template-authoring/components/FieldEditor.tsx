@@ -46,6 +46,10 @@ export function FieldEditor({
             onChange({
               type,
               status: type === "choice" && !field.options.length ? "proposed" : field.status,
+              rules:
+                type === "money" && !field.rules.currency
+                  ? { ...field.rules, currency: "VND" }
+                  : field.rules,
             });
           }}
         >

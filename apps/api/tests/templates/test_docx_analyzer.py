@@ -44,6 +44,21 @@ def test_detects_labeled_underscore_blank() -> None:
     assert len(result.candidates) == 1
     assert result.candidates[0].label == "Số tiền"
     assert result.candidates[0].type is FieldType.MONEY
+    assert result.candidates[0].rules.currency == "VND"
+
+
+def test_infers_foreign_currency_from_label_or_trailing_text() -> None:
+    body = (
+        "<w:p><w:r><w:t>Grant amount (USD): _________</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>Chi phí hội thảo: _________ EUR</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>Đối tác Europe: _________</w:t></w:r></w:p>"
+    )
+    result = DocxAnalyzer().analyze(docx_with_body(body), "currencies.docx")
+    assert [(c.type, c.rules.currency) for c in result.candidates] == [
+        (FieldType.MONEY, "USD"),
+        (FieldType.MONEY, "EUR"),
+        (FieldType.SHORT_TEXT, None),
+    ]
 
 
 def test_detects_checkbox_and_labeled_number_field() -> None:

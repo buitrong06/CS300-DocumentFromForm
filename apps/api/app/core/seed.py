@@ -73,12 +73,18 @@ def is_renderable_seed_template(
     artifact = session.get(FileArtifact, template.source_artifact_id)
     if artifact is None or not coerce_object_store(storage).exists(artifact.storage_key):
         return False
-    field_keys = set(
-        session.scalars(
-            select(TemplateField.field_key).where(TemplateField.template_id == template.id)
-        )
+    fields = list(
+        session.scalars(select(TemplateField).where(TemplateField.template_id == template.id))
     )
-    return field_keys == SEED_TEMPLATE_FIELD_KEYS
+    if {field.field_key for field in fields} != SEED_TEMPLATE_FIELD_KEYS:
+        return False
+    money_field = next((field for field in fields if field.field_key == "kinh_phi_du_kien"), None)
+    if money_field is None or money_field.field_type != "amount_of_money":
+        return False
+    return any(
+        rule.get("rule_type") == "currency" and bool(str(rule.get("value") or "").strip())
+        for rule in money_field.automatic_rules
+    )
 
 
 def _ensure_user(

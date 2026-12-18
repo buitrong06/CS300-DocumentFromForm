@@ -93,7 +93,7 @@ class BodyFieldItem(StrictModel):
     def choice_has_options(self) -> BodyFieldItem:
         if self.field_type == "choice" and not [item for item in self.options if item.strip()]:
             raise ValueError("a choice field needs at least one option")
-        if self.field_type == "money" and self.currency is None:
+        if self.field_type == "money" and "currency" not in self.model_fields_set:
             self.currency = "VND"
         if (
             self.min_length is not None

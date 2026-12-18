@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { click, createTestView, typeText } from "../../workspaces/__tests__/dom";
 import { PresetComposer } from "../components/PresetComposer";
@@ -190,5 +190,48 @@ describe("PresetComposer", () => {
     expect(validateComposition(invalid)).toBeNull();
     const cleaned = compositionForSave(invalid).body_sections[0]?.items[0];
     expect(cleaned?.kind === "field" ? cleaned.options : []).toEqual(["Đạt", "Không đạt"]);
+  });
+
+  it("lets authors change or clear the currency on money fields", async () => {
+    const onChangeSpy = vi.fn<(next: ReturnType<typeof starterComposition>) => void>();
+
+    function CurrencyHarness() {
+      const [composition, setComposition] = useState(() => starterComposition(documentType));
+      return (
+        <PresetComposer
+          documentType={documentType}
+          orgConstants={{ issuing_org: "TRƯỜNG X", signer_title: "HIỆU TRƯỞNG" }}
+          noParentAgency={false}
+          composition={composition}
+          disabled={false}
+          formatRules={[]}
+          onOrgChange={() => undefined}
+          onNoParentAgencyChange={() => undefined}
+          onCompositionChange={(next) => {
+            onChangeSpy(next);
+            setComposition(next);
+          }}
+        />
+      );
+    }
+
+    await view.render(<CurrencyHarness />);
+    const currencySelect = view.element<HTMLSelectElement>("select[aria-label='Đơn vị tiền']");
+    expect(currencySelect.value).toBe("VND");
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+    await act(async () => {
+      setter?.call(currencySelect, "USD");
+      currencySelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const usdItem = onChangeSpy.mock.lastCall?.[0].body_sections[1]?.items[0];
+    expect(usdItem?.kind === "field" ? usdItem.currency : undefined).toBe("USD");
+
+    await act(async () => {
+      setter?.call(currencySelect, "");
+      currencySelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const clearedItem = onChangeSpy.mock.lastCall?.[0].body_sections[1]?.items[0];
+    expect(clearedItem?.kind === "field" ? clearedItem.currency : undefined).toBeNull();
   });
 });

@@ -488,7 +488,7 @@ function SectionItemEditor({
             onChange({
               ...item,
               field_type: event.target.value as ComposerFieldType,
-              currency: event.target.value === "money" ? item.currency || "VND" : item.currency,
+              currency: event.target.value === "money" ? item.currency || "VND" : null,
             })
           }
         >
@@ -534,6 +534,27 @@ function SectionItemEditor({
               })
             }
           />
+        </label>
+      )}
+      {item.field_type === "money" && (
+        <label className="composer-field">
+          Đơn vị tiền
+          <select
+            aria-label="Đơn vị tiền"
+            disabled={disabled}
+            value={item.currency ?? ""}
+            onChange={(event) =>
+              onChange({
+                ...item,
+                currency: event.target.value === "" ? null : event.target.value,
+              })
+            }
+          >
+            <option value="">Không ghi đơn vị</option>
+            <option value="VND">VND</option>
+            <option value="USD">USD</option>
+            <option value="EUR">EUR</option>
+          </select>
         </label>
       )}
       <label className="composer-field">
