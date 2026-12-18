@@ -5,6 +5,81 @@
   --lib-card-width: 210px;
 }
 
+.lib-toolbar {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.lib-search {
+  width: min(420px, 100%);
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  background: #fff;
+}
+
+.lib-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lib-status-pill {
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: #fff;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lib-status-pill.active {
+  border-color: var(--brand-primary);
+  background: var(--brand-tint);
+  color: var(--brand-primary);
+  font-weight: 600;
+}
+
+.lib-personal-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lib-hscroll-chevron {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--text-primary);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.lib-hscroll-chevron.is-left {
+  left: 8px;
+}
+
+.lib-hscroll-chevron.is-right {
+  right: 8px;
+}
+
+.lib-hscroll-chevron:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .lib-section {
   display: flex;
   flex-direction: column;

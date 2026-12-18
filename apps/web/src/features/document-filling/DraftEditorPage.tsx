@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { readNavBackState } from "../../app/navigation";
 import { PageHeader } from "../../app/PageHeader";
@@ -58,6 +58,7 @@ function saveLabel(state: SaveState): string {
 export function DraftEditorPage() {
   const { draftId } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const backState = readNavBackState(location.state);
   const [searchParams] = useSearchParams();
   const focusedFieldKey = searchParams.get("field");
@@ -175,6 +176,18 @@ export function DraftEditorPage() {
     const timer = window.setTimeout(() => void loadDraft(), 0);
     return () => window.clearTimeout(timer);
   }, [loadDraft]);
+
+  useEffect(() => {
+    if (!editor?.assignment_context || backState?.navSection) return;
+    const currentState =
+      location.state && typeof location.state === "object"
+        ? (location.state as Record<string, unknown>)
+        : {};
+    navigate(".", {
+      replace: true,
+      state: { ...currentState, navSection: "tasks" },
+    });
+  }, [backState?.navSection, editor?.assignment_context, location.state, navigate]);
 
   useEffect(() => {
     if (!editor || !dirtyRef.current || saveState === "error" || saveState === "conflict") return;
@@ -409,6 +422,21 @@ export function DraftEditorPage() {
             >
               Lưu ngay
             </button>
+            {assignmentContext === null && (
+              <button
+                type="button"
+                className="doc-primary"
+                onClick={() => {
+                  setExportCollapsed(false);
+                  document.getElementById("doc-export-panel")?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "nearest",
+                  });
+                }}
+              >
+                Xuất văn bản
+              </button>
+            )}
             {assignmentContext && (
               <SubmitAssignmentAction
                 assignmentId={assignmentContext.assignment_id}
@@ -477,7 +505,9 @@ export function DraftEditorPage() {
           <div className="doc-panel-heading">
             <h2>Biểu mẫu</h2>
             <span className="doc-progress" title="Số trường bắt buộc đã điền">
-              {editor.required_complete}/{editor.required_total} bắt buộc
+              {editor.required_total === 0
+                ? "Không có trường bắt buộc"
+                : `${editor.required_complete}/${editor.required_total} bắt buộc`}
             </span>
           </div>
           <div className="doc-draft-fields">
@@ -502,9 +532,13 @@ export function DraftEditorPage() {
               <p>
                 {previewLoading
                   ? "Đang cập nhật bản xem trước PDF…"
-                  : previewOutdated
-                    ? `Đang hiển thị bản v${displayedPreview.source_draft_version} — tự cập nhật sau khi bạn ngừng gõ.`
-                    : "Khớp với phiên bản bản nháp hiện tại."}
+                  : displayedPreviewError
+                    ? "Chưa tạo được bản xem trước PDF — xem thông báo bên dưới."
+                    : !displayedPreview
+                      ? "Bản xem trước PDF sẽ tự động hiển thị tại đây."
+                      : previewOutdated
+                        ? `Đang hiển thị bản v${displayedPreview.source_draft_version} — tự cập nhật sau khi bạn ngừng gõ.`
+                        : "Khớp với phiên bản bản nháp hiện tại."}
               </p>
             </div>
             <div className="doc-actions">

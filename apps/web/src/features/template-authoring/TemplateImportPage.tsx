@@ -120,6 +120,31 @@ function defaultDraftTitle(loaded: TemplateDraft): string {
   return `${loaded.name} – Bản nháp`;
 }
 
+const AUTHORING_STEPS = [
+  { id: 1, label: "Nguồn mẫu" },
+  { id: 2, label: "Cấu hình trường & quy tắc" },
+  { id: 3, label: "Xuất bản" },
+] as const;
+
+function AuthoringStepper({ current }: { current: 1 | 2 | 3 }) {
+  return (
+    <ol className="doc-stepper" aria-label="Tiến trình tạo Mẫu biểu">
+      {AUTHORING_STEPS.map((step) => (
+        <li
+          key={step.id}
+          className={`doc-stepper-item${step.id === current ? " is-current" : ""}${
+            step.id < current ? " is-done" : ""
+          }`}
+          aria-current={step.id === current ? "step" : undefined}
+        >
+          <span className="doc-stepper-index">{step.id}</span>
+          <span>{step.label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function TemplateImportPage() {
   const { templateId } = useParams();
   const navigate = useNavigate();
@@ -150,6 +175,7 @@ export function TemplateImportPage() {
   const [presetOptions, setPresetOptions] = useState<FormattingPresetOption[]>([]);
   const requestedPresetId = searchParams.get("preset") ?? "";
   const requestedTypeKey = searchParams.get("type") ?? "";
+  const [dragOver, setDragOver] = useState(false);
   const [sourceMode, setSourceMode] = useState<"upload" | "preset">(
     requestedPresetId && !templateId ? "preset" : "upload",
   );
@@ -904,7 +930,8 @@ export function TemplateImportPage() {
             </button>
           }
         />
-        <section className="doc-create">
+        <section className="doc-create doc-create-source">
+          <AuthoringStepper current={1} />
           <div className="app-source-options" aria-label="Nguồn Mẫu biểu" role="group">
             <button
               className="app-card"
@@ -939,13 +966,33 @@ export function TemplateImportPage() {
                   ))}
                 </select>
               </label>
-              <button
-                disabled={busy}
-                onClick={() => fileInput.current?.click()}
-                className="doc-primary"
+              <div
+                className={`doc-dropzone${dragOver ? " is-dragover" : ""}`}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setDragOver(true);
+                }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragOver(false);
+                  const file = event.dataTransfer.files[0];
+                  if (file) void upload(file);
+                }}
               >
-                {busy ? "Đang phân tích…" : "Chọn tệp DOCX"}
-              </button>
+                <p>Kéo thả tệp DOCX vào đây, hoặc chọn tệp từ máy.</p>
+                <p className="doc-status-note">
+                  DocFill tự nhận diện marker {"{{tu_khoa}}"}, chú thích Word và chỗ trống dạng
+                  ...... hoặc ______.
+                </p>
+                <button
+                  disabled={busy}
+                  onClick={() => fileInput.current?.click()}
+                  className="doc-primary"
+                >
+                  {busy ? "Đang phân tích…" : "Chọn tệp DOCX"}
+                </button>
+              </div>
               <input
                 ref={fileInput}
                 type="file"
@@ -1154,6 +1201,7 @@ export function TemplateImportPage() {
         template.source_type === "preset" && composition ? "doc-page is-composer" : "doc-page"
       }
     >
+      <AuthoringStepper current={template.status === "published" ? 3 : 2} />
       <PageHeader
         title={template.name}
         back={

@@ -3,6 +3,7 @@ import { Link, useLocation, useParams, useSearchParams } from "react-router-dom"
 
 import { useDemoMode } from "../../app/demoMode";
 import { readNavBackState, type NavBackState } from "../../app/navigation";
+import { useAuth } from "../auth/useAuth";
 import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 
 import type {
@@ -56,6 +57,7 @@ const TABS: Array<{ id: TaskTab; label: string }> = [
 /** Owner: TV2 (TaskDetail shell, progress/cancel/reassign). Hosts tabs from TV1, TV3, TV4, TV5. */
 export function TaskDetailPage() {
   const { taskId } = useParams();
+  const { user } = useAuth();
   const demoMode = useDemoMode();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -74,6 +76,9 @@ export function TaskDetailPage() {
 
   const [reassignTargetId, setReassignTargetId] = useState<EntityId | null>(null);
   const [newAssigneeId, setNewAssigneeId] = useState<string>("");
+  const [confirmCancel, setConfirmCancel] = useState<
+    { kind: "task" } | { kind: "assignment"; assignmentId: EntityId } | null
+  >(null);
 
   // Tabs follow the capability payload so non-participating admins only see Overview.
   const allowedTabs = TABS.filter((tab) => {
@@ -154,13 +159,11 @@ export function TaskDetailPage() {
   }
 
   const handleCancelTask = async () => {
-    if (!window.confirm("Bạn có chắc muốn hủy toàn bộ công việc này và các việc con đang hoạt động?")) {
-      return;
-    }
     setBusyAction(true);
     setActionError(null);
     try {
       await cancelTask(detail.task.id);
+      setConfirmCancel(null);
       await loadData();
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "Không thể hủy công việc.");
@@ -170,11 +173,11 @@ export function TaskDetailPage() {
   };
 
   const handleCancelAssignment = async (assignmentId: EntityId) => {
-    if (!window.confirm("Bạn có chắc muốn hủy phân công này?")) return;
     setBusyAction(true);
     setActionError(null);
     try {
       await cancelAssignment(assignmentId);
+      setConfirmCancel(null);
       await loadData();
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "Không thể hủy phân công.");
@@ -344,9 +347,9 @@ export function TaskDetailPage() {
               {detail.capabilities.can_cancel && (
                 <button
                   type="button"
-                  className="app-btn app-btn-danger"
+                  className="app-btn app-btn-danger-outline"
                   disabled={busyAction || demoMode}
-                  onClick={() => void handleCancelTask()}
+                  onClick={() => setConfirmCancel({ kind: "task" })}
                 >
                   Hủy công việc
                 </button>
@@ -412,7 +415,8 @@ export function TaskDetailPage() {
                 detail.task.status === "active" &&
                 detail.my_assignment.status !== "cancelled" && (
                   <div className="app-toolbar">
-                    {detail.capabilities.can_view_discussion && (
+                    {detail.capabilities.can_view_discussion &&
+                      user?.id !== detail.assigner_id && (
                       <button
                         type="button"
                         className="app-btn app-btn-secondary"
@@ -495,7 +499,8 @@ export function TaskDetailPage() {
                                 Duyệt bài nộp
                               </Link>
                             )}
-                          {detail.capabilities.can_view_discussion && (
+                          {detail.capabilities.can_view_discussion &&
+                            !(user?.id === item.assignee_id && user?.id === detail.assigner_id) && (
                             <button
                               type="button"
                               className="app-btn app-btn-ghost app-btn-sm"
@@ -510,9 +515,11 @@ export function TaskDetailPage() {
                             <>
                               <button
                                 type="button"
-                                className="app-btn app-btn-danger app-btn-sm"
+                                className="app-btn app-btn-danger-outline app-btn-sm"
                                 disabled={busyAction || demoMode}
-                                onClick={() => void handleCancelAssignment(item.id)}
+                                onClick={() =>
+                                  setConfirmCancel({ kind: "assignment", assignmentId: item.id })
+                                }
                               >
                                 Hủy phân công
                               </button>
@@ -623,6 +630,48 @@ export function TaskDetailPage() {
           canViewDiscussion={detail?.capabilities.can_view_discussion ?? false}
           canComment={detail?.capabilities.can_comment ?? false}
         />
+      )}
+
+      {confirmCancel && (
+        <div className="tsk-confirm-backdrop">
+          <div
+            className="tsk-confirm-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="tsk-confirm-title"
+            aria-describedby="tsk-confirm-desc"
+          >
+            <h2 id="tsk-confirm-title">
+              {confirmCancel.kind === "task" ? "Hủy công việc?" : "Hủy phân công?"}
+            </h2>
+            <p id="tsk-confirm-desc">
+              {confirmCancel.kind === "task"
+                ? "Hủy công việc sẽ hủy các việc con đang hoạt động. Bản nháp và bài nộp lịch sử vẫn được giữ lại."
+                : "Hủy phân công sẽ dừng phần việc của người nhận này. Bản nháp và bài nộp lịch sử vẫn được giữ lại."}
+            </p>
+            <div className="tsk-confirm-actions">
+              <button
+                type="button"
+                className="app-btn app-btn-secondary"
+                disabled={busyAction}
+                onClick={() => setConfirmCancel(null)}
+              >
+                Giữ lại
+              </button>
+              <button
+                type="button"
+                className="app-btn app-btn-danger-fill"
+                disabled={busyAction || demoMode}
+                onClick={() => {
+                  if (confirmCancel.kind === "task") void handleCancelTask();
+                  else void handleCancelAssignment(confirmCancel.assignmentId);
+                }}
+              >
+                {confirmCancel.kind === "task" ? "Hủy công việc" : "Hủy phân công"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );

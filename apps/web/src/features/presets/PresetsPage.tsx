@@ -53,24 +53,30 @@ export function PresetsPage() {
           </Link>
         </div>
       ) : (
-        presets.map((preset) => (
-          <div key={preset.id} className="app-card preset-card-row">
-            <div style={{ minWidth: 260 }}>
-              <div className="preset-title">{preset.name}</div>
-              <div className="preset-muted">{preset.slug}</div>
-              <div className="preset-muted">Phiên bản {preset.version}</div>
-            </div>
-            <div className="preset-muted">{preset.document_type_keys.length} loại văn bản</div>
-            <div style={{ display: "flex", gap: 10 }}>
-              <Link className="app-btn app-btn-secondary app-btn-sm" to={`/app/presets/${preset.id}`}>
-                Xem chi tiết
-              </Link>
-              <Link className="app-btn app-btn-primary app-btn-sm" to={`/app/forms/new?preset=${preset.id}`}>
-                Tạo Mẫu biểu
-              </Link>
-            </div>
-          </div>
-        ))
+        <div className="preset-list">
+          {presets.map((preset) => (
+            <article key={preset.id} className="app-card preset-spec-card">
+              <div>
+                <div className="preset-title">{preset.name}</div>
+                <div className="preset-chip-row">
+                  <span className="preset-chip">Số loại văn bản: {preset.document_type_keys.length}</span>
+                  <span className="preset-chip">Phiên bản {preset.version}</span>
+                </div>
+                <div className="preset-slug" title={preset.slug}>
+                  {preset.slug}
+                </div>
+              </div>
+              <div className="preset-spec-actions">
+                <Link className="app-btn app-btn-secondary app-btn-sm" to={`/app/presets/${preset.id}`}>
+                  Xem chi tiết
+                </Link>
+                <Link className="app-btn app-btn-primary app-btn-sm" to={`/app/forms/new?preset=${preset.id}`}>
+                  Tạo Mẫu biểu
+                </Link>
+              </div>
+            </article>
+          ))}
+        </div>
       )}
     </div>
   );

@@ -109,6 +109,33 @@ describe("DraftEditorPage", () => {
     expect(html).toContain("Chưa nêu rõ đối tượng tham gia.");
   });
 
+  it("shows a Vietnamese administrative date preview under date fields", () => {
+    const html = renderToString(
+      <DraftFieldInput
+        field={{
+          id: 3,
+          field_key: "ngay_ky",
+          label: "Ngày ký",
+          field_type: "date",
+          is_required: false,
+          instructions: null,
+          display_order: 2,
+          bindings: [],
+          choice_options: [],
+          automatic_rules: [],
+          semantic_criteria: [],
+        }}
+        value="2026-12-18"
+        findings={[]}
+        onChange={() => {}}
+      />,
+    );
+
+    expect(html.replace(/<!-- -->/g, "")).toContain(
+      "Định dạng văn bản: ngày 18 tháng 12 năm 2026",
+    );
+  });
+
   it("remounts the PDF preview iframe when the blob URL changes so Back history is not polluted", async () => {
     vi.mocked(getDraft).mockResolvedValue({
       draft: {
@@ -227,6 +254,10 @@ describe("DraftEditorPage", () => {
       expect(secondIframe).not.toBeNull();
       expect(secondIframe?.getAttribute("src")).toBe("blob:http://localhost/pdf-2");
       expect(secondIframe).not.toBe(firstIframe);
+      expect(container.textContent).toContain("Không có trường bắt buộc");
+      expect(container.textContent).toContain("Xuất văn bản");
+      expect(container.textContent).not.toContain("0/0 bắt buộc");
+
       expect(firstIframe?.isConnected).toBe(false);
     } finally {
       vi.useRealTimers();

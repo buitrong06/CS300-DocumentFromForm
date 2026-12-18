@@ -1,4 +1,9 @@
 .preset-page { display: flex; flex-direction: column; gap: 18px; }
+.preset-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+.preset-spec-card { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; min-height: 168px; }
+.preset-chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.preset-slug { margin-top: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--text-muted); }
+.preset-spec-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .preset-card-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .preset-title { font-size: 15px; font-weight: 700; color: var(--text-primary); }
 .preset-muted { font-size: 13px; color: var(--text-muted); margin: 4px 0 0; }

@@ -179,6 +179,69 @@
   padding: 24px;
 }
 
+.doc-create-source {
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.doc-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+
+.doc-stepper-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.doc-stepper-item.is-current {
+  background: var(--brand-tint);
+  color: var(--brand-primary);
+}
+
+.doc-stepper-item.is-done {
+  color: var(--text-secondary);
+}
+
+.doc-stepper-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 12px;
+}
+
+.doc-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 20px;
+  border: 1.5px dashed var(--border-default);
+  border-radius: var(--radius-lg);
+  background: #f8fafc;
+}
+
+.doc-dropzone.is-dragover {
+  border-color: var(--brand-primary);
+  background: var(--brand-tint);
+}
+
 .doc-secondary,
 .doc-primary,
 .doc-export-actions button,
