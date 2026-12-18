@@ -4,7 +4,6 @@ import {
   Desk24Regular,
   DocumentSettings20Regular,
   Home24Regular,
-  MailInbox24Regular,
   TaskListSquareLtr24Regular,
 } from "@fluentui/react-icons";
 
@@ -30,12 +29,15 @@ export type FigmaRoutePath =
   | '/app/profile'
   | '/app/login';
 
+export type SidebarNavGroup = 'work' | 'documents';
+
 export interface SidebarNavItem {
   id: 'overview' | 'workspaces' | 'forms' | 'tasks' | 'inbox' | 'presets';
   label: string;
   icon: FluentIcon;
   path: FigmaRoutePath;
   matchPrefixes: string[];
+  group: SidebarNavGroup;
 }
 
 /**
@@ -62,6 +64,11 @@ export function readNavBackState(state: unknown): NavBackState | null {
   return { backTo, backLabel, navSection };
 }
 
+export const SIDEBAR_NAV_GROUPS: Array<{ id: SidebarNavGroup; label: string }> = [
+  { id: 'work', label: 'CÔNG VIỆC & PHỐI HỢP' },
+  { id: 'documents', label: 'TÀI LIỆU & THỂ THỨC' },
+];
+
 export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
   {
     id: 'overview',
@@ -69,20 +76,7 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
     icon: Home24Regular,
     path: '/app/overview',
     matchPrefixes: ['/app/overview'],
-  },
-  {
-    id: 'workspaces',
-    label: 'Không gian làm việc',
-    icon: Desk24Regular,
-    path: '/app/workspaces',
-    matchPrefixes: ['/app/workspaces'],
-  },
-  {
-    id: 'forms',
-    label: 'Biểu mẫu',
-    icon: Clipboard24Regular,
-    path: '/app/forms',
-    matchPrefixes: ['/app/forms', '/app/drafts/'],
+    group: 'work',
   },
   {
     id: 'tasks',
@@ -90,13 +84,23 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
     icon: TaskListSquareLtr24Regular,
     path: '/app/tasks',
     matchPrefixes: ['/app/tasks'],
+    group: 'work',
   },
   {
-    id: 'inbox',
-    label: 'Thông báo',
-    icon: MailInbox24Regular,
-    path: '/app/inbox',
-    matchPrefixes: ['/app/inbox'],
+    id: 'workspaces',
+    label: 'Không gian làm việc',
+    icon: Desk24Regular,
+    path: '/app/workspaces',
+    matchPrefixes: ['/app/workspaces'],
+    group: 'work',
+  },
+  {
+    id: 'forms',
+    label: 'Thư viện tài liệu',
+    icon: Clipboard24Regular,
+    path: '/app/forms',
+    matchPrefixes: ['/app/forms', '/app/drafts/'],
+    group: 'documents',
   },
   {
     id: 'presets',
@@ -104,5 +108,6 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
     icon: DocumentSettings20Regular,
     path: '/app/presets',
     matchPrefixes: ['/app/presets'],
+    group: 'documents',
   },
 ];
