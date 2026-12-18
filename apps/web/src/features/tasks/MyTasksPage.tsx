@@ -1,14 +1,24 @@
 import { useCallback, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { useDemoMode } from "../../app/demoMode";
 import type { AssignmentStatus } from "../../shared/api/contracts";
 import { MockBadge } from "../../shared/demo/MockBadge";
+import { SkeletonList, StatusIndicator } from "../../shared/ui";
 import { listMyAssignments } from "./api";
-import { TaskCard } from "./TaskCard";
 import type { MyAssignmentItem } from "./types";
 import { usePrefetchList, PAGE_ITEMS } from "./prefetchList";
-import { ListPager, ListLoading, TwoColumnList } from "./twoColumnList";
+import { ListPager } from "./twoColumnList";
 import "./taskScreens.css";
+
+const ASSIGNMENT_STATUS_LABEL: Record<AssignmentStatus, string> = {
+  assigned: "Mới giao",
+  in_progress: "Đang làm",
+  submitted: "Đã nộp",
+  approved: "Đã duyệt",
+  revision_needed: "Cần sửa",
+  cancelled: "Đã hủy",
+};
 
 type SortField = "name" | "due_at" | "assigned_at";
 type SortOrder = "asc" | "desc";
@@ -87,12 +97,8 @@ export function MyTasksPage() {
     });
   }, [items, searchText, sortField, sortOrder, overdueOnly]);
 
-  // Current page slice rendered in row-major two-column CSS grid (2..10 items).
+  // Current page slice rendered in the office data table.
   const pageItems = displayedItems.slice(list.page.start, list.page.end);
-  const columns = useMemo<MyAssignmentItem[][]>(
-    () => (pageItems.length > 0 ? [pageItems, []] : [[], []]),
-    [pageItems],
-  );
   const hasRows = pageItems.length > 0;
   const pageIndex = Math.floor(list.page.start / PAGE_ITEMS);
   const pageCount = list.pageCount;
@@ -204,18 +210,71 @@ export function MyTasksPage() {
         </p>
       )}
 
-      {list.loading && <ListLoading label="Đang tải danh sách công việc…" />}
+      {list.loading && <SkeletonList rows={5} label="Đang tải danh sách công việc…" />}
       {list.settled && !list.error && displayedItems.length === 0 && (
         <p className="tsk-empty-card">Không có công việc nào phù hợp.</p>
       )}
 
       {hasRows && (
-        <TwoColumnList
-          columns={columns}
-          renderItem={({ task, assignment }: MyAssignmentItem) => (
-            <TaskCard key={assignment.id} task={task} assignment={assignment} />
-          )}
-        />
+        <div className="tsk-table-wrap">
+          <table className="app-table tsk-table">
+            <thead>
+              <tr>
+                <th>Tên công việc</th>
+                <th>Không gian</th>
+                <th>Mẫu biểu</th>
+                <th>Trạng thái</th>
+                <th>Hạn nộp</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pageItems.map(({ task, assignment }) => (
+                <tr key={assignment.id}>
+                  <td>
+                    <Link to={`/app/tasks/${task.id}`} className="app-row-title">
+                      {task.title}
+                    </Link>
+                  </td>
+                  <td>{task.workspace_name}</td>
+                  <td>{task.template_name}</td>
+                  <td>
+                    <StatusIndicator
+                      status={assignment.overdue ? "overdue" : assignment.status}
+                      label={
+                        assignment.overdue ? "Quá hạn" : ASSIGNMENT_STATUS_LABEL[assignment.status]
+                      }
+                    />
+                  </td>
+                  <td className={assignment.overdue ? "tsk-due-overdue" : "tsk-due-cell"}>
+                    {task.due_at
+                      ? new Date(task.due_at).toLocaleDateString("vi-VN")
+                      : "Không giới hạn"}
+                  </td>
+                  <td>
+                    <div className="tsk-row-actions">
+                      {assignment.draft_id !== null ? (
+                        <Link
+                          to={`/app/drafts/${assignment.draft_id}`}
+                          className="app-btn app-btn-secondary app-btn-sm"
+                        >
+                          Mở bản nháp
+                        </Link>
+                      ) : (
+                        <Link
+                          to={`/app/tasks/${task.id}`}
+                          className="app-btn app-btn-secondary app-btn-sm"
+                        >
+                          Chi tiết
+                        </Link>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

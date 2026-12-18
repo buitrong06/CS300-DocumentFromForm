@@ -8,7 +8,7 @@
 .submit-status {
   margin: 0;
   padding: 5px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: #e7f6ec;
   color: #166534;
   font-size: 13px;
@@ -16,7 +16,7 @@
 }
 
 .submit-blocked-reason {
-  font-size: 12.5px;
+  font-size: 13px;
   color: #b91c1c;
   font-weight: 500;
 }

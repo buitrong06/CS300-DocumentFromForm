@@ -114,7 +114,7 @@ export function SubmissionDetailView({
           Dữ liệu bản chụp bất biến
         </h3>
         {entries.length === 0 ? (
-          <p className="app-section-help">Không có trường dữ liệu nào trong phạm vi nộp.</p>
+          <p className="app-muted">Không có trường dữ liệu nào trong phạm vi nộp.</p>
         ) : (
           <dl className="tsk-snapshot-grid">
             {entries.map(([key, val]) => (

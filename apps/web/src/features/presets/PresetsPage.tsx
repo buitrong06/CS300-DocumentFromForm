@@ -37,17 +37,11 @@ export function PresetsPage() {
 
   return (
     <div className="preset-page">
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+        <div className="app-section-title" style={{ margin: 0 }}>Preset định dạng</div>
         <div>
-        <div className="app-section-title">Preset định dạng</div>
-        <p className="app-section-help">
-          Mỗi preset quy định trang, phông chữ, kiểu chữ và các loại văn bản. Mở chi tiết để xem
-          từng quy cách và bản xem trước trước khi tạo Mẫu biểu.
-        </p>
-        </div>
-        <div>
-          <Link className="preset-link" to="/app/presets/import">
-            + Import preset từ DOCX mẫu
+          <Link className="app-btn app-btn-secondary" to="/app/presets/import">
+            Import preset từ DOCX mẫu
           </Link>
         </div>
       </div>
@@ -63,16 +57,15 @@ export function PresetsPage() {
           <div key={preset.id} className="app-card preset-card-row">
             <div style={{ minWidth: 260 }}>
               <div className="preset-title">{preset.name}</div>
-              <p className="preset-muted">
-                {preset.slug} · phiên bản {preset.version}
-              </p>
+              <div className="preset-muted">{preset.slug}</div>
+              <div className="preset-muted">Phiên bản {preset.version}</div>
             </div>
             <div className="preset-muted">{preset.document_type_keys.length} loại văn bản</div>
-            <div style={{ display: "flex", gap: 16 }}>
-              <Link className="preset-link" to={`/app/presets/${preset.id}`}>
-                Xem chi tiết →
+            <div style={{ display: "flex", gap: 10 }}>
+              <Link className="app-btn app-btn-secondary app-btn-sm" to={`/app/presets/${preset.id}`}>
+                Xem chi tiết
               </Link>
-              <Link className="preset-link" to={`/app/forms/new?preset=${preset.id}`}>
+              <Link className="app-btn app-btn-primary app-btn-sm" to={`/app/forms/new?preset=${preset.id}`}>
                 Tạo Mẫu biểu
               </Link>
             </div>

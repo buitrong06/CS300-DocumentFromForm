@@ -134,9 +134,6 @@ export function WorkspaceMembersPanel({
         <div className="app-card" style={{ marginBottom: 16 }}>
           <div style={{ marginBottom: 10 }}>
             <div className="app-section-title">Thêm thành viên</div>
-            <p className="app-section-help">
-              Nhập email của người dùng đã có tài khoản để tìm.
-            </p>
           </div>
 
           <form

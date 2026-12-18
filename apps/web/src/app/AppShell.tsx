@@ -101,43 +101,20 @@ interface PageMeta {
 const META_BY_PATH: Record<string, PageMeta> = {
   "/app": { title: "Tổng quan" },
   "/app/overview": { title: "Tổng quan" },
-  "/app/workspaces": {
-    title: "Không gian làm việc",
-    sub: "Quản lý Workspace, thành viên và công việc được giao.",
-  },
-  "/app/tasks": {
-    title: "Việc của tôi",
-    sub: "Theo dõi các công việc được giao và tiến độ nộp bài.",
-  },
-  "/app/tasks/assign": {
-    title: "Giao việc",
-    sub: "Gửi biểu mẫu kèm bộ tài liệu cho người nhận.",
-  },
-  "/app/presets/import": {
-    title: "Import preset",
-    sub: "Đọc định dạng từ DOCX mẫu, kiểm tra từng giá trị rồi lưu vào thư viện.",
-  },
-  "/app/presets": {
-    title: "Thư viện preset",
-    sub: "Quy chuẩn định dạng để tạo mẫu và dựng file xuất.",
-  },
-  "/app/inbox": {
-    title: "Thông báo",
-    sub: "Cập nhật giao việc, bài nộp, duyệt, hủy việc và thảo luận.",
-  },
-  "/app/profile": {
-    title: "Hồ sơ cá nhân",
-    sub: "Quản lý thông tin tài khoản và workspace.",
-  },
+  "/app/forms": { title: "Thư viện tài liệu" },
+  "/app/workspaces": { title: "Không gian làm việc" },
+  "/app/tasks": { title: "Việc của tôi" },
+  "/app/tasks/assign": { title: "Giao việc" },
+  "/app/presets/import": { title: "Import preset" },
+  "/app/presets": { title: "Thư viện preset" },
+  "/app/inbox": { title: "Thông báo" },
+  "/app/profile": { title: "Hồ sơ cá nhân" },
 };
 
 function resolvePageMeta(pathname: string): PageMeta {
   if (META_BY_PATH[pathname]) return META_BY_PATH[pathname];
   if (matchPath("/app/presets/:presetId", pathname)) {
-    return {
-      title: "Chi tiết preset",
-      sub: "Quy cách trang, kiểu chữ, loại văn bản và bản xem trước trước khi tạo mẫu.",
-    };
+    return { title: "Chi tiết preset" };
   }
   if (matchPath("/app/workspaces/:workspaceId/tasks/new", pathname)) {
     return { title: "Giao việc mới" };
@@ -158,7 +135,7 @@ function resolvePageMeta(pathname: string): PageMeta {
 // The form pages (template authoring and Draft editing) render their own
 // PageHeader because their title and actions come from page state, not route meta.
 function pageOwnsHeader(pathname: string): boolean {
-  return Boolean(matchPath("/app/forms/*", pathname) || matchPath("/app/drafts/:id", pathname));
+  return Boolean(matchPath("/app/forms/:templateId", pathname) || matchPath("/app/drafts/:id", pathname));
 }
 
 export function AppShell() {
@@ -166,20 +143,22 @@ export function AppShell() {
   const { user } = useAuth();
   const meta = resolvePageMeta(pathname);
   const avatarInitials = userInitials(user?.display_name);
-  const avatarTitle = user?.display_name ? `${user.display_name} · Hồ sơ cá nhân` : "Hồ sơ cá nhân";
+  const avatarTitle = user?.display_name ? `${user.display_name} - Hồ sơ cá nhân` : "Hồ sơ cá nhân";
+  const editorRoute = pageOwnsHeader(pathname);
 
   return (
-    <div className="app-shell" lang="vi">
+    <div className={`app-shell${editorRoute ? " is-editor-route" : ""}`} lang="vi">
       <Sidebar />
 
       <main className="app-main">
-        {!pageOwnsHeader(pathname) && (
+        {!editorRoute && (
           <PageHeader
             title={meta.title}
             sub={meta.sub}
             right={
-              <Link to="/app/profile" className="app-avatar" title={avatarTitle}>
-                {avatarInitials}
+              <Link to="/app/profile" className="app-avatar-link" title={avatarTitle}>
+                <span className="app-avatar">{avatarInitials}</span>
+                {user?.display_name && <span className="app-avatar-name">{user.display_name}</span>}
               </Link>
             }
           />

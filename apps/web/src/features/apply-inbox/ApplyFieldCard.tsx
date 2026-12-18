@@ -178,7 +178,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
           {busy ? "Đang áp dụng…" : "Áp dụng vào bản nháp"}
         </button>
         {notice && (
-          <span role={notice.kind === "success" ? "status" : "alert"} className="app-section-help">
+          <span role={notice.kind === "success" ? "status" : "alert"} className="app-muted">
             {notice.text}
           </span>
         )}

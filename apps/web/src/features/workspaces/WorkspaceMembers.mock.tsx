@@ -89,7 +89,7 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
       <div className="app-card" style={{ marginBottom: 16 }}>
         <div style={{ marginBottom: 10 }}>
           <div className="app-section-title">Thêm thành viên</div>
-          <p className="app-section-help">Nhập email để tìm người dùng đã có tài khoản.</p>
+          <p className="app-muted">Nhập email để tìm người dùng đã có tài khoản.</p>
         </div>
         <div className="app-inline-form">
           <label className="app-field-group">
@@ -138,7 +138,7 @@ export function WorkspaceMembersMock({ workspaceId }: { workspaceId: EntityId })
         <div className="app-toolbar-between" style={{ marginBottom: 16 }}>
           <div>
             <div className="app-section-title">Thành viên trong nhóm</div>
-            <p className="app-section-help">
+            <p className="app-muted">
               {rows.length} thành viên · vai trò và quyền giao việc chỉ đổi trên màn hình minh hoạ.
             </p>
           </div>

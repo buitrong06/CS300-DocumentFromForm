@@ -73,7 +73,7 @@ export function FieldConfigScreen({ fields, onUpdateField, previewValues }: Fiel
           <div className="app-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
               <div className="app-section-title">Cài đặt trường</div>
-              <div className="app-section-help">{selected?.label}</div>
+              <div className="app-muted">{selected?.label}</div>
             </div>
 
             {selected && (

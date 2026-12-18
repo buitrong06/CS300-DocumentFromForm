@@ -11,7 +11,7 @@ export function CreateFormScreen() {
           <span className="app-chip app-chip-violet" style={{ alignSelf: 'flex-start' }}>01</span>
           <div>
             <div className="app-section-title">Upload DOCX</div>
-            <p className="app-section-help">Tải mẫu văn bản có sẵn lên workspace.</p>
+            <p className="app-muted">Tải mẫu văn bản có sẵn lên workspace.</p>
           </div>
           <div style={{ marginTop: 'auto', paddingTop: 8 }}>
             <Link to="/app/forms/extract" className="app-btn app-btn-primary">Upload DOCX</Link>
@@ -22,7 +22,7 @@ export function CreateFormScreen() {
           <span className="app-chip app-chip-gray" style={{ alignSelf: 'flex-start' }}>02</span>
           <div>
             <div className="app-section-title">Tạo từ preset</div>
-            <p className="app-section-help">Bắt đầu từ một preset đã được duyệt.</p>
+            <p className="app-muted">Bắt đầu từ một preset đã được duyệt.</p>
           </div>
           <div style={{ marginTop: 'auto', paddingTop: 8 }}>
             <Link to="/app/forms/config" className="app-btn app-btn-secondary">Tạo từ preset</Link>

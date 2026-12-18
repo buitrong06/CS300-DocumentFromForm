@@ -54,7 +54,7 @@ export function DraftFieldInput({
   const Wrapper = field.field_type === "long_text" ? "div" : "label";
   return (
     <Wrapper
-      className={`pa04-draft-field${highlighted ? " is-highlighted" : ""}`}
+      className={`doc-draft-field${highlighted ? " is-highlighted" : ""}`}
       data-field-key={field.field_key}
       htmlFor={Wrapper === "label" ? fieldId : undefined}
     >
@@ -62,7 +62,7 @@ export function DraftFieldInput({
         {field.label}
         {currency && ` (${currency})`}{" "}
         {field.is_required && <b aria-label="Bắt buộc">*</b>}
-        {disabled && <small className="pa04-readonly-tag"> (Chỉ đọc)</small>}
+        {disabled && <small className="doc-readonly-tag"> (Chỉ đọc)</small>}
       </span>
       {field.instructions && <small id={helpId}>{field.instructions}</small>}
       {field.field_type === "long_text" ? (
@@ -109,19 +109,19 @@ export function DraftFieldInput({
       )}
       {moneyPreview && <small>Hiển thị trên văn bản: {moneyPreview}</small>}
       {hasErrors && (
-        <div id={errorId} className="pa04-field-errors" aria-live="polite">
-          {typingError && <small className="pa04-field-error">{typingError}</small>}
+        <div id={errorId} className="doc-field-errors" aria-live="polite">
+          {typingError && <small className="doc-field-error">{typingError}</small>}
           {errors.map((finding) => (
-            <small className="pa04-field-error" key={finding.code}>
+            <small className="doc-field-error" key={finding.code}>
               {finding.message}
             </small>
           ))}
         </div>
       )}
       {warnings.length > 0 && (
-        <div id={warnId} className="pa04-field-warnings" aria-live="polite">
+        <div id={warnId} className="doc-field-warnings" aria-live="polite">
           {warnings.map((finding) => (
-            <small className="pa04-field-warning" key={finding.code}>
+            <small className="doc-field-warning" key={finding.code}>
               {finding.message}
             </small>
           ))}

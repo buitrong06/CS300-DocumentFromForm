@@ -1,7 +1,6 @@
 .workspace-flow {
   display: grid;
   gap: 1rem;
-  max-width: 58rem;
 }
 
 .workspace-flow h2,
@@ -27,7 +26,7 @@
 .workspace-flow textarea {
   max-width: 100%;
   padding: 0.45rem 0.65rem;
-  border: 1px solid #8b95a3;
+  border: 1px solid var(--border-default);
   border-radius: 4px;
   background: white;
   color: #202631;
@@ -50,7 +49,7 @@
 .workspace-list > li,
 .workspace-panel {
   padding: 0.75rem;
-  border: 1px solid #d8dee7;
+  border: 1px solid var(--border-default);
   border-radius: 6px;
 }
 

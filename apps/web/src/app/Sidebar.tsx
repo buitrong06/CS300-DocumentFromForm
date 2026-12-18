@@ -1,9 +1,16 @@
+import { ChevronLeft16Regular, ChevronRight16Regular } from "@fluentui/react-icons";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { listNotifications } from "../features/apply-inbox/api";
 import { useAuth } from "../features/auth/useAuth";
+import { listMyAssignments } from "../features/tasks/api";
+import type { AssignmentStatus } from "../shared/api/contracts";
 import { apiJson, getDevPersonaUid, setDevPersonaUid } from "../shared/api/http";
 import { setDemoMode, setDevEnabled, useDemoMode } from "./demoMode";
 import { SIDEBAR_NAV_ITEMS } from "./navigation";
+
+const COLLAPSE_STORAGE_KEY = "docfill:sidebar-collapsed";
+const PENDING_TASK_STATUSES = new Set<AssignmentStatus>(["assigned", "in_progress", "revision_needed"]);
 
 interface DevPersonaOption {
   id: number;
@@ -12,14 +19,56 @@ interface DevPersonaOption {
   display_name: string;
 }
 
+function readCollapsedState(): boolean {
+  try {
+    return window.localStorage.getItem(COLLAPSE_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function Sidebar() {
   const { pathname } = useLocation();
   const { mode } = useAuth();
   const demoMode = useDemoMode();
+  const [collapsed, setCollapsed] = useState<boolean>(readCollapsedState);
+  const [taskCount, setTaskCount] = useState<number>(0);
+  const [inboxCount, setInboxCount] = useState<number>(0);
   const [personas, setPersonas] = useState<DevPersonaOption[]>([]);
   const [selectedUid, setSelectedUid] = useState<string>(
     () => getDevPersonaUid() ?? "dev-user-001",
   );
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+
+    listMyAssignments({ limit: 50 }, controller.signal)
+      .then((res) => {
+        if (!active) return;
+        const pending = res.items.filter((item) =>
+          PENDING_TASK_STATUSES.has(item.assignment.status),
+        ).length;
+        setTaskCount(pending);
+      })
+      .catch(() => {
+        // Ignore when offline or unmocked in unit tests.
+      });
+
+    listNotifications({ limit: 50 })
+      .then((res) => {
+        if (!active) return;
+        setInboxCount(res.items.length);
+      })
+      .catch(() => {
+        // Ignore when offline or unmocked in unit tests.
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [pathname]);
 
   useEffect(() => {
     if (mode !== "dev") {
@@ -44,6 +93,18 @@ export function Sidebar() {
     };
   }, [mode]);
 
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(COLLAPSE_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage errors.
+      }
+      return next;
+    });
+  };
+
   const handlePersonaChange = (nextUid: string) => {
     setSelectedUid(nextUid);
     setDevPersonaUid(nextUid);
@@ -55,30 +116,54 @@ export function Sidebar() {
     return prefixes.some((p) => pathname.startsWith(p));
   };
 
+  const countFor = (id: string): number => {
+    if (id === "tasks") return taskCount;
+    if (id === "inbox") return inboxCount;
+    return 0;
+  };
+
   return (
-    <aside className="app-sidebar">
-      <div className="app-brand">
-        <div className="app-brand-name">DocFill</div>
-        <div className="app-brand-sub">Không gian tài liệu</div>
+    <aside className={`app-sidebar${collapsed ? " is-collapsed" : ""}`}>
+      <div className="app-sidebar-top">
+        {!collapsed && (
+          <div className="app-brand">
+            <div className="app-brand-name">DocFill</div>
+            <div className="app-brand-sub">Không gian tài liệu</div>
+          </div>
+        )}
+        <button
+          type="button"
+          className="app-sidebar-toggle"
+          onClick={toggleCollapsed}
+          aria-label={collapsed ? "Mở rộng thanh điều hướng" : "Thu gọn thanh điều hướng"}
+          title={collapsed ? "Mở rộng thanh điều hướng" : "Thu gọn thanh điều hướng"}
+        >
+          {collapsed ? <ChevronRight16Regular /> : <ChevronLeft16Regular />}
+        </button>
       </div>
 
       <nav className="app-nav-section" aria-label="Điều hướng chính">
-        {SIDEBAR_NAV_ITEMS.map(({ id, label, icon: Icon, path, matchPrefixes }) => (
-          <Link
-            key={id}
-            to={path}
-            className={`app-nav-item${isActive(matchPrefixes, id) ? " active" : ""}`}
-            aria-current={isActive(matchPrefixes, id) ? "page" : undefined}
-          >
-            <span className="app-nav-icon" aria-hidden="true">
-              <Icon fontSize={20} />
-            </span>
-            <span>{label}</span>
-          </Link>
-        ))}
+        {SIDEBAR_NAV_ITEMS.map(({ id, label, icon: Icon, path, matchPrefixes }) => {
+          const count = countFor(id);
+          return (
+            <Link
+              key={id}
+              to={path}
+              className={`app-nav-item${isActive(matchPrefixes, id) ? " active" : ""}`}
+              aria-current={isActive(matchPrefixes, id) ? "page" : undefined}
+              title={collapsed ? label : undefined}
+            >
+              <span className="app-nav-icon" aria-hidden="true">
+                <Icon fontSize={20} />
+              </span>
+              {!collapsed && <span className="app-nav-label">{label}</span>}
+              {!collapsed && count > 0 && <span className="app-nav-count">{count}</span>}
+            </Link>
+          );
+        })}
       </nav>
 
-      {mode === "dev" && personas.length > 0 && (
+      {!collapsed && mode === "dev" && personas.length > 0 && (
         <div className="app-workspace" style={{ marginBottom: 8 }}>
           <label
             htmlFor="dev-persona-select"
@@ -91,7 +176,7 @@ export function Sidebar() {
             id="dev-persona-select"
             value={selectedUid}
             onChange={(e) => handlePersonaChange(e.target.value)}
-            style={{ width: "100%", fontSize: 12, padding: "4px 6px" }}
+            style={{ width: "100%", fontSize: 13, padding: "4px 6px" }}
           >
             {personas.map((persona) => (
               <option key={persona.firebase_uid} value={persona.firebase_uid}>

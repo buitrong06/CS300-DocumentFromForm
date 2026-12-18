@@ -232,7 +232,7 @@ export function CreateTaskPage() {
           <fieldset className="tsk-fieldset">
             <legend>Người nhận (chọn ít nhất 1 thành viên)</legend>
             {members.length === 0 ? (
-              <p className="app-section-help">Không có thành viên đang hoạt động.</p>
+              <p className="app-muted">Không có thành viên đang hoạt động.</p>
             ) : (
               <div className="tsk-checkbox-grid">
                 {members.map((member) => (

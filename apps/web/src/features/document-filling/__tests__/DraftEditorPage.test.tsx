@@ -80,7 +80,7 @@ describe("DraftEditorPage", () => {
       />,
     );
 
-    expect(html).toContain("pa04-field-warning");
+    expect(html).toContain("doc-field-warning");
     expect(html).toContain("Chưa nêu rõ đối tượng tham gia.");
   });
 });

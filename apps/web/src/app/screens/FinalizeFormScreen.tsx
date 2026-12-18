@@ -14,7 +14,7 @@ export function FinalizeFormScreen() {
     <>
       <div>
         <div className="app-section-title" style={{ fontSize: 20 }}>Biểu mẫu đã sẵn sàng để giao việc.</div>
-        <p className="app-section-help">Biểu mẫu được lưu trong workspace và có thể giao cho thành viên.</p>
+        <p className="app-muted">Biểu mẫu được lưu trong workspace và có thể giao cho thành viên.</p>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 260px', gap: 28, alignItems: 'start' }}>
@@ -31,7 +31,7 @@ export function FinalizeFormScreen() {
 
         <div className="app-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="app-section-title">Tiếp theo</div>
-          <p className="app-section-help">Giao biểu mẫu cùng bộ tài liệu cần thiết.</p>
+          <p className="app-muted">Giao biểu mẫu cùng bộ tài liệu cần thiết.</p>
         </div>
       </div>
 

@@ -150,7 +150,7 @@ export function ApplyTabMock({ taskId }: { taskId: EntityId }) {
                 Tích hợp
               </button>
             </div>
-            <p className="app-section-help">
+            <p className="app-muted">
               Giá trị hiện tại: {state.targetValues[fieldKey] || "(trống)"}
             </p>
           </div>
@@ -158,7 +158,7 @@ export function ApplyTabMock({ taskId }: { taskId: EntityId }) {
           <div className="app-card" style={{ marginTop: 12 }}>
             <h3 className="app-section-title">Lịch sử tích hợp</h3>
             {state.provenance.length === 0 ? (
-              <p className="app-section-help">Chưa có lần tích hợp nào.</p>
+              <p className="app-muted">Chưa có lần tích hợp nào.</p>
             ) : (
               <table className="app-table">
                 <thead>

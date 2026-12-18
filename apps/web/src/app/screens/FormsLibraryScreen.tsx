@@ -24,7 +24,7 @@ export function FormsLibraryScreen() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <div className="app-section-title">Biểu mẫu của bạn</div>
-          <p className="app-section-help">Chọn biểu mẫu để điền hoặc tạo quy trình mới.</p>
+          <p className="app-muted">Chọn biểu mẫu để điền hoặc tạo quy trình mới.</p>
         </div>
         <Link to="/app/forms/new" className="app-btn app-btn-primary">Tạo biểu mẫu</Link>
       </div>

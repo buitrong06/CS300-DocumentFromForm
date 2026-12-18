@@ -9,6 +9,7 @@ import { listMyAssignments } from '../../features/tasks/api';
 import type { MyAssignmentItem } from '../../features/tasks/types';
 import { listWorkspaces } from '../../features/workspaces/api';
 import type { AssignmentStatus, NotificationView, WorkspaceView } from '../../shared/api/contracts';
+import { SkeletonList, StatusIndicator } from '../../shared/ui';
 import './OverviewScreen.css';
 
 const STATUS_LABEL: Record<AssignmentStatus, string> = {
@@ -21,13 +22,6 @@ const STATUS_LABEL: Record<AssignmentStatus, string> = {
 };
 
 const PENDING_STATUSES = new Set<AssignmentStatus>(['assigned', 'in_progress', 'revision_needed']);
-
-function badgeClass(status: AssignmentStatus, overdue: boolean): string {
-  if (overdue || status === 'revision_needed') return 'ov-badge ov-badge-urgent';
-  if (status === 'approved') return 'ov-badge ov-badge-done';
-  if (status === 'assigned' || status === 'in_progress') return 'ov-badge ov-badge-active';
-  return 'ov-badge';
-}
 
 function prioritizeAssignments(items: MyAssignmentItem[]): MyAssignmentItem[] {
   return [...items].sort((left, right) => {
@@ -88,6 +82,9 @@ export function OverviewScreen() {
 
   const pendingCount = assignments.filter((item) => PENDING_STATUSES.has(item.assignment.status)).length;
   const overdueCount = assignments.filter((item) => item.assignment.overdue).length;
+  const urgentCount = assignments.filter(
+    (item) => item.assignment.overdue || item.assignment.status === 'revision_needed',
+  ).length;
   const greetingName = user?.display_name?.trim() || 'bạn';
 
   return (
@@ -118,6 +115,25 @@ export function OverviewScreen() {
         </div>
       </section>
 
+      <section className="ov-kpi-grid" aria-label="Số liệu nhanh">
+        <div className="ov-kpi-card">
+          <div className="ov-kpi-value">{pendingCount}</div>
+          <div className="ov-kpi-label">Việc cần xử lý</div>
+        </div>
+        <div className="ov-kpi-card">
+          <div className={`ov-kpi-value${urgentCount > 0 ? ' is-danger' : ''}`}>{urgentCount}</div>
+          <div className="ov-kpi-label">Quá hạn / Cần sửa</div>
+        </div>
+        <div className="ov-kpi-card">
+          <div className="ov-kpi-value">{drafts.length}</div>
+          <div className="ov-kpi-label">Bản nháp gần đây</div>
+        </div>
+        <div className="ov-kpi-card">
+          <div className="ov-kpi-value">{workspaces.length}</div>
+          <div className="ov-kpi-label">Không gian hoạt động</div>
+        </div>
+      </section>
+
       {loadFailed && (
         <div className="ov-panel" role="alert">
           <div className="ov-empty">
@@ -139,9 +155,7 @@ export function OverviewScreen() {
           </div>
 
           {loading ? (
-            <div className="ov-empty" role="status">
-              <p>Đang tải danh sách công việc…</p>
-            </div>
+            <SkeletonList rows={4} label="Đang tải danh sách công việc…" />
           ) : assignments.length === 0 ? (
             <div className="ov-empty">
               <p>Chưa có công việc nào được giao cho bạn.</p>
@@ -163,9 +177,10 @@ export function OverviewScreen() {
                     </div>
                   </div>
                   <div className="ov-row-actions">
-                    <span className={badgeClass(assignment.status, assignment.overdue)}>
-                      {assignment.overdue ? 'Quá hạn' : STATUS_LABEL[assignment.status]}
-                    </span>
+                    <StatusIndicator
+                      status={assignment.overdue ? 'overdue' : assignment.status}
+                      label={assignment.overdue ? 'Quá hạn' : STATUS_LABEL[assignment.status]}
+                    />
                     {assignment.draft_id !== null ? (
                       <Link to={`/app/drafts/${assignment.draft_id}`} className="app-btn app-btn-secondary">
                         Điền biểu mẫu
@@ -191,9 +206,7 @@ export function OverviewScreen() {
               </Link>
             </div>
             {loading ? (
-              <div className="ov-empty" role="status">
-                <p>Đang tải thông báo…</p>
-              </div>
+              <SkeletonList rows={2} label="Đang tải thông báo…" />
             ) : notifications.length === 0 ? (
               <div className="ov-empty">
                 <p>Chưa có thông báo mới.</p>
@@ -226,9 +239,7 @@ export function OverviewScreen() {
               </Link>
             </div>
             {loading ? (
-              <div className="ov-empty" role="status">
-                <p>Đang tải bản nháp…</p>
-              </div>
+              <SkeletonList rows={2} label="Đang tải bản nháp…" />
             ) : drafts.length === 0 ? (
               <div className="ov-empty">
                 <p>Chưa có bản nháp cá nhân nào.</p>

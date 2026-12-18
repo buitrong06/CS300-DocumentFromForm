@@ -90,10 +90,10 @@ function TaskDiscussionReal({
   }
 
   const privateChannels = new Map(assignments.map((assignment) => [
-    assignment.id, `Riêng · ${assignment.assignee_display_name}`,
+    assignment.id, `Riêng: ${assignment.assignee_display_name}`,
   ]));
   if (myAssignmentId !== null && !privateChannels.has(myAssignmentId)) {
-    privateChannels.set(myAssignmentId, "Riêng · Phân công của tôi");
+    privateChannels.set(myAssignmentId, "Riêng: Phân công của tôi");
   }
   if (assignmentId !== null && !privateChannels.has(assignmentId)) {
     privateChannels.set(assignmentId, "Kênh riêng");

@@ -54,7 +54,7 @@ export function InboxScreen() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #eef2f7', paddingBottom: 14 }}>
           <div>
             <div className="app-section-title">Tờ khai thông tin cư trú</div>
-            <div className="app-section-help">Field: Số định danh cá nhân · extracted from table row 4</div>
+            <div className="app-muted">Field: Số định danh cá nhân · extracted from table row 4</div>
           </div>
           <span className="app-chip app-chip-yellow">In review</span>
         </div>

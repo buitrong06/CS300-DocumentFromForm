@@ -23,7 +23,7 @@ export function ProfileScreen() {
         </div>
         <div>
           <div className="app-section-title" style={{ fontSize: 20 }}>{displayName}</div>
-          <p className="app-section-help">
+          <p className="app-muted">
             {mode === 'firebase' ? 'Tài khoản Firebase đã xác thực' : 'Chế độ phát triển (Dev Bypass)'}
           </p>
         </div>

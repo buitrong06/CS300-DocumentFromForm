@@ -25,9 +25,9 @@ export function BindingPicker({
   const picked = block && range ? Array.from(block.text).slice(range[0], range[1]).join("") : "";
 
   return (
-    <details className="pa04-binding-picker" open={defaultOpen || undefined}>
+    <details className="doc-binding-picker" open={defaultOpen || undefined}>
       <summary>Đánh dấu vị trí thủ công</summary>
-      <div className="pa04-form-grid">
+      <div className="doc-form-grid">
         <label>
           Đoạn văn trong DOCX nguồn
           <select
@@ -66,12 +66,12 @@ export function BindingPicker({
           Tên Field mới
           <input value={label} onChange={(event) => setLabel(event.target.value)} />
         </label>
-        <p className="pa04-help">
+        <p className="doc-status-note">
           {!range ? "Chưa chọn vị trí." : picked ? `Sẽ thay thế: “${picked}”` : `Chèn tại ký tự ${range[0]}.`}
         </p>
         <button
           type="button"
-          className="pa04-secondary"
+          className="doc-secondary"
           disabled={!binding || !label.trim()}
           onClick={() => {
             if (!binding) return;
@@ -84,7 +84,7 @@ export function BindingPicker({
         </button>
         <button
           type="button"
-          className="pa04-secondary"
+          className="doc-secondary"
           disabled={!binding || !selectedLabel}
           onClick={() => {
             if (!binding) return;

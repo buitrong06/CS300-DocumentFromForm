@@ -186,7 +186,7 @@ function SubmissionsTabReal({
 
         {assignments.length > 1 ? (
           <div className="app-toolbar">
-            <label htmlFor="submission-assignment-select" className="app-section-help">
+            <label htmlFor="submission-assignment-select" className="app-muted">
               Người nhận:
             </label>
             <select
@@ -211,10 +211,10 @@ function SubmissionsTabReal({
           {errorMessage}
         </div>
       ) : null}
-      {initialLoading ? <p className="app-section-help" role="status">Đang tải…</p> : null}
+      {initialLoading ? <p className="app-muted" role="status">Đang tải…</p> : null}
 
       {!initialLoading && !errorMessage && currentItems.length === 0 ? (
-        <p className="app-section-help">Chưa có bài nộp nào cho phân công này.</p>
+        <p className="app-muted">Chưa có bài nộp nào cho phân công này.</p>
       ) : null}
 
       {currentItems.length > 0 ? (

@@ -1,10 +1,10 @@
 import type { CandidateStatus } from "./formGeneration";
 
-const SELECTED_BINDING_CLASS = "pa04-selected-binding";
+const SELECTED_BINDING_CLASS = "doc-selected-binding";
 const STATUS_CLASSES: Record<CandidateStatus, string> = {
-  proposed: "pa04-binding-proposed",
-  accepted: "pa04-binding-accepted",
-  rejected: "pa04-binding-rejected",
+  proposed: "doc-binding-proposed",
+  accepted: "doc-binding-accepted",
+  rejected: "doc-binding-rejected",
 };
 
 export function bindingStatusClass(status: CandidateStatus | undefined): string | null {

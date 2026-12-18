@@ -219,8 +219,8 @@ describe("My Tasks two-column window", () => {
     await settle();
     await settle();
 
-    expect(view.container.querySelectorAll("ul.app-column")).toHaveLength(2);
-    expect(view.container.querySelectorAll("li.app-task-card").length).toBe(10);
+    expect(view.container.querySelectorAll("table.tsk-table")).toHaveLength(1);
+    expect(view.container.querySelectorAll("table.tsk-table tbody tr").length).toBe(10);
     expect(view.container.textContent).not.toContain("Tải thêm");
     // The feed is longer than the prefetch window, so the total is still unknown.
     expect(view.element(".app-pager-label").textContent).toBe("1/…");
@@ -233,15 +233,14 @@ describe("My Tasks two-column window", () => {
     expect(view.element(".app-pager-label").textContent).toBe("4/4");
   });
 
-  it("keeps 6-item pages in a row-major list instead of splitting 5 left and 1 right", async () => {
+  it("renders 6-item pages as 6 rows in the tasks table", async () => {
     vi.mocked(tasksApi.listMyAssignments).mockImplementation(assignments(6));
 
     await view.render(<MemoryRouter><MyTasksPage /></MemoryRouter>);
     await settle();
     await settle();
 
-    const columns = [...view.container.querySelectorAll("ul.app-column")];
-    expect(columns).toHaveLength(2);
-    expect(columns.map((column) => column.querySelectorAll("li.app-task-card").length)).toEqual([6, 0]);
+    const rows = [...view.container.querySelectorAll("table.tsk-table tbody tr")];
+    expect(rows).toHaveLength(6);
   });
 });

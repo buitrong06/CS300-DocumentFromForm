@@ -20,7 +20,7 @@ export function ExportDocumentScreen({ values, onNotify }: ExportDocumentScreenP
     <>
       <div>
         <div className="app-section-title" style={{ fontSize: 20 }}>Tài liệu đã sẵn sàng để tải</div>
-        <p className="app-section-help">
+        <p className="app-muted">
           Bản xem trước dùng cùng định nghĩa trường đã duyệt. Tên tệp sẽ tự thêm đuôi tương ứng.
         </p>
       </div>

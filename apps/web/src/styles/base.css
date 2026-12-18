@@ -1,14 +1,61 @@
 /* ============================================================
    BASE STYLES — document defaults and route-level chrome shared by
-   both apps (/app and /prototype). Loaded first in src/styles/index.css.
+   both apps (/app and /prototype). Loaded after tokens.css.
    ============================================================ */
 
-:root { font-family: "Segoe UI", ui-sans-serif, system-ui, sans-serif; color: #242424; background: #f5f6f7; }
-* { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; }
-button, input, textarea { font: inherit; }
+:root {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+}
 
-.workspace-switcher { position: fixed; z-index: 1000; right: 16px; bottom: 16px; display: flex; gap: 4px; padding: 5px; border: 1px solid #0f6cbd; border-radius: 8px; background: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 16%); }
-.workspace-switcher a { padding: 7px 10px; border-radius: 5px; color: #0f6cbd; text-decoration: none; }
-.workspace-switcher a.active { background: #0f6cbd; color: #fff; }
-.route-loading { padding: 32px; }
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+.workspace-switcher {
+  position: fixed;
+  z-index: 1000;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--brand-primary);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.workspace-switcher a {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--brand-primary);
+  text-decoration: none;
+}
+
+.workspace-switcher a.active {
+  background: var(--brand-primary);
+  color: #ffffff;
+}
+
+.route-loading {
+  padding: 32px;
+  font-size: 14px;
+  color: var(--text-muted);
+}

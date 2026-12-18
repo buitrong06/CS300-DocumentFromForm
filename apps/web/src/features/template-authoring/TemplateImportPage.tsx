@@ -135,6 +135,7 @@ export function TemplateImportPage() {
   // Whether the State 2 configuration panel is open. Closing it keeps `selectedId`
   // so the remembered field stays highlighted in State 1.
   const [configOpen, setConfigOpen] = useState(false);
+  const [leftPanelTab, setLeftPanelTab] = useState<"fields" | "compliance">("fields");
   const [fieldFilter, setFieldFilter] = useState<"all" | "proposed" | "accepted">("all");
   const [sourcePreview, setSourcePreview] = useState<{ templateId: number; html: string } | null>(
     null,
@@ -411,19 +412,19 @@ export function TemplateImportPage() {
   function renderPreviewZoomControls(ariaLabel: string) {
     if (!previewHtml) return null;
     return (
-      <div className="pa04-zoom-controls" aria-label={ariaLabel}>
+      <div className="doc-zoom-controls" aria-label={ariaLabel}>
         <button
           type="button"
-          className="pa04-zoom-btn"
+          className="doc-zoom-btn"
           title="Thu nhỏ tài liệu"
           onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale - 0.1))}
         >
           −
         </button>
-        <span className="pa04-zoom-value">{Math.round(effectivePreviewScale * 100)}%</span>
+        <span className="doc-zoom-value">{Math.round(effectivePreviewScale * 100)}%</span>
         <button
           type="button"
-          className="pa04-zoom-btn"
+          className="doc-zoom-btn"
           title="Phóng to tài liệu"
           onClick={() => setManualPreviewZoom(clampPreviewZoom(effectivePreviewScale + 0.1))}
         >
@@ -431,7 +432,7 @@ export function TemplateImportPage() {
         </button>
         <button
           type="button"
-          className={manualPreviewZoom === null ? "pa04-zoom-btn active" : "pa04-zoom-btn"}
+          className={manualPreviewZoom === null ? "doc-zoom-btn active" : "doc-zoom-btn"}
           title="Tự vừa chiều rộng khung xem trước"
           onClick={() => setManualPreviewZoom(null)}
         >
@@ -445,33 +446,33 @@ export function TemplateImportPage() {
     return (
       <div
         ref={sourcePreviewScroll}
-        className="pa04-review-scroll pa04-preview-scroll"
+        className="doc-review-scroll doc-preview-scroll"
         role="region"
         aria-label="Bản xem trước DOCX nguồn"
         tabIndex={0}
       >
         {previewHtml ? (
           <div
-            className="pa04-source-stage"
+            className="doc-source-stage"
             style={
               paperNaturalSize
                 ? {
-                  width: `${Math.round(paperNaturalSize.width * effectivePreviewScale)}px`,
-                  height: `${Math.round(paperNaturalSize.height * effectivePreviewScale)}px`,
-                }
+                    width: `${Math.round(paperNaturalSize.width * effectivePreviewScale)}px`,
+                    height: `${Math.round(paperNaturalSize.height * effectivePreviewScale)}px`,
+                  }
                 : undefined
             }
           >
             <div
               ref={sourcePaperRef}
-              className="pa04-source-paper"
+              className="doc-source-paper"
               style={
                 paperNaturalSize
                   ? {
-                    width: `${paperNaturalSize.width}px`,
-                    transform: `scale(${effectivePreviewScale})`,
-                    transformOrigin: "top left",
-                  }
+                      width: `${paperNaturalSize.width}px`,
+                      transform: `scale(${effectivePreviewScale})`,
+                      transformOrigin: "top left",
+                    }
                   : undefined
               }
               onClick={interactive ? handleSourcePreviewClick : undefined}
@@ -479,7 +480,7 @@ export function TemplateImportPage() {
             />
           </div>
         ) : (
-          <p className="pa04-help">Đang tải bản xem trước…</p>
+          <p className="doc-status-note">Đang tải bản xem trước…</p>
         )}
       </div>
     );
@@ -894,7 +895,7 @@ export function TemplateImportPage() {
           back={
             <button
               type="button"
-              className="app-back pa04-save-back"
+              className="app-back doc-save-back"
               disabled={busy}
               onClick={() => void saveAndBackToLibrary()}
             >
@@ -902,7 +903,7 @@ export function TemplateImportPage() {
             </button>
           }
         />
-        <section className="pa04-create">
+        <section className="doc-create">
           <div className="app-source-options" aria-label="Nguồn Mẫu biểu" role="group">
             <button
               className="app-card"
@@ -910,9 +911,6 @@ export function TemplateImportPage() {
               aria-pressed={sourceMode === "upload"}
             >
               <span className="app-section-title">Tải DOCX</span>
-              <span className="app-section-help">
-                Dùng một văn bản có sẵn và giữ định dạng gốc.
-              </span>
             </button>
             <button
               className="app-card"
@@ -920,15 +918,12 @@ export function TemplateImportPage() {
               aria-pressed={sourceMode === "preset"}
             >
               <span className="app-section-title">Tạo từ Preset</span>
-              <span className="app-section-help">
-                Sinh mẫu cho từng loại văn bản từ bộ định dạng có sẵn.
-              </span>
             </button>
           </div>
           {sourceMode === "upload" ? (
-            <div className="pa04-card pa04-create-card">
+            <div className="doc-card doc-create-card">
               <h2>DOCX nguồn</h2>
-              <label className="pa04-stack-field">
+              <label className="doc-stack-field">
                 Đối chiếu thể thức
                 <select
                   aria-label="Preset đối chiếu khi tải DOCX"
@@ -938,18 +933,15 @@ export function TemplateImportPage() {
                   <option value="">Không đối chiếu</option>
                   {presetOptions.map((preset) => (
                     <option key={preset.id} value={preset.id}>
-                      {preset.name} · v{preset.version}
+                      {preset.name} (v{preset.version})
                     </option>
                   ))}
                 </select>
-                <span className="pa04-help">
-                  Không bắt buộc. So sánh khổ giấy, lề và phông với preset đã chọn.
-                </span>
               </label>
               <button
                 disabled={busy}
                 onClick={() => fileInput.current?.click()}
-                className="pa04-primary"
+                className="doc-primary"
               >
                 {busy ? "Đang phân tích…" : "Chọn tệp DOCX"}
               </button>
@@ -967,7 +959,7 @@ export function TemplateImportPage() {
             </div>
           ) : (
             <form
-              className="pa04-card pa04-create-card pa04-form-grid"
+              className="doc-card doc-create-card doc-form-grid"
               onSubmit={(event) => {
                 event.preventDefault();
                 void createFromPreset();
@@ -993,12 +985,12 @@ export function TemplateImportPage() {
                     </option>
                   ))}
                 </select>
-                <span className="pa04-hint">
+                <span className="doc-hint">
                   Không có preset phù hợp?{" "}
                   <Link to="/app/presets/import">Import preset từ DOCX mẫu</Link> hoặc{" "}
                   <button
                     type="button"
-                    className="pa04-link-button"
+                    className="doc-link-button"
                     onClick={() => setSourceMode("upload")}
                   >
                     tải DOCX làm mẫu
@@ -1094,14 +1086,13 @@ export function TemplateImportPage() {
                       }
                     />
                   )}
-                  <span className="pa04-help">{constant.help}</span>
                 </label>
               ))}
               {selectedPresetType?.supports_no_parent_agency &&
                 selectedPresetType.org_constants.some(
                   (constant) => constant.key === "governing_org",
                 ) && (
-                  <label className="pa04-check-label">
+                  <label className="doc-check-label">
                     <span>
                       <input
                         type="checkbox"
@@ -1110,26 +1101,23 @@ export function TemplateImportPage() {
                       />{" "}
                       Không có cơ quan chủ quản
                     </span>
-                    <span className="pa04-help">
-                      Bỏ dòng tên cơ quan chủ quản khỏi phần đầu văn bản.
-                    </span>
                   </label>
                 )}
               {selectedPresetType && (
                 <div style={{ gridColumn: "1 / -1" }}>
                   <strong>Các trường sẽ có trong mẫu ({selectedPresetType.fields.length})</strong>
-                  <ul className="pa04-help">
+                  <ul className="doc-status-note">
                     {selectedPresetType.fields.map((field) => (
                       <li key={field.key}>
                         {field.label}
-                        {field.required ? " · bắt buộc" : ""}
-                        {field.format_description ? ` · ${field.format_description}` : ""}
+                        {field.required ? " (bắt buộc)" : ""}
+                        {field.format_description ? ` - ${field.format_description}` : ""}
                       </li>
                     ))}
                   </ul>
                   {presetDetail && (
-                    <Link to={`/app/presets/${presetDetail.id}`} className="pa04-help">
-                      Xem chi tiết quy cách của preset →
+                    <Link to={`/app/presets/${presetDetail.id}`} className="doc-status-note">
+                      Xem chi tiết quy cách của preset
                     </Link>
                   )}
                 </div>
@@ -1144,13 +1132,13 @@ export function TemplateImportPage() {
                   />
                 </div>
               )}
-              <button disabled={busy} className="pa04-primary" type="submit">
+              <button disabled={busy} className="doc-primary" type="submit">
                 {busy ? "Đang tạo…" : "Tạo bản nháp Mẫu biểu"}
               </button>
             </form>
           )}
           {message && (
-            <p className="pa04-message" role="status">
+            <p className="doc-message" role="status">
               {message}
             </p>
           )}
@@ -1159,14 +1147,22 @@ export function TemplateImportPage() {
     );
   }
 
+  const showComplianceTab =
+    template.source_type === "uploaded_docx" &&
+    (template.status === "draft" || Boolean(template.compliance));
+
   return (
-    <div className={template.source_type === "preset" && composition ? "is-composer" : undefined}>
+    <div
+      className={
+        template.source_type === "preset" && composition ? "doc-page is-composer" : "doc-page"
+      }
+    >
       <PageHeader
         title={template.name}
         back={
           <button
             type="button"
-            className="app-back pa04-save-back"
+            className="app-back doc-save-back"
             disabled={busy}
             onClick={() => void saveAndBackToLibrary()}
           >
@@ -1191,164 +1187,105 @@ export function TemplateImportPage() {
           ) : undefined
         }
         right={
-          <div className="pa04-actions">
-          {template.source_type === "preset" && (
-            <button disabled={busy} className="pa04-secondary" onClick={() => void downloadFrame()}>
-              Tải khung .docx
-            </button>
-          )}
-          {template.status === "draft" && template.source_type === "preset" && (
-            <button
-              disabled={busy || !composition}
-              className="pa04-secondary"
-              onClick={() => void applyComposition()}
-            >
-              Áp dụng khung
-            </button>
-          )}
-          {template.status === "draft" && template.source_type !== "preset" && (
-            <button disabled={busy} className="pa04-secondary" onClick={() => void saveReview()}>
-              Lưu cấu hình
-            </button>
-          )}
-          {template.status === "draft" && (
-            <>
+          <div className="doc-actions">
+            {template.source_type === "preset" && (
               <button
                 disabled={busy}
-                className="pa04-secondary"
-                onClick={() => void openTestMode()}
+                className="doc-secondary"
+                onClick={() => void downloadFrame()}
               >
-                Chế độ test
+                Tải khung .docx
               </button>
-              {template.is_one_off ? (
-                <>
-                  <input
-                    aria-label="Tên tài liệu cá nhân"
-                    placeholder="Tên tài liệu…"
-                    value={draftTitle}
-                    onChange={(event) => setDraftTitle(event.target.value)}
-                  />
+            )}
+            {template.status === "draft" && template.source_type === "preset" && (
+              <button
+                disabled={busy || !composition}
+                className="doc-secondary"
+                onClick={() => void applyComposition()}
+              >
+                Áp dụng khung
+              </button>
+            )}
+            {template.status === "draft" && template.source_type !== "preset" && (
+              <button disabled={busy} className="doc-secondary" onClick={() => void saveReview()}>
+                Lưu cấu hình
+              </button>
+            )}
+            {template.status === "draft" && (
+              <>
+                <button
+                  disabled={busy}
+                  className="doc-secondary"
+                  onClick={() => void openTestMode()}
+                >
+                  Chế độ test
+                </button>
+                {template.is_one_off ? (
+                  <>
+                    <input
+                      aria-label="Tên tài liệu cá nhân"
+                      placeholder="Tên tài liệu…"
+                      value={draftTitle}
+                      onChange={(event) => setDraftTitle(event.target.value)}
+                    />
+                    <button
+                      type="button"
+                      disabled={
+                        busy || unresolvedCount > 0 || acceptedCount === 0 || !draftTitle.trim()
+                      }
+                      className="doc-primary"
+                      onClick={() => void completeOneOffDraft()}
+                    >
+                      Tạo bản nháp &amp; Điền ngay
+                    </button>
+                  </>
+                ) : (
                   <button
                     type="button"
-                    disabled={
-                      busy || unresolvedCount > 0 || acceptedCount === 0 || !draftTitle.trim()
-                    }
-                    className="pa04-primary"
-                    onClick={() => void completeOneOffDraft()}
+                    disabled={busy || unresolvedCount > 0 || acceptedCount === 0}
+                    className="doc-primary"
+                    onClick={() => void publish()}
                   >
-                    Tạo bản nháp &amp; Điền ngay
+                    Xuất bản Mẫu biểu
                   </button>
-                </>
-              ) : (
+                )}
+              </>
+            )}
+            {template.status === "published" && !template.is_one_off && (
+              <>
+                <input
+                  aria-label="Tên Bản nháp"
+                  placeholder="Nhập tên Bản nháp…"
+                  value={draftTitle}
+                  onChange={(event) => setDraftTitle(event.target.value)}
+                />
                 <button
                   type="button"
-                  disabled={busy || unresolvedCount > 0 || acceptedCount === 0}
-                  className="pa04-primary"
-                  onClick={() => void publish()}
+                  disabled={busy || !draftTitle.trim()}
+                  className="doc-primary"
+                  onClick={() => void openDraft()}
                 >
-                  Xuất bản Mẫu biểu
+                  Tạo Bản nháp
                 </button>
-              )}
-            </>
-          )}
-          {template.status === "published" && !template.is_one_off && (
-            <>
-              <input
-                aria-label="Tên Bản nháp"
-                placeholder="Nhập tên Bản nháp…"
-                value={draftTitle}
-                onChange={(event) => setDraftTitle(event.target.value)}
-              />
-              <button
-                type="button"
-                disabled={busy || !draftTitle.trim()}
-                className="pa04-primary"
-                onClick={() => void openDraft()}
-              >
-                Tạo Bản nháp
-              </button>
-            </>
-          )}
-          {template.status === "published" && template.is_one_off && (
-            <Link className="pa04-secondary" to="/app/forms">
-              Về Thư viện biểu mẫu
-            </Link>
-          )}
+              </>
+            )}
+            {template.status === "published" && template.is_one_off && (
+              <Link className="doc-secondary" to="/app/forms">
+                Về Thư viện biểu mẫu
+              </Link>
+            )}
           </div>
         }
       />
       {message && (
-        <p className="pa04-message" role="status">
+        <p className="doc-message" role="status">
           {message}
         </p>
       )}
-      {template.source_type === "uploaded_docx" &&
-        (template.status === "draft" || template.compliance) && (
-          <section className="pa04-card pa04-compliance-card" aria-label="Đối chiếu thể thức">
-            <h2>Đối chiếu thể thức</h2>
-            {template.status === "draft" ? (
-              <label className="pa04-stack-field">
-                Preset đối chiếu
-                <select
-                  aria-label="Preset đối chiếu"
-                  value={template.preset_id ?? ""}
-                  disabled={busy}
-                  onChange={(event) => {
-                    const raw = event.target.value;
-                    void changeCompliancePreset(raw === "" ? null : Number(raw));
-                  }}
-                >
-                  <option value="">Không đối chiếu</option>
-                  {presetOptions.map((preset) => (
-                    <option key={preset.id} value={preset.id}>
-                      {preset.name} · v{preset.version}
-                    </option>
-                  ))}
-                </select>
-                <span className="pa04-help">
-                  Gắn preset để đối chiếu khổ giấy, bốn lề, phông và cỡ chữ nội dung.
-                </span>
-              </label>
-            ) : (
-              <p>Preset: {template.compliance?.preset_name}</p>
-            )}
-            {template.compliance ? (
-              template.compliance.deviations.length === 0 ? (
-                <p>Khổ giấy, bốn lề và phông mặc định khớp preset.</p>
-              ) : (
-                <ul>
-                  {template.compliance.deviations.map((item) => (
-                    <li key={item.path}>{item.message}</li>
-                  ))}
-                </ul>
-              )
-            ) : (
-              <p className="pa04-help">Chưa chọn preset để đối chiếu.</p>
-            )}
-            {template.status === "draft" &&
-              template.preset_id !== null &&
-              (template.compliance?.deviations.length ?? 0) > 0 && (
-              <div className="pa04-compliance-actions">
-                <button
-                  type="button"
-                  className="pa04-secondary"
-                  disabled={busy}
-                  onClick={() => void normalizePageAndFont()}
-                >
-                  Chuẩn hóa khổ giấy và phông mặc định
-                </button>
-                <p className="pa04-help">
-                  Chỉ sửa khổ giấy, bốn lề và phông mặc định. Phông đã gán trực tiếp trên từng đoạn
-                  được giữ nguyên.
-                </p>
-              </div>
-            )}
-          </section>
-        )}
       {template.source_type === "preset" && composition ? (
         <div className="preset-composer-grid">
-          <section className="pa04-card pa04-review-panel">
-            <div className="pa04-review-scroll">
+          <section className="doc-card doc-review-panel">
+            <div className="doc-review-scroll">
               <PresetComposer
                 documentType={composerType}
                 orgConstants={orgValues}
@@ -1371,128 +1308,224 @@ export function TemplateImportPage() {
               />
             </div>
           </section>
-          <section className="pa04-card pa04-review-panel pa04-source-preview">
-            <header className="pa04-review-heading">
-              <div className="pa04-source-heading-row">
+          <section className="doc-card doc-review-panel doc-source-preview">
+            <header className="doc-review-heading">
+              <div className="doc-source-heading-row">
                 <h2>Bản xem trước</h2>
                 {renderPreviewZoomControls("Thu phóng Bản xem trước")}
               </div>
-              <p className="pa04-help">Cập nhật sau khi bấm Áp dụng khung.</p>
             </header>
             {renderScaledPreviewBody(false)}
           </section>
         </div>
       ) : (
-        <div className={`pa04-authoring-grid${editing ? " is-configuring" : " is-selecting"}`}>
+        <div className={`doc-authoring-grid${editing ? " is-configuring" : " is-selecting"}`}>
           {/* State 1: only the field list + document preview are shown. The field list is
               swapped out for the field configuration panel in State 2. */}
           {!editing && (
-            <section className="pa04-card pa04-review-panel pa04-fields-panel">
-              <header className="pa04-review-heading">
-                <div className="pa04-source-heading-row">
-                  <div className="pa04-title-count">
-                    <h2>Field phát hiện</h2>
-                    <span className="pa04-count-pill">
-                      {acceptedCount}/{totalCandidates}
-                    </span>
+            <section className="doc-card doc-review-panel doc-fields-panel">
+              <header className="doc-review-heading">
+                {showComplianceTab && (
+                  <div className="doc-panel-tabs" role="tablist" aria-label="Bảng công cụ mẫu">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={leftPanelTab === "fields"}
+                      className={`doc-panel-tab${leftPanelTab === "fields" ? " active" : ""}`}
+                      onClick={() => setLeftPanelTab("fields")}
+                    >
+                      Duyệt các field
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={leftPanelTab === "compliance"}
+                      className={`doc-panel-tab${leftPanelTab === "compliance" ? " active" : ""}`}
+                      onClick={() => setLeftPanelTab("compliance")}
+                    >
+                      Đối chiếu thể thức
+                      {(template.compliance?.deviations.length ?? 0) > 0
+                        ? ` (${template.compliance?.deviations.length})`
+                        : ""}
+                    </button>
                   </div>
-                  <div className="pa04-zoom-controls">
-                    {template.status === "draft" && review && (
+                )}
+                {(leftPanelTab === "fields" || !showComplianceTab) && (
+                  <>
+                    <div className="doc-source-heading-row">
+                      <div className="doc-title-count">
+                        <h2>Field phát hiện</h2>
+                        <span className="doc-count-pill">
+                          {acceptedCount}/{totalCandidates}
+                        </span>
+                      </div>
+                      <div className="doc-zoom-controls">
+                        {template.status === "draft" && review && (
+                          <button
+                            type="button"
+                            className="doc-zoom-btn"
+                            title="Đánh dấu vị trí thủ công"
+                            onClick={() => openManualEditor()}
+                          >
+                            + Thêm
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div
+                      className="doc-filter-pills"
+                      role="group"
+                      aria-label="Lọc trạng thái Field"
+                    >
                       <button
                         type="button"
-                        className="pa04-zoom-btn"
-                        title="Đánh dấu vị trí thủ công"
-                        onClick={() => openManualEditor()}
+                        className={
+                          fieldFilter === "all" ? "doc-filter-pill active" : "doc-filter-pill"
+                        }
+                        aria-pressed={fieldFilter === "all"}
+                        onClick={() => setFieldFilter("all")}
                       >
-                        + Thêm
+                        Tất cả ({totalCandidates})
                       </button>
+                      <button
+                        type="button"
+                        className={
+                          fieldFilter === "proposed" ? "doc-filter-pill active" : "doc-filter-pill"
+                        }
+                        aria-pressed={fieldFilter === "proposed"}
+                        onClick={() => setFieldFilter("proposed")}
+                      >
+                        Chờ duyệt ({unresolvedCount})
+                      </button>
+                      <button
+                        type="button"
+                        className={
+                          fieldFilter === "accepted" ? "doc-filter-pill active" : "doc-filter-pill"
+                        }
+                        aria-pressed={fieldFilter === "accepted"}
+                        onClick={() => setFieldFilter("accepted")}
+                      >
+                        Đã duyệt ({acceptedCount})
+                      </button>
+                    </div>
+                  </>
+                )}
+              </header>
+              {leftPanelTab === "compliance" && showComplianceTab ? (
+                <div
+                  className="doc-review-scroll doc-compliance-body"
+                  role="tabpanel"
+                  aria-label="Đối chiếu thể thức"
+                  tabIndex={0}
+                >
+                  {template.status === "draft" ? (
+                    <label className="doc-stack-field">
+                      Preset đối chiếu
+                      <select
+                        aria-label="Preset đối chiếu"
+                        value={template.preset_id ?? ""}
+                        disabled={busy}
+                        onChange={(event) => {
+                          const raw = event.target.value;
+                          void changeCompliancePreset(raw === "" ? null : Number(raw));
+                        }}
+                      >
+                        <option value="">Không đối chiếu</option>
+                        {presetOptions.map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.name} (v{preset.version})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <p>Preset: {template.compliance?.preset_name}</p>
+                  )}
+                  {template.compliance ? (
+                    template.compliance.deviations.length === 0 ? (
+                      <p>Khổ giấy, bốn lề và phông mặc định khớp preset.</p>
+                    ) : (
+                      <ul>
+                        {template.compliance.deviations.map((item) => (
+                          <li key={item.path}>{item.message}</li>
+                        ))}
+                      </ul>
+                    )
+                  ) : (
+                    <p className="doc-status-note">Chưa chọn preset để đối chiếu.</p>
+                  )}
+                  {template.status === "draft" &&
+                    template.preset_id !== null &&
+                    (template.compliance?.deviations.length ?? 0) > 0 && (
+                      <div className="doc-compliance-actions">
+                        <button
+                          type="button"
+                          className="doc-secondary"
+                          disabled={busy}
+                          onClick={() => void normalizePageAndFont()}
+                        >
+                          Chuẩn hóa khổ giấy và phông mặc định
+                        </button>
+                      </div>
+                    )}
+                </div>
+              ) : (
+                <>
+                  <div
+                    ref={fieldListScroll}
+                    className="doc-review-scroll"
+                    role="region"
+                    aria-label="Danh sách Field phát hiện"
+                    tabIndex={0}
+                  >
+                    {filteredCandidates.length > 0 ? (
+                      filteredCandidates.map((candidate) => (
+                        <button
+                          key={candidate.id}
+                          type="button"
+                          className={
+                            candidate.id === selectedId ? "doc-field-row active" : "doc-field-row"
+                          }
+                          aria-pressed={candidate.id === selectedId}
+                          onClick={() => selectField(candidate.id)}
+                        >
+                          <strong>{candidate.label}</strong>
+                          <span>{TYPE_LABELS[candidate.type]}</span>
+                          <span className={`doc-status ${candidate.status}`}>
+                            {REVIEW_STATUS_LABELS[candidate.status]}
+                          </span>
+                        </button>
+                      ))
+                    ) : (
+                      <p className="doc-status-note">Không có Field phù hợp bộ lọc.</p>
                     )}
                   </div>
-                </div>
-                <div className="pa04-filter-pills" role="group" aria-label="Lọc trạng thái Field">
-                  <button
-                    type="button"
-                    className={fieldFilter === "all" ? "pa04-filter-pill active" : "pa04-filter-pill"}
-                    aria-pressed={fieldFilter === "all"}
-                    onClick={() => setFieldFilter("all")}
-                  >
-                    Tất cả ({totalCandidates})
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      fieldFilter === "proposed" ? "pa04-filter-pill active" : "pa04-filter-pill"
-                    }
-                    aria-pressed={fieldFilter === "proposed"}
-                    onClick={() => setFieldFilter("proposed")}
-                  >
-                    Chờ duyệt ({unresolvedCount})
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      fieldFilter === "accepted" ? "pa04-filter-pill active" : "pa04-filter-pill"
-                    }
-                    aria-pressed={fieldFilter === "accepted"}
-                    onClick={() => setFieldFilter("accepted")}
-                  >
-                    Đã duyệt ({acceptedCount})
-                  </button>
-                </div>
-              </header>
-              <div
-                ref={fieldListScroll}
-                className="pa04-review-scroll"
-                role="region"
-                aria-label="Danh sách Field phát hiện"
-                tabIndex={0}
-              >
-                {filteredCandidates.length > 0 ? (
-                  filteredCandidates.map((candidate) => (
-                    <button
-                      key={candidate.id}
-                      type="button"
-                      className={
-                        candidate.id === selectedId ? "pa04-field-row active" : "pa04-field-row"
-                      }
-                      aria-pressed={candidate.id === selectedId}
-                      onClick={() => selectField(candidate.id)}
-                    >
-                      <strong>{candidate.label}</strong>
-                      <span>{TYPE_LABELS[candidate.type]}</span>
-                      <span className={`pa04-status ${candidate.status}`}>
-                        {REVIEW_STATUS_LABELS[candidate.status]}
-                      </span>
-                    </button>
-                  ))
-                ) : (
-                  <p className="pa04-help">Không có Field phù hợp bộ lọc.</p>
-                )}
-              </div>
-              {template.status === "draft" && (
-                <footer className="pa04-panel-footer">
-                  <button
-                    type="button"
-                    className="pa04-secondary pa04-add-field-btn"
-                    disabled={busy}
-                    onClick={openManualEditor}
-                  >
-                    + Thêm Field thủ công
-                  </button>
-                </footer>
+                  {template.status === "draft" && (
+                    <footer className="doc-panel-footer">
+                      <button
+                        type="button"
+                        className="doc-secondary doc-add-field-btn"
+                        disabled={busy}
+                        onClick={openManualEditor}
+                      >
+                        + Thêm Field thủ công
+                      </button>
+                    </footer>
+                  )}
+                </>
               )}
             </section>
           )}
-          <section className="pa04-card pa04-review-panel pa04-source-preview">
-            <header className="pa04-review-heading">
-              <div className="pa04-source-heading-row">
+          <section className="doc-card doc-review-panel doc-source-preview">
+            <header className="doc-review-heading">
+              <div className="doc-source-heading-row">
                 <div
                   style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 12 }}
                 >
                   {configOpen && (
                     <button
                       type="button"
-                      className="pa04-zoom-btn"
+                      className="doc-zoom-btn"
                       aria-label="Quay lại danh sách Field"
                       title="Quay lại danh sách Field"
                       onClick={() => {
@@ -1510,20 +1543,20 @@ export function TemplateImportPage() {
                 </div>
                 {renderPreviewZoomControls("Thu phóng DOCX nguồn")}
               </div>
-              <div className="pa04-legend" aria-label="Chú thích màu trên tài liệu">
-                <span className="pa04-legend-item">
+              <div className="doc-legend" aria-label="Chú thích màu trên tài liệu">
+                <span className="doc-legend-item">
                   <i className="is-proposed" aria-hidden="true" />
                   Chờ duyệt
                 </span>
-                <span className="pa04-legend-item">
+                <span className="doc-legend-item">
                   <i className="is-accepted" aria-hidden="true" />
                   Đã duyệt
                 </span>
-                <span className="pa04-legend-item">
+                <span className="doc-legend-item">
                   <i className="is-rejected" aria-hidden="true" />
                   Giữ cố định
                 </span>
-                <span className="pa04-legend-item">
+                <span className="doc-legend-item">
                   <i className="is-selected" aria-hidden="true" />
                   Đang chọn
                 </span>
@@ -1532,13 +1565,13 @@ export function TemplateImportPage() {
             {renderScaledPreviewBody(true)}
           </section>
           {editing && review && (
-            <section className="pa04-card pa04-review-panel pa04-field-editor">
-              <header className="pa04-review-heading">
-                <div className="pa04-source-heading-row">
+            <section className="doc-card doc-review-panel doc-field-editor">
+              <header className="doc-review-heading">
+                <div className="doc-source-heading-row">
                   <h2>{selected ? "Thiết lập Field" : "Thêm Field thủ công"}</h2>
                   {/* <button */}
                   {/*   type="button" */}
-                  {/*   className="pa04-zoom-btn" */}
+                  {/*   className="doc-zoom-btn" */}
                   {/*   aria-label="Quay lại danh sách Field" */}
                   {/*   title="Quay lại danh sách Field" */}
                   {/*   onClick={() => { */}
@@ -1562,7 +1595,7 @@ export function TemplateImportPage() {
               </header>
               <div
                 ref={fieldSettingsScroll}
-                className="pa04-review-scroll"
+                className="doc-review-scroll"
                 role="region"
                 aria-label="Cấu hình Field đang chọn"
                 tabIndex={0}
@@ -1618,26 +1651,25 @@ export function TemplateImportPage() {
       )}
       {template.status === "draft" && testMode && (
         <div
-          className="pa04-test-backdrop"
+          className="doc-test-backdrop"
           role="presentation"
           onClick={(event) => {
             if (event.target === event.currentTarget) setTestMode(false);
           }}
         >
           <section
-            className="pa04-card pa04-test-drawer"
+            className="doc-card doc-test-drawer"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="pa04-test-drawer-title"
+            aria-labelledby="doc-test-drawer-title"
           >
-            <header className="pa04-review-heading pa04-source-heading-row">
+            <header className="doc-review-heading doc-source-heading-row">
               <div>
-                <h2 id="pa04-test-drawer-title">Chế độ test</h2>
-                <p className="pa04-help">Thử điền và kiểm tra quy tắc trước khi xuất bản.</p>
+                <h2 id="doc-test-drawer-title">Chế độ test</h2>
               </div>
               <button
                 type="button"
-                className="pa04-zoom-btn"
+                className="doc-zoom-btn"
                 aria-label="Đóng chế độ test"
                 title="Đóng chế độ test"
                 onClick={() => setTestMode(false)}
@@ -1645,8 +1677,8 @@ export function TemplateImportPage() {
                 ×
               </button>
             </header>
-            <div className="pa04-review-scroll">
-              <div className="pa04-draft-fields">
+            <div className="doc-review-scroll">
+              <div className="doc-draft-fields">
                 {template.fields.map((field) => (
                   <DraftFieldInput
                     key={field.id}
@@ -1665,7 +1697,7 @@ export function TemplateImportPage() {
                 ))}
               </div>
               {contentCheck && (
-                <p className="pa04-message" role="status">
+                <p className="doc-message" role="status">
                   {contentCheck.gate.final_export_allowed
                     ? "Qua kiểm tra bắt buộc, kiểu dữ liệu và quy tắc tự động."
                     : `Có ${contentCheck.gate.blocking_codes.length} lỗi cần xem lại.`}{" "}
@@ -1673,13 +1705,17 @@ export function TemplateImportPage() {
                 </p>
               )}
             </div>
-            <footer className="pa04-panel-footer pa04-actions">
-              <button disabled={busy} className="pa04-primary" onClick={() => void runContentCheck()}>
+            <footer className="doc-panel-footer doc-actions">
+              <button
+                disabled={busy}
+                className="doc-primary"
+                onClick={() => void runContentCheck()}
+              >
                 Kiểm tra nội dung
               </button>
               <button
                 disabled={busy}
-                className="pa04-secondary"
+                className="doc-secondary"
                 onClick={() => void downloadTestFill()}
               >
                 Tải DOCX test-fill

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { PageHeader } from "../../app/PageHeader";
 import { deleteDraft, listDrafts, renameDraft } from "../document-filling/api";
 import type { DraftSummary } from "../document-filling/types";
 import { deleteTemplate, listTemplates, renameTemplate, uploadTemplate } from "../template-authoring/api";
@@ -183,12 +182,8 @@ export function LibraryPage() {
 
   return (
     <>
-      <PageHeader
-        title="Thư viện tài liệu"
-        sub="Quản lý tài liệu cá nhân và các Mẫu biểu của bạn."
-      />
       {error && (
-        <p className="pa04-message" role="alert">
+        <p className="doc-message" role="alert">
           {error}
         </p>
       )}
@@ -253,7 +248,7 @@ export function LibraryPage() {
           </h2>
           <SortControls listLabel="mẫu biểu" value={templateSort} onChange={setTemplateSort} />
         </header>
-        {!templates && !error && <p className="lib-help">Đang tải…</p>}
+        {!templates && !error && <p className="app-muted">Đang tải…</p>}
         <div className="lib-forms-grid" role="list" aria-label="Mẫu biểu">
           <div className="lib-forms-grid-item" role="listitem">
             <AddEntryButton
@@ -291,11 +286,11 @@ export function LibraryPage() {
           ))}
         </div>
         {templates?.length === 0 && (
-          <p className="lib-help">Chưa có Mẫu biểu nào. Chọn “Thêm mẫu biểu” để tạo mới.</p>
+          <p className="app-muted">Chưa có Mẫu biểu nào. Chọn “Thêm mẫu biểu” để tạo mới.</p>
         )}
       </section>
       {importingPersonalDoc && (
-        <p className="lib-help" role="status">
+        <p className="app-muted" role="status">
           Đang phân tích tài liệu DOCX…
         </p>
       )}
