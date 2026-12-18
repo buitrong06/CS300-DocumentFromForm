@@ -9,6 +9,7 @@ import { ApiError } from "../../shared/api/http";
 import { getWorkspace } from "../workspaces/api";
 import { roleLabel } from "../workspaces/components/labels";
 import { createTask, listTemplatesForTask, listWorkspaceMembersForTask } from "./api";
+import { DateTimeConfirmField } from "./DateTimeConfirmField";
 import type { TemplateSummaryOption } from "./types";
 import "./taskScreens.css";
 
@@ -244,15 +245,14 @@ export function CreateTaskPage() {
           </div>
 
           <div className="app-field-group">
-            <label className="app-field-label" htmlFor="task-due-input">
+            <label className="app-field-label" htmlFor="task-due-input-trigger">
               Hạn hoàn thành (tùy chọn)
             </label>
-            <input
+            <DateTimeConfirmField
               id="task-due-input"
-              className="app-input"
-              type="datetime-local"
+              label="Hạn hoàn thành (tùy chọn)"
               value={dueAt}
-              onChange={(e) => setDueAt(e.target.value)}
+              onChange={setDueAt}
             />
             {fieldErrors.due_at && (
               <p className="tsk-field-error" role="alert">

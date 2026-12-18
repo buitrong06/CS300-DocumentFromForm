@@ -161,6 +161,8 @@ describe("two-column tasks lists", () => {
 
     const rows = [...view.container.querySelectorAll("table.tsk-table tbody tr")];
     expect(rows).toHaveLength(3);
+    // A single page has nowhere to go, so the disabled prev/next controls stay hidden.
+    expect(view.container.querySelector(".app-pager")).toBeNull();
   });
 
   it("puts the pager above the list, matching My Tasks", async () => {
