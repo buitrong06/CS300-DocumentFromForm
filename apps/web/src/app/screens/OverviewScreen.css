@@ -4,25 +4,54 @@
   gap: 20px;
 }
 
+/* ============================================================
+   HERO FOCUS BANNER — visually distinct orientation & launchpad
+   ============================================================ */
+
 .ov-banner {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-end;
-  gap: 16px;
-  padding: 22px 24px;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 24px;
   border: 1px solid var(--border-default);
+  border-left: 4px solid var(--brand-primary);
   border-radius: 12px;
-  background: #ffffff;
+  background: linear-gradient(135deg, #f3f8fe 0%, #ffffff 68%);
+}
+
+.ov-banner.is-active {
+  border-left-color: var(--brand-primary);
+}
+
+.ov-banner.is-urgent {
+  border-color: #f3c6cb;
+  border-left: 4px solid var(--status-danger-fg);
+  background: linear-gradient(135deg, #fff5f6 0%, #ffffff 68%);
 }
 
 .ov-banner-copy {
-  /* max-width: 62ch; */
+  max-width: 64ch;
+}
+
+.ov-eyebrow {
+  display: inline-block;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brand-primary);
+}
+
+.ov-banner.is-urgent .ov-eyebrow {
+  color: var(--status-danger-fg);
 }
 
 .ov-headline {
   margin: 0 0 6px;
-  font-size: 24px;
+  font-size: 23px;
   font-weight: 700;
   line-height: 1.25;
   color: var(--text-primary);
@@ -32,7 +61,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 1.5;
-  color: #475569;
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -42,6 +71,16 @@
   gap: 10px;
 }
 
+.ov-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* ============================================================
+   INTERACTIVE KPI NAVIGATION TILES
+   ============================================================ */
+
 .ov-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -49,14 +88,93 @@
 }
 
 .ov-kpi-card {
-  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px;
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
+  border-radius: 10px;
   background: var(--bg-surface);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+}
+
+.ov-kpi-card:hover {
+  border-color: var(--brand-primary);
+  box-shadow: 0 3px 10px rgb(15 108 189 / 10%);
+  transform: translateY(-1px);
+}
+
+.ov-kpi-card--primary {
+  border-color: var(--brand-border);
+  background: linear-gradient(180deg, #f8fbff 0%, #ffffff 60%);
+}
+
+.ov-kpi-card--danger {
+  border-color: #f1b8be;
+  background: linear-gradient(180deg, #fff7f8 0%, #ffffff 60%);
+}
+
+.ov-kpi-card--danger:hover {
+  border-color: var(--status-danger-fg);
+  box-shadow: 0 3px 10px rgb(197 15 31 / 12%);
+}
+
+.ov-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.ov-kpi-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.ov-kpi-icon--info {
+  background: var(--brand-tint);
+  color: var(--brand-primary);
+}
+
+.ov-kpi-icon--danger {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+}
+
+.ov-kpi-icon--neutral {
+  background: #f0f0f0;
+  color: var(--text-muted);
+}
+
+.ov-kpi-icon--amber {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-fg);
+}
+
+.ov-kpi-icon--success {
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+}
+
+.ov-kpi-arrow {
+  color: var(--text-muted);
+  opacity: 0.65;
+  transition: transform 120ms ease, opacity 120ms ease, color 120ms ease;
+}
+
+.ov-kpi-card:hover .ov-kpi-arrow {
+  color: var(--brand-primary);
+  opacity: 1;
+  transform: translateX(2px);
 }
 
 .ov-kpi-value {
-  font-size: 30px;
+  font-size: 28px;
   font-weight: 700;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
@@ -68,15 +186,19 @@
 }
 
 .ov-kpi-label {
-  margin-top: 6px;
+  margin-top: 4px;
   font-size: 13.5px;
-  font-weight: 500;
-  color: var(--text-muted);
+  font-weight: 600;
+  color: var(--text-secondary);
 }
+
+/* ============================================================
+   PRIMARY ACTION QUEUE & RIGHT RAIL
+   ============================================================ */
 
 .ov-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr);
+  grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
   gap: 20px;
   align-items: start;
 }
@@ -88,13 +210,55 @@
   overflow: hidden;
 }
 
+.ov-panel--queue {
+  box-shadow: 0 1px 4px rgb(0 0 0 / 4%);
+}
+
 .ov-panel-head {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 12px;
-  padding: 16px 20px;
+  padding: 14px 20px;
+  background: var(--bg-surface-subtle);
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.ov-panel-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ov-panel-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.ov-panel-icon--info {
+  background: var(--brand-tint);
+  color: var(--brand-primary);
+}
+
+.ov-panel-icon--neutral {
+  background: #eef2f6;
+  color: #334155;
+}
+
+.ov-panel-icon--amber {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-fg);
+}
+
+.ov-panel-icon--success {
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
 }
 
 .ov-panel-title {
@@ -104,11 +268,18 @@
   color: var(--text-primary);
 }
 
+.ov-panel-sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
 .ov-panel-link {
   font-size: 13px;
   font-weight: 600;
   color: var(--brand-primary);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .ov-panel-link:hover {
@@ -128,7 +299,17 @@
   gap: 14px;
   padding: 14px 20px;
   border-bottom: 1px solid var(--border-subtle);
+  border-left: 3px solid transparent;
   transition: background-color 100ms ease;
+}
+
+.ov-row--compact {
+  padding: 12px 20px;
+}
+
+.ov-row.is-urgent {
+  border-left-color: var(--status-danger-fg);
+  background: #fffafb;
 }
 
 .ov-row:hover {
@@ -146,8 +327,15 @@
   gap: 4px;
 }
 
+.ov-row-title-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .ov-row-title {
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--text-primary);
   text-decoration: none;
@@ -161,47 +349,67 @@
   text-decoration: underline;
 }
 
+.ov-kind-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--brand-tint);
+  color: var(--brand-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
 .ov-row-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  font-size: 13px;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.ov-meta-strong {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.ov-due-urgent {
+  font-weight: 600;
+  color: var(--status-danger-fg);
 }
 
 .ov-row-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
 }
 
-.ov-badge {
-  display: inline-flex;
+.ov-panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
-  padding: 3px 9px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  font-weight: 600;
-  background: var(--border-subtle);
-  color: #334155;
-  white-space: nowrap;
+  gap: 10px;
+  padding: 10px 20px;
+  background: var(--bg-surface-subtle);
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+  color: var(--text-muted);
 }
 
-.ov-badge-urgent {
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.ov-badge-active {
+.ov-notif-tag {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 1px 7px;
+  border-radius: 4px;
   background: var(--brand-tint);
   color: var(--brand-primary);
-}
-
-.ov-badge-done {
-  background: #ecfdf5;
-  color: #15803d;
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
 .ov-rail {
@@ -210,29 +418,64 @@
   gap: 16px;
 }
 
-.ov-ws-pills {
+.ov-ws-list {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 8px;
-  padding: 14px 20px 16px;
+  padding: 12px 16px 14px;
 }
 
-.ov-ws-pill {
+.ov-ws-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-surface-subtle);
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.ov-ws-card:hover {
+  border-color: var(--brand-primary);
+  background: var(--bg-surface-hover);
+}
+
+.ov-ws-avatar {
   display: inline-flex;
   align-items: center;
-  padding: 6px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-canvas);
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 500;
-  text-decoration: none;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--brand-tint);
+  color: var(--brand-primary);
+  font-size: 12.5px;
+  font-weight: 700;
+  flex-shrink: 0;
 }
 
-.ov-ws-pill:hover {
-  border-color: var(--brand-primary);
-  color: var(--brand-primary);
+.ov-ws-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-ws-role {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .ov-empty {
@@ -243,18 +486,42 @@
 }
 
 .ov-empty p {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
 }
 
 .ov-empty p:last-child {
   margin-bottom: 0;
 }
 
+.ov-empty--clear {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ov-clear-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+  flex-shrink: 0;
+}
+
+.ov-clear-title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
 .ov-banner-actions a:focus-visible,
+.ov-kpi-card:focus-visible,
 .ov-row-title:focus-visible,
 .ov-row-actions a:focus-visible,
 .ov-panel-link:focus-visible,
-.ov-ws-pill:focus-visible {
+.ov-ws-card:focus-visible {
   outline: 2px solid var(--brand-primary);
   outline-offset: 2px;
 }

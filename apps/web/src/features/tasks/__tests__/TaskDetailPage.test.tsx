@@ -11,6 +11,12 @@ import { click, createTestView } from "../../workspaces/__tests__/dom";
 import { TaskDetailPage } from "../TaskDetailPage";
 import { getTaskDetail, getTaskProgress, listWorkspaceMembersForTask } from "../api";
 
+const authUser = { id: 12 };
+
+vi.mock("../../auth/useAuth", () => ({
+  useAuth: () => ({ user: authUser }),
+}));
+
 vi.mock("../api", () => ({
   cancelAssignment: vi.fn(),
   cancelTask: vi.fn(),
@@ -64,6 +70,7 @@ const view = createTestView();
 
 beforeEach(() => {
   vi.resetAllMocks();
+  authUser.id = 12;
   vi.mocked(getTaskDetail).mockResolvedValue(detail);
   vi.mocked(getTaskProgress).mockResolvedValue({
     assignments: [assignment],
@@ -124,5 +131,51 @@ describe("TV2 Task detail tabs", () => {
     expect(view.container.textContent).toContain("Tiến độ thực hiện");
     expect(SubmissionsTab).not.toHaveBeenCalled();
     expect(TaskDiscussion).not.toHaveBeenCalled();
+  });
+
+  it("asks for confirmation in an alertdialog before cancelling a task", async () => {
+    await view.render(
+      <MemoryRouter initialEntries={["/app/tasks/50"]}>
+        <Routes>
+          <Route path="/app/tasks/:taskId" element={<TaskDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+    });
+
+    await click(view.button("Hủy công việc"));
+    const dialog = view.element('[role="alertdialog"]');
+    expect(dialog.textContent).toContain("việc con");
+    expect(dialog.textContent).toContain("Bản nháp");
+  });
+
+  it("hides private chat actions when the assigner assigned the task to themselves", async () => {
+    authUser.id = 5;
+    vi.mocked(getTaskDetail).mockResolvedValue({
+      ...detail,
+      my_assignment: { ...assignment, assignee_id: 5 },
+    });
+    vi.mocked(getTaskProgress).mockResolvedValue({
+      assignments: [{ ...assignment, assignee_id: 5, assignee_display_name: "Người giao" }],
+      counts_by_status: { assigned: 0, in_progress: 1, submitted: 0, approved: 0, revision_needed: 0, cancelled: 0 },
+      overdue_count: 0,
+      subtasks: [],
+    });
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/tasks/50"]}>
+        <Routes>
+          <Route path="/app/tasks/:taskId" element={<TaskDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+    });
+
+    expect(view.container.textContent).not.toContain("Trao đổi riêng");
+    expect(view.container.textContent).not.toContain("Kênh riêng");
   });
 });

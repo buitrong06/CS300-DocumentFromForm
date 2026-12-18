@@ -26,7 +26,14 @@ export function WorkspaceDetailView({
 }: WorkspaceDetailViewProps) {
   return (
     <section aria-label="Không gian làm việc" className="ws-page">
-      <Link to="/app/workspaces" className="app-back">← Không gian làm việc</Link>
+      <nav className="app-breadcrumb-bar" aria-label="Đường dẫn điều hướng">
+        <Link to="/app/workspaces" className="app-back">← Không gian làm việc</Link>
+        <span className="app-breadcrumb-trail">
+          <Link to="/app/workspaces">Không gian làm việc</Link>
+          <span aria-hidden="true">›</span>
+          <strong>{workspace.name}</strong>
+        </span>
+      </nav>
 
       <div className="app-card" style={{ marginBottom: 16 }}>
         <div className="app-toolbar-between">
@@ -45,7 +52,22 @@ export function WorkspaceDetailView({
             )}
             <span className={roleChip(workspace.role)}>{roleLabel(workspace.role)}</span>
           </div>
-          {inviteAction}
+          <div className="app-toolbar">
+            {workspace.capabilities.can_assign && (
+              <Link
+                to={`/app/workspaces/${workspace.id}/tasks/new`}
+                state={{
+                  backTo: workspaceTabHref(workspace.id, activeTab),
+                  backLabel: workspace.name,
+                  navSection: "workspaces",
+                }}
+                className="app-btn app-btn-secondary"
+              >
+                + Giao việc mới
+              </Link>
+            )}
+            {inviteAction}
+          </div>
         </div>
         {notice}
       </div>

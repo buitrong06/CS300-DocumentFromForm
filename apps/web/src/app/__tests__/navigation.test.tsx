@@ -34,3 +34,30 @@ describe("Nhóm retires into Workspace", () => {
     expect(html).not.toContain("Nhóm và workspace");
   });
 });
+
+describe("sidebar grouping and notification entry", () => {
+  it("keeps notifications off the sidebar and aligns the library label", () => {
+    const labels = SIDEBAR_NAV_ITEMS.map((item) => item.label);
+    const paths: string[] = SIDEBAR_NAV_ITEMS.map((item) => item.path);
+    expect(paths).not.toContain("/app/inbox");
+    expect(labels).not.toContain("Thông báo");
+    expect(labels).toContain("Thư viện tài liệu");
+    expect(SIDEBAR_NAV_ITEMS.find((item) => item.path === "/app/forms")?.group).toBe("documents");
+    expect(SIDEBAR_NAV_ITEMS.find((item) => item.path === "/app/tasks")?.group).toBe("work");
+  });
+
+  it("renders grouped sidebar headings and a top-bar notification bell", () => {
+    const html = renderApp("/app/overview");
+    expect(html).toContain("CÔNG VIỆC &amp; PHỐI HỢP");
+    expect(html).toContain("TÀI LIỆU &amp; THỂ THỨC");
+    expect(html).toContain('aria-label="Thông báo"');
+    expect(html).toContain('href="/app/forms"');
+    expect(html).not.toMatch(/chưa đọc|unread/i);
+  });
+
+  it("uses the wide grid container on library routes", () => {
+    expect(renderApp("/app/forms")).toContain("is-wide-grid");
+    expect(renderApp("/app/presets")).toContain("is-wide-grid");
+    expect(renderApp("/app/overview")).not.toContain("is-wide-grid");
+  });
+});

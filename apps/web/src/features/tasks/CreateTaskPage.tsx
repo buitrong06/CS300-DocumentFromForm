@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { useDemoMode } from "../../app/demoMode";
+import { readNavBackState } from "../../app/navigation";
 import type { EntityId, WorkspaceMemberView } from "../../shared/api/contracts";
 import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 import { ApiError } from "../../shared/api/http";
+import { getWorkspace } from "../workspaces/api";
 import { roleLabel } from "../workspaces/components/labels";
 import { createTask, listTemplatesForTask, listWorkspaceMembersForTask } from "./api";
 import type { TemplateSummaryOption } from "./types";
@@ -13,10 +15,13 @@ import "./taskScreens.css";
 /** Owner: TV2 (UC-B01 POST /api/workspaces/{workspace_id}/tasks). */
 export function CreateTaskPage() {
   const { workspaceId } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const demoMode = useDemoMode();
   const parsedWorkspaceId = Number(workspaceId);
+  const backState = readNavBackState(location.state);
 
+  const [workspaceName, setWorkspaceName] = useState<string | null>(null);
   const [templates, setTemplates] = useState<TemplateSummaryOption[]>([]);
   const [members, setMembers] = useState<WorkspaceMemberView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,6 +47,14 @@ export function CreateTaskPage() {
     }
 
     let cancelled = false;
+
+    void getWorkspace(parsedWorkspaceId)
+      .then((ws) => {
+        if (!cancelled && ws?.name) setWorkspaceName(ws.name);
+      })
+      .catch(() => {
+        // Optional metadata only; keep form functional even when getWorkspace is unmocked.
+      });
 
     Promise.all([listTemplatesForTask(), listWorkspaceMembersForTask(parsedWorkspaceId)])
       .then(([templateRows, memberPage]) => {
@@ -93,7 +106,13 @@ export function CreateTaskPage() {
         instructions: instructions.trim() ? instructions.trim() : null,
         due_at: dueAt ? new Date(dueAt).toISOString() : null,
       });
-      navigate(`/app/tasks/${response.task.id}`);
+      navigate(`/app/tasks/${response.task.id}`, {
+        state: {
+          backTo: `/app/workspaces/${parsedWorkspaceId}?tab=tasks`,
+          backLabel: workspaceName ?? `Workspace #${parsedWorkspaceId}`,
+          navSection: "workspaces",
+        },
+      });
     } catch (error: unknown) {
       if (error instanceof ApiError && error.fieldErrors?.length) {
         const mapped: Record<string, string> = {};
@@ -112,11 +131,15 @@ export function CreateTaskPage() {
     return <p>Đang tải dữ liệu giao việc…</p>;
   }
 
+  const resolvedWorkspaceLabel = workspaceName ?? `Workspace #${parsedWorkspaceId}`;
+  const backTo = backState?.backTo ?? `/app/workspaces/${workspaceId ?? ""}`;
+  const backLabel = backState?.backLabel ?? resolvedWorkspaceLabel;
+
   if (loadError) {
     return (
       <section className="tsk-page" aria-label="Giao việc mới">
-        <Link className="app-back" to={`/app/workspaces/${workspaceId ?? ""}`}>
-          ← Quay lại Workspace
+        <Link className="app-back" to={backTo}>
+          ← {backLabel}
         </Link>
         <p className="tsk-alert-notice" role="alert">
           {loadError}
@@ -127,14 +150,23 @@ export function CreateTaskPage() {
 
   return (
     <section className="tsk-page" aria-label="Giao việc mới">
-      <Link className="app-back" to={`/app/workspaces/${parsedWorkspaceId}`}>
-        ← Quay lại Workspace
-      </Link>
+      <nav className="app-breadcrumb-bar" aria-label="Đường dẫn điều hướng">
+        <Link className="app-back" to={backTo}>
+          ← {backLabel}
+        </Link>
+        <span className="app-breadcrumb-trail">
+          <Link to="/app/workspaces">Không gian làm việc</Link>
+          <span aria-hidden="true">›</span>
+          <Link to={`/app/workspaces/${parsedWorkspaceId}`}>{resolvedWorkspaceLabel}</Link>
+          <span aria-hidden="true">›</span>
+          <strong>Giao việc mới</strong>
+        </span>
+      </nav>
 
       <div className="app-card app-stack" style={{ maxWidth: 720 }}>
         <div className="app-toolbar">
           <h2 className="app-section-title" style={{ margin: 0 }}>
-            Giao việc mới trong Workspace #{parsedWorkspaceId}
+            Giao việc mới trong {resolvedWorkspaceLabel}
           </h2>
           {demoMode && <MockBadge />}
         </div>

@@ -118,6 +118,9 @@ describe("TemplateImportPage", () => {
     expect(html).toContain("Chọn tệp DOCX");
     expect(html).toContain("Không đối chiếu");
     expect(html).toContain("Đối chiếu thể thức");
+    expect(html).toContain("Nguồn mẫu");
+    expect(html).toContain("Cấu hình trường");
+    expect(html).toContain("{{tu_khoa}}");
   });
 
   it("opens the preset tab with the preset selected in the library", async () => {

@@ -1,13 +1,12 @@
 import { ChevronLeft16Regular, ChevronRight16Regular } from "@fluentui/react-icons";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { listNotifications } from "../features/apply-inbox/api";
 import { useAuth } from "../features/auth/useAuth";
 import { listMyAssignments } from "../features/tasks/api";
 import type { AssignmentStatus } from "../shared/api/contracts";
 import { apiJson, getDevPersonaUid, setDevPersonaUid } from "../shared/api/http";
 import { setDemoMode, setDevEnabled, useDemoMode } from "./demoMode";
-import { SIDEBAR_NAV_ITEMS } from "./navigation";
+import { readNavBackState, SIDEBAR_NAV_GROUPS, SIDEBAR_NAV_ITEMS } from "./navigation";
 
 const COLLAPSE_STORAGE_KEY = "docfill:sidebar-collapsed";
 const PENDING_TASK_STATUSES = new Set<AssignmentStatus>(["assigned", "in_progress", "revision_needed"]);
@@ -28,12 +27,12 @@ function readCollapsedState(): boolean {
 }
 
 export function Sidebar() {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const navState = readNavBackState(state);
   const { mode } = useAuth();
   const demoMode = useDemoMode();
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsedState);
   const [taskCount, setTaskCount] = useState<number>(0);
-  const [inboxCount, setInboxCount] = useState<number>(0);
   const [personas, setPersonas] = useState<DevPersonaOption[]>([]);
   const [selectedUid, setSelectedUid] = useState<string>(
     () => getDevPersonaUid() ?? "dev-user-001",
@@ -50,15 +49,6 @@ export function Sidebar() {
           PENDING_TASK_STATUSES.has(item.assignment.status),
         ).length;
         setTaskCount(pending);
-      })
-      .catch(() => {
-        // Ignore when offline or unmocked in unit tests.
-      });
-
-    listNotifications({ limit: 50 })
-      .then((res) => {
-        if (!active) return;
-        setInboxCount(res.items.length);
       })
       .catch(() => {
         // Ignore when offline or unmocked in unit tests.
@@ -112,13 +102,15 @@ export function Sidebar() {
   };
 
   const isActive = (prefixes: string[], id: string) => {
+    if (navState?.navSection) {
+      return navState.navSection === id;
+    }
     if (id === "overview" && (pathname === "/app" || pathname === "/app/")) return true;
     return prefixes.some((p) => pathname.startsWith(p));
   };
 
   const countFor = (id: string): number => {
     if (id === "tasks") return taskCount;
-    if (id === "inbox") return inboxCount;
     return 0;
   };
 
@@ -143,24 +135,32 @@ export function Sidebar() {
       </div>
 
       <nav className="app-nav-section" aria-label="Điều hướng chính">
-        {SIDEBAR_NAV_ITEMS.map(({ id, label, icon: Icon, path, matchPrefixes }) => {
-          const count = countFor(id);
-          return (
-            <Link
-              key={id}
-              to={path}
-              className={`app-nav-item${isActive(matchPrefixes, id) ? " active" : ""}`}
-              aria-current={isActive(matchPrefixes, id) ? "page" : undefined}
-              title={collapsed ? label : undefined}
-            >
-              <span className="app-nav-icon" aria-hidden="true">
-                <Icon fontSize={20} />
-              </span>
-              {!collapsed && <span className="app-nav-label">{label}</span>}
-              {!collapsed && count > 0 && <span className="app-nav-count">{count}</span>}
-            </Link>
-          );
-        })}
+        {SIDEBAR_NAV_GROUPS.map((group, groupIndex) => (
+          <div key={group.id} className="app-nav-group">
+            {collapsed && groupIndex > 0 && <div className="app-nav-divider" aria-hidden="true" />}
+            {!collapsed && <div className="app-nav-group-label">{group.label}</div>}
+            {SIDEBAR_NAV_ITEMS.filter((item) => item.group === group.id).map(
+              ({ id, label, icon: Icon, path, matchPrefixes }) => {
+                const count = countFor(id);
+                return (
+                  <Link
+                    key={id}
+                    to={path}
+                    className={`app-nav-item${isActive(matchPrefixes, id) ? " active" : ""}`}
+                    aria-current={isActive(matchPrefixes, id) ? "page" : undefined}
+                    title={collapsed ? label : undefined}
+                  >
+                    <span className="app-nav-icon" aria-hidden="true">
+                      <Icon fontSize={20} />
+                    </span>
+                    {!collapsed && <span className="app-nav-label">{label}</span>}
+                    {!collapsed && count > 0 && <span className="app-nav-count">{count}</span>}
+                  </Link>
+                );
+              },
+            )}
+          </div>
+        ))}
       </nav>
 
       {!collapsed && mode === "dev" && personas.length > 0 && (

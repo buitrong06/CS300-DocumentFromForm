@@ -60,6 +60,11 @@ export function WorkspaceTasksList({ workspace }: WorkspaceTasksListProps) {
           <Link
             className="app-btn app-btn-primary"
             to={`/app/workspaces/${workspace.id}/tasks/new`}
+            state={{
+              backTo: `/app/workspaces/${workspace.id}?tab=tasks`,
+              backLabel: workspace.name,
+              navSection: "workspaces",
+            }}
           >
             Giao việc mới
           </Link>
@@ -140,9 +145,22 @@ export function WorkspaceTasksList({ workspace }: WorkspaceTasksListProps) {
               {pageItems.map((task) => (
                 <tr key={task.id}>
                   <td>
-                    <Link to={`/app/tasks/${task.id}`} className="app-row-title">
-                      {task.title}
-                    </Link>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <Link
+                        to={`/app/tasks/${task.id}`}
+                        state={{
+                          backTo: `/app/workspaces/${workspace.id}?tab=tasks`,
+                          backLabel: workspace.name,
+                          navSection: "workspaces",
+                        }}
+                        className="app-row-title"
+                      >
+                        {task.title}
+                      </Link>
+                      {task.kind === "subtask" && (
+                        <span className="tsk-kind-chip">Việc con</span>
+                      )}
+                    </div>
                   </td>
                   <td>{task.template_name}</td>
                   <td>{task.assigner_display_name ?? "—"}</td>
@@ -161,6 +179,11 @@ export function WorkspaceTasksList({ workspace }: WorkspaceTasksListProps) {
                     <div className="tsk-row-actions">
                       <Link
                         to={`/app/tasks/${task.id}`}
+                        state={{
+                          backTo: `/app/workspaces/${workspace.id}?tab=tasks`,
+                          backLabel: workspace.name,
+                          navSection: "workspaces",
+                        }}
                         className="app-btn app-btn-secondary app-btn-sm"
                       >
                         Chi tiết

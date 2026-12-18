@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { matchPath, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { NotificationBell } from "./NotificationBell";
 import { PageHeader } from "./PageHeader";
 import { Sidebar } from "./Sidebar";
 import { OverviewScreen } from "./screens/OverviewScreen";
@@ -146,6 +147,7 @@ export function AppShell() {
   const avatarInitials = userInitials(user?.display_name);
   const avatarTitle = user?.display_name ? `${user.display_name} - Hồ sơ cá nhân` : "Hồ sơ cá nhân";
   const editorRoute = pageOwnsHeader(pathname);
+  const wideGrid = pathname === "/app/forms" || pathname === "/app/presets";
 
   useEffect(() => {
     if (!profileOpen) return undefined;
@@ -168,17 +170,20 @@ export function AppShell() {
             title={meta.title}
             sub={meta.sub}
             right={
-              <button
-                type="button"
-                className="app-avatar-link"
-                aria-haspopup="dialog"
-                aria-expanded={profileOpen}
-                title={avatarTitle}
-                onClick={() => setProfileOpen((open) => !open)}
-              >
-                <span className="app-avatar">{avatarInitials}</span>
-                {user?.display_name && <span className="app-avatar-name">{user.display_name}</span>}
-              </button>
+              <>
+                <NotificationBell key={user?.id ?? "anon"} currentTitle={meta.title} />
+                <button
+                  type="button"
+                  className="app-avatar-link"
+                  aria-haspopup="dialog"
+                  aria-expanded={profileOpen}
+                  title={avatarTitle}
+                  onClick={() => setProfileOpen((open) => !open)}
+                >
+                  <span className="app-avatar">{avatarInitials}</span>
+                  {user?.display_name && <span className="app-avatar-name">{user.display_name}</span>}
+                </button>
+              </>
             }
           />
         )}
@@ -205,7 +210,7 @@ export function AppShell() {
           </>
         )}
 
-        <div className="app-page-body">
+        <div className={`app-page-body${wideGrid ? " is-wide-grid" : ""}`}>
           <Suspense fallback={<p role="status">Đang tải…</p>}>
             <Routes>
               <Route index element={<OverviewScreen />} />

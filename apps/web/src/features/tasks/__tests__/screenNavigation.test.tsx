@@ -2,7 +2,9 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
+import { Sidebar } from "../../../app/Sidebar";
 import { DraftEditorPage } from "../../document-filling/DraftEditorPage";
+import { MyTasksPage } from "../MyTasksPage";
 import { TaskDetailPage } from "../TaskDetailPage";
 
 describe("back to the fixed parent", () => {
@@ -33,5 +35,40 @@ describe("back to the fixed parent", () => {
     expect(html).toContain("Đang tải Bản nháp…");
     expect(html).toContain('href="/app/tasks"');
     expect(html).toContain("Việc của tôi");
+  });
+
+  it("preserves contextual return path and sidebar anchor when navigating from a Workspace", () => {
+    const entry = {
+      pathname: "/app/tasks/12",
+      state: {
+        backTo: "/app/workspaces/7?tab=tasks",
+        backLabel: "Ban Tổ chức",
+        navSection: "workspaces",
+      },
+    };
+    const html = renderToString(
+      <MemoryRouter initialEntries={[entry]}>
+        <Sidebar />
+        <Routes>
+          <Route path="/app/tasks/:taskId" element={<TaskDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    ).replace(/<!-- -->/g, "");
+
+    expect(html).toContain('href="/app/workspaces/7?tab=tasks"');
+    expect(html).toContain("← Ban Tổ chức");
+    expect(html).toMatch(/aria-current="page"[^>]*href="\/app\/workspaces"/);
+  });
+
+  it("exposes both Assigned-to-me and Delegated-by-me tabs on MyTasksPage", () => {
+    const html = renderToString(
+      <MemoryRouter initialEntries={["/app/tasks"]}>
+        <MyTasksPage />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain("Được giao cho tôi");
+    expect(html).toContain("Tôi đã giao / Điều phối");
+    expect(html).toContain('href="/app/tasks/assign"');
   });
 });

@@ -31,6 +31,8 @@ export function LibraryPage() {
   const [busyTemplateId, setBusyTemplateId] = useState<number | null>(null);
   const [importingPersonalDoc, setImportingPersonalDoc] = useState(false);
   const [templateSort, setTemplateSort] = useState(DEFAULT_SORT);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
 
   useEffect(() => {
     let active = true;
@@ -164,11 +166,36 @@ export function LibraryPage() {
   const renameBusy =
     renameTarget?.kind === "draft" ? busyDraftId === renameTarget.id : busyTemplateId === renameTarget?.id;
 
+  const normalizedQuery = searchQuery.trim().toLocaleLowerCase("vi");
+  const searchedTemplates = useMemo(() => {
+    if (!templates) return null;
+    if (!normalizedQuery) return templates;
+    return templates.filter((template) =>
+      template.name.toLocaleLowerCase("vi").includes(normalizedQuery),
+    );
+  }, [templates, normalizedQuery]);
+  const searchedDrafts = useMemo(() => {
+    if (!drafts) return null;
+    if (!normalizedQuery) return drafts;
+    return drafts.filter(
+      (draft) =>
+        draft.title.toLocaleLowerCase("vi").includes(normalizedQuery) ||
+        draft.template_name.toLocaleLowerCase("vi").includes(normalizedQuery),
+    );
+  }, [drafts, normalizedQuery]);
+  const publishedCount = searchedTemplates?.filter((template) => template.status === "published").length ?? 0;
+  const draftCount = searchedTemplates?.filter((template) => template.status === "draft").length ?? 0;
+  const visibleTemplates = useMemo(() => {
+    if (!searchedTemplates) return null;
+    if (statusFilter === "all") return searchedTemplates;
+    return searchedTemplates.filter((template) => template.status === statusFilter);
+  }, [searchedTemplates, statusFilter]);
+
   const sortedTemplates = useMemo(
     () =>
-      templates
+      visibleTemplates
         ? sortLibraryEntries(
-            templates.map((template) => ({
+            visibleTemplates.map((template) => ({
               ...template,
               title: template.name,
               createdAt: template.created_at,
@@ -178,7 +205,7 @@ export function LibraryPage() {
             "template",
           )
         : null,
-    [templates, templateSort],
+    [visibleTemplates, templateSort],
   );
 
   return (
@@ -201,8 +228,19 @@ export function LibraryPage() {
         }}
       />
 
+      <div className="lib-toolbar">
+        <input
+          type="search"
+          className="lib-search"
+          aria-label="Tìm kiếm mẫu biểu hoặc bản nháp"
+          placeholder="Tìm kiếm mẫu biểu hoặc bản nháp…"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+        />
+      </div>
+
       <PersonalDocumentsBar
-        drafts={drafts}
+        drafts={searchedDrafts}
         busyDraftId={busyDraftId}
         onAddClick={openAddDocumentPicker}
         onRename={(draft) => startRename("draft", draft.id, draft.title)}
@@ -249,6 +287,32 @@ export function LibraryPage() {
           </h2>
           <SortControls listLabel="mẫu biểu" value={templateSort} onChange={setTemplateSort} />
         </header>
+        <div className="lib-status-pills" role="group" aria-label="Lọc trạng thái mẫu biểu">
+          <button
+            type="button"
+            className={statusFilter === "all" ? "lib-status-pill active" : "lib-status-pill"}
+            aria-pressed={statusFilter === "all"}
+            onClick={() => setStatusFilter("all")}
+          >
+            Tất cả ({searchedTemplates?.length ?? 0})
+          </button>
+          <button
+            type="button"
+            className={statusFilter === "published" ? "lib-status-pill active" : "lib-status-pill"}
+            aria-pressed={statusFilter === "published"}
+            onClick={() => setStatusFilter("published")}
+          >
+            Đã xuất bản ({publishedCount})
+          </button>
+          <button
+            type="button"
+            className={statusFilter === "draft" ? "lib-status-pill active" : "lib-status-pill"}
+            aria-pressed={statusFilter === "draft"}
+            onClick={() => setStatusFilter("draft")}
+          >
+            Đang cấu hình ({draftCount})
+          </button>
+        </div>
         {!templates && !error && <p className="app-muted">Đang tải…</p>}
         <div className="lib-forms-grid" role="list" aria-label="Mẫu biểu">
           <div className="lib-forms-grid-item" role="listitem">
