@@ -937,6 +937,11 @@ class DocxAnalyzer:
             options = [
                 ChoiceOption(value=value, label=option_label) for value, option_label in pairs
             ]
+        rules = (
+            FieldRules(currency=self._infer_currency(label, block.text[end : end + 24]))
+            if field_type is FieldType.MONEY
+            else FieldRules()
+        )
         return FieldCandidate(
             id=str(uuid4()),
             label=label,
@@ -946,7 +951,7 @@ class DocxAnalyzer:
             confidence=confidence,
             evidence=[f"Detected from {method.value.replace('_', ' ')}."],
             options=options,
-            rules=FieldRules(currency="VND") if field_type is FieldType.MONEY else FieldRules(),
+            rules=rules,
         )
 
     def _location(self, block: DocumentBlock, start: int, end: int) -> SourceLocation:
@@ -1367,10 +1372,19 @@ class DocxAnalyzer:
             return FieldType.CHOICE
         if any(term in lower for term in DATE_TERMS):
             return FieldType.DATE
-        if any(term in lower for term in MONEY_TERMS):
+        if any(term in lower for term in MONEY_TERMS) or re.search(r"\b(?:usd|eur)\b|[$€]", lower):
             return FieldType.MONEY
         if any(term in lower for term in LONG_TERMS):
             return FieldType.LONG_TEXT
         if any(term in lower for term in NUMBER_TERMS):
             return FieldType.NUMBER
         return FieldType.SHORT_TEXT
+
+    @staticmethod
+    def _infer_currency(label: str, trailing: str) -> str:
+        context = f"{label} {trailing}"
+        if re.search(r"\busd\b|\$", context, flags=re.IGNORECASE):
+            return "USD"
+        if re.search(r"\beur\b|€", context, flags=re.IGNORECASE):
+            return "EUR"
+        return "VND"

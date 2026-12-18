@@ -324,3 +324,18 @@ def test_phu_luc_template_creates_and_reconfigures_without_org_constants(
     )
     assert updated.status_code == 200, updated.text
     assert "ghi_chu" in {field["field_key"] for field in updated.json()["fields"]}
+
+
+def test_body_money_field_defaults_to_vnd_unless_explicitly_changed_or_cleared() -> None:
+    defaulted = BodyFieldItem(kind="field", key="kinh_phi", label="Kinh phí", field_type="money")
+    cleared = BodyFieldItem(
+        kind="field", key="kinh_phi", label="Kinh phí", field_type="money", currency=None
+    )
+    usd = BodyFieldItem(
+        kind="field", key="kinh_phi", label="Kinh phí", field_type="money", currency="USD"
+    )
+
+    assert defaulted.currency == "VND"
+    assert cleared.currency is None
+    assert BodyFieldItem.model_validate(cleared.model_dump(mode="json")).currency is None
+    assert usd.currency == "USD"
