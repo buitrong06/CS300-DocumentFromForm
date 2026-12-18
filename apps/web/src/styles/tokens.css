@@ -1,0 +1,48 @@
+/* ============================================================
+   DESIGN TOKENS — Fluent Office Cobalt palette & surfaces
+   ============================================================ */
+
+:root {
+  /* Surfaces */
+  --bg-canvas: #f5f5f5;
+  --bg-rail: #ebebeb;
+  --bg-surface: #ffffff;
+  --bg-surface-subtle: #fafafa;
+  --bg-surface-hover: #f3f6fb;
+  --bg-surface-active: #e6effa;
+  --bg-desk: #e6e9ee;
+
+  /* Borders */
+  --border-subtle: #e0e0e0;
+  --border-default: #d1d1d1;
+  --border-strong: #8a8886;
+
+  /* Office Cobalt Brand */
+  --brand-primary: #0f6cbd;
+  --brand-hover: #115ea3;
+  --brand-pressed: #0c3b5e;
+  --brand-tint: #ebf3fc;
+  --brand-border: #b4d6fa;
+
+  /* Typography */
+  --font-sans: "Segoe UI", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --text-primary: #242424;
+  --text-secondary: #424242;
+  --text-muted: #616161;
+
+  /* Semantic Status */
+  --status-success-fg: #107c10;
+  --status-success-bg: #dff6dd;
+  --status-warning-fg: #9a6700;
+  --status-warning-bg: #fff4ce;
+  --status-danger-fg: #c50f1f;
+  --status-danger-bg: #fde7e9;
+  --status-info-fg: #0f6cbd;
+  --status-info-bg: #ebf3fc;
+
+  /* Radii & Paper Elevation */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --shadow-paper: 0 2px 10px rgb(0 0 0 / 12%);
+}

@@ -131,7 +131,7 @@ export function SubmissionsTabMock({ taskId }: { taskId: EntityId }) {
               {decisionChip(selected.decision).label}
             </span>
           </div>
-          <p className="app-section-help">
+          <p className="app-muted">
             {selected.submitter_name} nộp lúc{" "}
             {new Date(selected.submitted_at).toLocaleString("vi-VN")}
           </p>

@@ -47,7 +47,7 @@ export function RichTextField({
     editorProps: {
       attributes: {
         id,
-        class: "pa04-rich-editor-content",
+        class: "doc-rich-editor-content",
         "aria-label": label ?? "Nội dung có định dạng tối thiểu",
       },
     },
@@ -62,11 +62,11 @@ export function RichTextField({
     }
   }, [disabled, editor, value]);
 
-  if (!editor) return <div className="pa04-rich-editor-content" aria-busy="true" />;
+  if (!editor) return <div className="doc-rich-editor-content" aria-busy="true" />;
 
   return (
-    <div className={disabled ? "pa04-rich-editor disabled" : "pa04-rich-editor"}>
-      <div className="pa04-rich-toolbar" aria-label="Định dạng tối thiểu">
+    <div className={disabled ? "doc-rich-editor disabled" : "doc-rich-editor"}>
+      <div className="doc-rich-toolbar" aria-label="Định dạng tối thiểu">
         <button
           type="button"
           disabled={disabled}

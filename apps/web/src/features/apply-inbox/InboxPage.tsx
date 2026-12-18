@@ -73,9 +73,9 @@ function InboxPageReal() {
           {error}
         </p>
       )}
-      {items === null && !error && <p className="app-section-help">Đang tải thông báo…</p>}
+      {items === null && !error && <p className="app-muted">Đang tải thông báo…</p>}
       {items?.length === 0 && !error && (
-        <p className="app-section-help">Chưa có thông báo nào dành cho bạn.</p>
+        <p className="app-muted">Chưa có thông báo nào dành cho bạn.</p>
       )}
 
       {items && items.length > 0 && (

@@ -23,7 +23,7 @@ export function FieldExtractScreen({ fields, onToggleFieldStatus, onAddField }: 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div>
               <div className="app-section-title">Tài liệu nguồn</div>
-              <div className="app-section-help">Bản khai đăng ký tên định danh</div>
+              <div className="app-muted">Bản khai đăng ký tên định danh</div>
             </div>
             <span className="app-chip app-chip-violet">DOCX</span>
           </div>
@@ -52,7 +52,7 @@ export function FieldExtractScreen({ fields, onToggleFieldStatus, onAddField }: 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div>
               <div className="app-section-title">Trường đã phát hiện</div>
-              <div className="app-section-help">Xác nhận tên, kiểu dữ liệu và vị trí nguồn.</div>
+              <div className="app-muted">Xác nhận tên, kiểu dữ liệu và vị trí nguồn.</div>
             </div>
             <span className="app-chip app-chip-gray">{fields.length}/8 hiển thị</span>
           </div>

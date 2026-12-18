@@ -277,10 +277,6 @@ export function PresetImportPage() {
         <div className="app-section-title" style={{ marginTop: 8 }}>
           Import preset từ DOCX mẫu
         </div>
-        <p className="app-section-help">
-          Hệ thống đọc trang, phông chữ, cỡ chữ và giãn dòng trực tiếp từ file. Bạn kiểm tra từng
-          giá trị, đặt tên rồi lưu vào thư viện. Không dùng LLM ở bước này.
-        </p>
       </div>
 
       <form className="app-card preset-upload" onSubmit={read}>

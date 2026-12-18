@@ -99,11 +99,11 @@ export function InboxPageMock() {
                 }
               >
                 <span className="app-row-title">{item.read ? item.title : `● ${item.title}`}</span>
-                <span className="app-section-help">{item.body}</span>
+                <span className="app-muted">{item.body}</span>
               </button>
               <div className="app-toolbar">
                 <span className={KIND_CHIP[item.kind]}>{KIND_LABEL[item.kind]}</span>
-                <span className="app-section-help">
+                <span className="app-muted">
                   {new Date(item.created_at).toLocaleString("vi-VN")}
                 </span>
               </div>

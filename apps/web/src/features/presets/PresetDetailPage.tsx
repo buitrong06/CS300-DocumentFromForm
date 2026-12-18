@@ -321,16 +321,18 @@ export function PresetDetailPage() {
     <div className="preset-page">
       <div className="preset-card-row">
         <div>
-          <Link className="preset-link" to="/app/presets">
+          <Link className="app-back" to="/app/presets">
             ← Thư viện preset
           </Link>
           <h2 className="preset-title" style={{ fontSize: 20, marginTop: 6 }}>
             {preset.name}
           </h2>
-          <p className="preset-muted">
-            {preset.slug} · phiên bản {preset.version}
-            {preset.is_builtin ? " · có sẵn" : " · của bạn"}
-          </p>
+          <div className="preset-muted">
+            <div>{preset.slug}</div>
+            <div>
+              Phiên bản {preset.version} ({preset.is_builtin ? "có sẵn" : "của bạn"})
+            </div>
+          </div>
         </div>
         <Link className="app-btn app-btn-primary" to={`/app/forms/new?preset=${preset.id}`}>
           Tạo Mẫu biểu từ preset

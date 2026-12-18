@@ -72,7 +72,7 @@ export function SubmitAssignmentAction({
     <div className="submit-action" data-assignment-id={assignmentId} data-draft-version={draftVersion}>
       <button
         type="button"
-        className="pa04-primary"
+        className="doc-primary"
         disabled={!submitAllowed}
         title={!submitAllowed && disabledReason ? disabledReason : undefined}
         onClick={() => {
@@ -117,12 +117,12 @@ export function SubmitAssignmentAction({
             ) : null}
 
             <div className="submit-dialog-actions">
-              <button type="button" className="pa04-secondary" onClick={closeDialog} disabled={pending}>
+              <button type="button" className="doc-secondary" onClick={closeDialog} disabled={pending}>
                 Hủy
               </button>
               <button
                 type="button"
-                className="pa04-primary"
+                className="doc-primary"
                 onClick={() => void handleConfirm()}
                 disabled={pending}
               >

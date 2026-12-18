@@ -2,35 +2,23 @@ import type { ReactNode } from "react";
 
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div
-      style={{
-        minHeight: "100dvh",
-        background: "#f6f7fb",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "32px 20px",
-        gap: 20,
-      }}
-      lang="vi"
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div
-          className="app-avatar"
-          style={{ width: 40, height: 40, fontSize: 15, borderRadius: 12 }}
-        >
-          DF
+    <div className="auth-shell" lang="vi">
+      <aside className="auth-brand-panel" aria-label="Giới thiệu DocFill">
+        <div className="auth-brand-inner">
+          <div className="auth-brand-mark">DF</div>
+          <h1 className="auth-brand-title">DocFill</h1>
+          <p className="auth-brand-subtitle">Document: Fill and Deliver</p>
+          <ul className="auth-brand-list">
+            <li>Chuẩn hóa thể thức theo Nghị định 30/2020/NĐ-CP</li>
+            <li>Giao việc, phân quyền trường và tổng hợp nhiều cấp</li>
+            <li>Xuất DOCX và PDF nhất quán từ biểu mẫu</li>
+          </ul>
         </div>
-        <div>
-          <div style={{ fontSize: 19, fontWeight: 800, color: "#111827", lineHeight: 1.2 }}>
-            DocFill
-          </div>
-          <div style={{ fontSize: 12.5, color: "#64748b" }}>Document: Fill and Deliver</div>
-        </div>
-      </div>
+      </aside>
 
-      {children}
+      <main className="auth-form-panel">
+        <div className="auth-form-slot">{children}</div>
+      </main>
     </div>
   );
 }

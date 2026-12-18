@@ -1,29 +1,36 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
-import { PageHeader } from "../../app/PageHeader";
+import { FloatingNotification } from "../../shared/ui";
 import { deleteDraft, listDrafts, renameDraft } from "../document-filling/api";
 import type { DraftSummary } from "../document-filling/types";
-import { listTemplates, uploadTemplate } from "../template-authoring/api";
+import { deleteTemplate, listTemplates, renameTemplate, uploadTemplate } from "../template-authoring/api";
 import type { TemplateSummary } from "../template-authoring/formGeneration";
+import { LibraryEntryItem, templateStatusLabel, templateStatusTone } from "./LibraryEntryItem";
+import { AddEntryButton, PersonalDocumentsBar } from "./PersonalDocumentsBar";
+import { SortControls } from "./SortControls";
+import { templatePreviewPath } from "./api";
+import { DEFAULT_SORT, recordAccess, sortLibraryEntries } from "./librarySort";
+import "./library.css";
 
-const STATUS_LABELS: Record<TemplateSummary["status"], string> = {
-  draft: "Đang cấu hình",
-  published: "Đã xuất bản",
-  archived: "Đã lưu trữ",
-};
+type RenameTarget =
+  | { kind: "draft"; id: number }
+  | { kind: "template"; id: number };
 
 /** Template library (UC-A05) and the way back into a saved Draft (UC-A06 step 5). */
 export function LibraryPage() {
   const navigate = useNavigate();
-  const personalFileInput = useRef<HTMLInputElement>(null);
+  const addDocumentInput = useRef<HTMLInputElement>(null);
   const [templates, setTemplates] = useState<TemplateSummary[] | null>(null);
   const [drafts, setDrafts] = useState<DraftSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [editingDraftId, setEditingDraftId] = useState<number | null>(null);
+  const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
+  const [renamingTitle, setRenamingTitle] = useState("");
   const [editingTitle, setEditingTitle] = useState("");
   const [busyDraftId, setBusyDraftId] = useState<number | null>(null);
+  const [busyTemplateId, setBusyTemplateId] = useState<number | null>(null);
   const [importingPersonalDoc, setImportingPersonalDoc] = useState(false);
+  const [templateSort, setTemplateSort] = useState(DEFAULT_SORT);
 
   useEffect(() => {
     let active = true;
@@ -41,40 +48,61 @@ export function LibraryPage() {
     };
   }, []);
 
-  function startRename(draft: DraftSummary) {
+  function startRename(kind: "draft" | "template", id: number, currentTitle: string) {
     setError(null);
-    setEditingDraftId(draft.id);
-    setEditingTitle(draft.title);
+    setRenameTarget({ kind, id });
+    setRenamingTitle(currentTitle);
+    setEditingTitle(currentTitle);
   }
 
   function cancelRename() {
-    setEditingDraftId(null);
+    setRenameTarget(null);
+    setRenamingTitle("");
     setEditingTitle("");
   }
 
-  async function submitRename(draft: DraftSummary) {
+  async function submitRename() {
+    if (!renameTarget) return;
     const trimmed = editingTitle.trim();
     if (!trimmed) {
-      setError("Tên bản nháp không được để trống.");
+      setError("Tên tài liệu không được để trống.");
       return;
     }
-    setBusyDraftId(draft.id);
     setError(null);
+    if (renameTarget.kind === "draft") {
+      const draft = drafts?.find((item) => item.id === renameTarget.id);
+      if (!draft) return;
+      setBusyDraftId(draft.id);
+      try {
+        const updated = await renameDraft(draft.id, trimmed, draft.version);
+        setDrafts((current) =>
+          current ? current.map((item) => (item.id === draft.id ? updated : item)) : current,
+        );
+        cancelRename();
+      } catch (cause: unknown) {
+        setError(cause instanceof Error ? cause.message : "Không thể đổi tên bản nháp.");
+      } finally {
+        setBusyDraftId(null);
+      }
+      return;
+    }
+    const template = templates?.find((item) => item.id === renameTarget.id);
+    if (!template) return;
+    setBusyTemplateId(template.id);
     try {
-      const updated = await renameDraft(draft.id, trimmed, draft.version);
-      setDrafts((current) =>
-        current ? current.map((item) => (item.id === draft.id ? updated : item)) : current,
+      const updated = await renameTemplate(template.id, trimmed);
+      setTemplates((current) =>
+        current ? current.map((item) => (item.id === template.id ? updated : item)) : current,
       );
-      setEditingDraftId(null);
-      setEditingTitle("");
+      cancelRename();
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Không thể đổi tên bản nháp.");
+      setError(cause instanceof Error ? cause.message : "Không thể đổi tên mẫu biểu.");
     } finally {
-      setBusyDraftId(null);
+      setBusyTemplateId(null);
     }
   }
 
-  async function handleDelete(draft: DraftSummary) {
+  async function handleDeleteDraft(draft: DraftSummary) {
     if (!window.confirm(`Xóa bản nháp "${draft.title}"?`)) {
       return;
     }
@@ -82,16 +110,35 @@ export function LibraryPage() {
     setError(null);
     try {
       await deleteDraft(draft.id);
-      setDrafts((current) =>
-        current ? current.filter((item) => item.id !== draft.id) : current,
-      );
-      if (editingDraftId === draft.id) {
+      setDrafts((current) => (current ? current.filter((item) => item.id !== draft.id) : current));
+      if (renameTarget?.kind === "draft" && renameTarget.id === draft.id) {
         cancelRename();
       }
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : "Không thể xóa bản nháp.");
     } finally {
       setBusyDraftId(null);
+    }
+  }
+
+  async function handleDeleteTemplate(template: TemplateSummary) {
+    if (!window.confirm(`Xóa mẫu biểu "${template.name}"?`)) {
+      return;
+    }
+    setBusyTemplateId(template.id);
+    setError(null);
+    try {
+      await deleteTemplate(template.id);
+      setTemplates((current) =>
+        current ? current.filter((item) => item.id !== template.id) : current,
+      );
+      if (renameTarget?.kind === "template" && renameTarget.id === template.id) {
+        cancelRename();
+      }
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : "Không thể xóa mẫu biểu.");
+    } finally {
+      setBusyTemplateId(null);
     }
   }
 
@@ -110,134 +157,144 @@ export function LibraryPage() {
     }
   }
 
+  function openAddDocumentPicker() {
+    addDocumentInput.current?.click();
+  }
+
+  const renameBusy =
+    renameTarget?.kind === "draft" ? busyDraftId === renameTarget.id : busyTemplateId === renameTarget?.id;
+
+  const sortedTemplates = useMemo(
+    () =>
+      templates
+        ? sortLibraryEntries(
+            templates.map((template) => ({
+              ...template,
+              title: template.name,
+              createdAt: template.created_at,
+              updatedAt: template.updated_at ?? template.created_at,
+            })),
+            templateSort,
+            "template",
+          )
+        : null,
+    [templates, templateSort],
+  );
+
   return (
     <>
-      <PageHeader
-        title="Thư viện biểu mẫu"
-        right={
-          <Link className="app-btn app-btn-primary" to="/app/forms/new">
-            Tạo mẫu biểu
-          </Link>
-        }
+      <FloatingNotification
+        message={error}
+        intent="error"
+        onDismiss={() => setError(null)}
       />
-      {error && (
-        <p className="pa04-message" role="alert">
-          {error}
-        </p>
+      <input
+        ref={addDocumentInput}
+        type="file"
+        accept=".docx"
+        aria-label="Chọn tệp DOCX cá nhân"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void handlePersonalImport(file);
+        }}
+      />
+
+      <PersonalDocumentsBar
+        drafts={drafts}
+        busyDraftId={busyDraftId}
+        onAddClick={openAddDocumentPicker}
+        onRename={(draft) => startRename("draft", draft.id, draft.title)}
+        onDelete={(draft) => void handleDeleteDraft(draft)}
+      />
+
+      {renameTarget && (
+        <form
+          className="lib-rename-bar lib-rename-form"
+          aria-label={`Đổi tên ${renameTarget.kind === "draft" ? "bản nháp" : "mẫu biểu"} ${renamingTitle}`}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitRename();
+          }}
+        >
+          <input
+            aria-label="Tên mới"
+            value={editingTitle}
+            onChange={(event) => setEditingTitle(event.target.value)}
+            disabled={renameBusy}
+          />
+          <button
+            type="submit"
+            className="app-btn app-btn-primary"
+            disabled={renameBusy || !editingTitle.trim()}
+          >
+            Lưu
+          </button>
+          <button
+            type="button"
+            className="app-btn app-btn-secondary"
+            onClick={cancelRename}
+            disabled={renameBusy}
+          >
+            Hủy
+          </button>
+        </form>
       )}
-      <div className="pa04-library-grid">
-        <section className="pa04-card pa04-library-panel">
-          <h2>Mẫu biểu</h2>
-          {!templates && !error && <p className="pa04-help">Đang tải…</p>}
-          {templates?.length === 0 && <p className="pa04-help">Chưa có Mẫu biểu nào.</p>}
-          <ul>
-            {templates?.map((template) => (
-              <li key={template.id}>
-                <Link to={`/app/forms/${template.id}`}>{template.name}</Link>
-                <span>
-                  {STATUS_LABELS[template.status]} · v{template.version}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section className="pa04-card pa04-library-panel">
-          <div className="pa04-panel-heading">
-            <h2>Bản nháp cá nhân</h2>
-            <button
-              type="button"
-              className="app-btn app-btn-secondary"
-              disabled={importingPersonalDoc}
-              onClick={() => personalFileInput.current?.click()}
-            >
-              {importingPersonalDoc ? "Đang phân tích…" : "Import DOCX cá nhân"}
-            </button>
-            <input
-              ref={personalFileInput}
-              type="file"
-              accept=".docx"
-              aria-label="Chọn tệp DOCX cá nhân"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (file) void handlePersonalImport(file);
-              }}
+
+      <section className="lib-section lib-forms-section" aria-labelledby="lib-forms-heading">
+        <header className="lib-section-header">
+          <h2 id="lib-forms-heading" className="lib-section-title">
+            Mẫu biểu
+          </h2>
+          <SortControls listLabel="mẫu biểu" value={templateSort} onChange={setTemplateSort} />
+        </header>
+        {!templates && !error && <p className="app-muted">Đang tải…</p>}
+        <div className="lib-forms-grid" role="list" aria-label="Mẫu biểu">
+          <div className="lib-forms-grid-item" role="listitem">
+            <AddEntryButton
+              to="/app/forms/new"
+              title="Thêm mẫu biểu"
+              hint="Tải DOCX hoặc tạo từ Preset"
             />
           </div>
-          {!drafts && !error && <p className="pa04-help">Đang tải…</p>}
-          {drafts?.length === 0 && (
-            <p className="pa04-help">Chưa có Bản nháp. Hãy mở một Mẫu biểu đã xuất bản để tạo.</p>
-          )}
-          <ul>
-            {drafts?.map((draft) => {
-              const isEditing = editingDraftId === draft.id;
-              const isBusy = busyDraftId === draft.id;
-              return (
-                <li key={draft.id}>
-                  {isEditing ? (
-                    <form
-                      className="pa04-actions"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void submitRename(draft);
-                      }}
-                    >
-                      <input
-                        aria-label="Tên bản nháp mới"
-                        value={editingTitle}
-                        onChange={(event) => setEditingTitle(event.target.value)}
-                        disabled={isBusy}
-                      />
-                      <button
-                        type="submit"
-                        className="app-btn app-btn-primary"
-                        disabled={isBusy || !editingTitle.trim()}
-                      >
-                        Lưu
-                      </button>
-                      <button
-                        type="button"
-                        className="app-btn app-btn-secondary"
-                        onClick={cancelRename}
-                        disabled={isBusy}
-                      >
-                        Hủy
-                      </button>
-                    </form>
-                  ) : (
-                    <>
-                      <Link to={`/app/drafts/${draft.id}`}>{draft.title}</Link>
-                      <span>
-                        {draft.template_name} · v{draft.version} ·{" "}
-                        {new Date(draft.updated_at).toLocaleString("vi-VN")}
-                      </span>
-                      <div className="pa04-actions">
-                        <button
-                          type="button"
-                          className="app-btn app-btn-secondary"
-                          onClick={() => startRename(draft)}
-                          disabled={isBusy}
-                        >
-                          Đổi tên
-                        </button>
-                        <button
-                          type="button"
-                          className="app-btn app-btn-secondary"
-                          onClick={() => void handleDelete(draft)}
-                          disabled={isBusy}
-                        >
-                          Xóa
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      </div>
+          {sortedTemplates?.map((template) => (
+            <div className="lib-forms-grid-item" role="listitem" key={template.id}>
+              <LibraryEntryItem
+                to={`/app/forms/${template.id}`}
+                title={template.name}
+                statusLabel={templateStatusLabel(template.status)}
+                statusTone={templateStatusTone(template.status)}
+                updatedAt={template.updated_at ?? template.created_at}
+                previewPath={templatePreviewPath(template.id)}
+                previewKindLabel="Mẫu biểu"
+                onOpen={() => recordAccess("template", template.id)}
+                menuActions={[
+                  {
+                    label: "Đổi tên",
+                    onSelect: () => startRename("template", template.id, template.name),
+                    disabled: busyTemplateId === template.id,
+                  },
+                  {
+                    label: "Xóa",
+                    onSelect: () => void handleDeleteTemplate(template),
+                    disabled: busyTemplateId === template.id,
+                    danger: true,
+                  },
+                ]}
+              />
+            </div>
+          ))}
+        </div>
+        {templates?.length === 0 && (
+          <p className="app-muted">Chưa có Mẫu biểu nào. Chọn “Thêm mẫu biểu” để tạo mới.</p>
+        )}
+      </section>
+      {importingPersonalDoc && (
+        <p className="app-muted" role="status">
+          Đang phân tích tài liệu DOCX…
+        </p>
+      )}
     </>
   );
 }

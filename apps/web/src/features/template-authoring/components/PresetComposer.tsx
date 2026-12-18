@@ -127,7 +127,6 @@ export function PresetComposer({
         <>
           <section className="composer-block">
             <h2>Thông tin cơ quan và người ký</h2>
-            <p className="composer-help">In cố định ở đầu văn bản. Để trống nếu người điền sẽ nhập.</p>
             <div className="composer-grid">
               {(documentType?.org_constants ?? []).map((constant) => (
                 <label
@@ -196,7 +195,6 @@ export function PresetComposer({
 
           <section className="composer-block">
             <h2>Thành phần mở đầu và chân trang</h2>
-            <p className="composer-help">Chọn thành phần nào có mặt, và ai được điền nội dung đó.</p>
             <div className="composer-grid">
               {(Object.keys(TOGGLE_LABELS) as Array<keyof typeof TOGGLE_LABELS>).map((key) => (
                 <ToggleEditor
@@ -239,7 +237,6 @@ export function PresetComposer({
 
       <section className="composer-block">
         <h2>Cấu trúc phần nội dung</h2>
-        <p className="composer-help">Mỗi mục là một đề mục. Trường con là chỗ người điền nhập trong văn bản.</p>
         <label className="composer-field composer-field-narrow">
             Kiểu đề mục
             <select
@@ -360,7 +357,6 @@ export function PresetComposer({
               <span>{rule.description}</span>
             </p>
           ))}
-          <p className="composer-help">Độ dài và hướng dẫn của từng trường nằm trên thẻ mục. Quy tắc thể thức của preset được giữ nguyên.</p>
         </div>
       </details>
     </div>

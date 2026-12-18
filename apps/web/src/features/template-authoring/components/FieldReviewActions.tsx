@@ -16,20 +16,20 @@ export function FieldReviewActions({
       : null;
 
   return (
-    <div className="pa04-review-actions" role="group" aria-label="Duyệt Field đang chọn">
+    <div className="doc-review-actions" role="group" aria-label="Duyệt Field đang chọn">
       <button
         type="button"
-        className={field.status === "accepted" ? "pa04-secondary" : "pa04-primary"}
+        className={field.status === "accepted" ? "doc-secondary" : "doc-primary"}
         disabled={disabled || approvalHint !== null}
         aria-pressed={field.status === "accepted"}
-        aria-describedby={approvalHint ? "pa04-approval-hint" : undefined}
+        aria-describedby={approvalHint ? "doc-approval-hint" : undefined}
         onClick={() => field.status !== "accepted" && onReview("accepted")}
       >
         Duyệt Field
       </button>
       <button
         type="button"
-        className="pa04-secondary"
+        className="doc-secondary"
         disabled={disabled}
         aria-pressed={field.status === "rejected"}
         onClick={() => field.status !== "rejected" && onReview("rejected")}
@@ -39,14 +39,14 @@ export function FieldReviewActions({
       {field.status !== "proposed" && (
         <button
           type="button"
-          className="pa04-review-reset"
+          className="doc-review-reset"
           disabled={disabled}
           onClick={() => onReview("proposed")}
         >
           Đưa về chờ duyệt
         </button>
       )}
-      {approvalHint && <p id="pa04-approval-hint" className="pa04-help">{approvalHint}</p>}
+      {approvalHint && <p id="doc-approval-hint" className="doc-status-note">{approvalHint}</p>}
     </div>
   );
 }

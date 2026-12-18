@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 
 import { ForgotPasswordPage } from "../features/auth/ForgotPasswordPage";
@@ -7,11 +7,6 @@ import { RequireAuth } from "../features/auth/RequireAuth";
 import { SignUpPage } from "../features/auth/SignUpPage";
 import { useAuth } from "../features/auth/useAuth";
 import { AppShell } from "./AppShell";
-
-const PrototypeApp = lazy(async () => {
-  const module = await import("../prototype/PrototypeApp");
-  return { default: module.PrototypeApp };
-});
 
 function LegacyDocumentRoute({ section }: { section: "forms" | "drafts" }) {
   const { id } = useParams();
@@ -50,7 +45,6 @@ export function AppRoutes() {
         <Route path="/templates/import" element={<Navigate to="/app/forms/new" replace />} />
         <Route path="/templates/:id" element={<LegacyDocumentRoute section="forms" />} />
         <Route path="/drafts/:id" element={<LegacyDocumentRoute section="drafts" />} />
-        <Route path="/prototype" element={<PrototypeApp />} />
         <Route
           path="/app/*"
           element={

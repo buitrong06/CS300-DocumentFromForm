@@ -31,7 +31,7 @@ export function FieldEditor({
     field.options.map((option) => option.label).join("\n"),
   );
   return (
-    <div className="pa04-form-grid">
+    <div className="doc-form-grid">
       <label>
         Nhãn Field
         <input disabled={disabled} value={field.label} onChange={(event) => onChange({ label: event.target.value })} />
@@ -131,7 +131,7 @@ export function FieldEditor({
           </select>
         </label>
       )}
-      <label className="pa04-check-label">
+      <label className="doc-check-label">
         <input
           disabled={disabled}
           checked={field.rules.required}
@@ -140,10 +140,10 @@ export function FieldEditor({
         />
         Bắt buộc
       </label>
-      <details className="pa04-binding-picker">
+      <details className="doc-binding-picker">
         <summary>Nâng cao ({field.occurrences.length} Binding · Gộp · Xóa)</summary>
-        <div className="pa04-advanced-body">
-          <div className="pa04-bindings">
+        <div className="doc-advanced-body">
+          <div className="doc-bindings">
             <strong>{field.occurrences.length} Binding</strong>
             <ul>
               {field.occurrences.map((binding, index) => (
@@ -169,18 +169,15 @@ export function FieldEditor({
                   </option>
                 ))}
               </select>
-              <small className="pa04-help">
-                Các vị trí trong cùng một đoạn được nối thành một vùng liền (ví dụ “ngày … tháng … năm …”).
-              </small>
             </label>
           )}
           {!disabled && (
-            <button type="button" className="pa04-danger-btn" onClick={onDelete}>
+            <button type="button" className="doc-danger-btn" onClick={onDelete}>
               Xóa Field
             </button>
           )}
-          <p className="pa04-help">
-            {Math.round(field.confidence * 100)}% confidence · nguồn: {field.methods.join(", ")}
+          <p className="doc-status-note">
+            {Math.round(field.confidence * 100)}% confidence - nguồn: {field.methods.join(", ")}
           </p>
         </div>
       </details>

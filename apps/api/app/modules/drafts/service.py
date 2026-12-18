@@ -214,6 +214,7 @@ def list_personal_drafts(db: Session, owner_id: int) -> list[DraftSummary]:
                 template_name=template_name,
                 title=draft.title,
                 version=draft.version,
+                created_at=draft.created_at,
                 updated_at=draft.updated_at,
             )
             for draft, template_name in rows
@@ -406,6 +407,7 @@ def rename_personal_draft(
             template_name=template_name,
             title=draft.title,
             version=draft.version,
+            created_at=draft.created_at,
             updated_at=draft.updated_at,
         )
 

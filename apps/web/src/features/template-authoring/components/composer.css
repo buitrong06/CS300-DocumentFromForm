@@ -1,5 +1,5 @@
 /* Composer form language, aligned with the feat/new-ui shell:
-   white cards, #d6deed borders, stacked labels, violet #4f38c7 focus. */
+   white cards, var(--border-default) borders, stacked labels, violet var(--brand-primary) focus. */
 
 .preset-composer {
   display: flex;
@@ -19,18 +19,10 @@
 
 .composer-block h2 {
   margin: 0;
-  color: #111827;
+  color: var(--text-primary);
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.01em;
-}
-
-.composer-help {
-  margin: 4px 0 14px;
-  color: #64748b;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.45;
 }
 
 .composer-grid {
@@ -73,10 +65,10 @@
   width: 100%;
   min-height: 38px;
   padding: 8px 12px;
-  border: 1px solid #d6deed;
+  border: 1px solid var(--border-default);
   border-radius: 9px;
   background: #fff;
-  color: #111827;
+  color: var(--text-primary);
   font: inherit;
   font-size: 14px;
   font-weight: 400;
@@ -100,7 +92,7 @@
 .composer-field select:focus,
 .composer-field textarea:focus {
   outline: none;
-  border-color: #4f38c7;
+  border-color: var(--brand-primary);
   box-shadow: 0 0 0 3px rgb(79 56 199 / 12%);
 }
 
@@ -142,7 +134,7 @@
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: #4f38c7;
+  accent-color: var(--brand-primary);
 }
 
 .composer-sections {
@@ -170,7 +162,7 @@
 }
 
 .composer-section-index {
-  color: #4f38c7;
+  color: var(--brand-primary);
   font-size: 13px;
   font-weight: 700;
 }
@@ -180,7 +172,7 @@
   flex-direction: column;
   gap: 12px;
   padding: 14px;
-  border: 1px solid #d6deed;
+  border: 1px solid var(--border-default);
   border-radius: 10px;
   background: #fff;
 }
@@ -203,12 +195,12 @@
   justify-content: center;
   min-height: 32px;
   padding: 0 12px;
-  border: 1px solid #d6deed;
+  border: 1px solid var(--border-default);
   border-radius: 8px;
   background: #fff;
-  color: #111827;
+  color: var(--text-primary);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -246,7 +238,7 @@
   border: 1px dashed #c4b5fd;
   border-radius: 10px;
   background: #faf8ff;
-  color: #4f38c7;
+  color: var(--brand-primary);
   font: inherit;
   font-size: 13.5px;
   font-weight: 650;
@@ -264,7 +256,7 @@
 
 .composer-rules summary {
   cursor: pointer;
-  color: #4f38c7;
+  color: var(--brand-primary);
   font-size: 13.5px;
   font-weight: 650;
 }

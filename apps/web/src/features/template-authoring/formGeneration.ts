@@ -99,6 +99,8 @@ export interface TemplateSummary {
   source_type: "preset" | "uploaded_docx";
   created_at: string;
   published_at: string | null;
+  /** Newest of the template's drafts, its publish time, or its creation time. */
+  updated_at: string;
 }
 
 export type ContentCheck = Pick<ValidationResult, "checked_field_keys" | "findings" | "gate">;

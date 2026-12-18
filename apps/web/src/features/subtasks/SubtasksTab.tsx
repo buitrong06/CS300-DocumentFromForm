@@ -135,10 +135,14 @@ export function SubtasksTab({ taskId, parentAssignmentId, canCreate }: SubtasksT
             >
               <div>
                 <strong>{subtask.title}</strong>
-                <div style={{ fontSize: 13, color: "#475569" }}>
-                  Không gian: {subtask.workspace_name} · Trạng thái:{" "}
-                  {subtask.status === "active" ? "Đang hoạt động" : "Đã hủy"}
-                  {subtask.due_at ? ` · Hạn: ${new Date(subtask.due_at).toLocaleString("vi-VN")}` : ""}
+                <div style={{ fontSize: 13.5, color: "var(--text-muted)", display: "flex", flexWrap: "wrap", gap: "4px 16px" }}>
+                  <span>Không gian: {subtask.workspace_name}</span>
+                  <span>
+                    Trạng thái: {subtask.status === "active" ? "Đang hoạt động" : "Đã hủy"}
+                  </span>
+                  {subtask.due_at && (
+                    <span>Hạn: {new Date(subtask.due_at).toLocaleString("vi-VN")}</span>
+                  )}
                 </div>
               </div>
               <Link className="app-btn app-btn-secondary" to={`/app/tasks/${subtask.id}`}>Mở việc con</Link>

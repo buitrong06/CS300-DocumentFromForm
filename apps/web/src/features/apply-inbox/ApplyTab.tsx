@@ -73,17 +73,13 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
   return (
     <section className="ai-apply" aria-label="Tích hợp kết quả">
       <h2>Tích hợp kết quả</h2>
-      <p className="app-section-help">
-        Chọn giá trị từ các bài nộp đã được duyệt và áp dụng thủ công vào bản nháp đích. Hệ thống
-        không tự động cập nhật bản nháp khi một bài nộp được duyệt.
-      </p>
 
       {error && (
         <p className="tsk-alert-notice" role="alert">
           {error}
         </p>
       )}
-      {!options && !error && <p className="app-section-help">Đang tải…</p>}
+      {!options && !error && <p className="app-muted">Đang tải…</p>}
 
       {options?.mode === "root_assigner" && (
         <div className="app-card ai-apply-target">
@@ -117,15 +113,15 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
       )}
 
       {options?.mode === "parent_assignee" && target && (
-        <p className="app-section-help">Bản nháp đích: bản nháp của bạn cho công việc này (v{target.version}).</p>
+        <p className="app-muted">Bản nháp đích: bản nháp của bạn cho công việc này (v{target.version}).</p>
       )}
 
       {options && !target && options.mode === "root_assigner" && (
-        <p className="app-section-help">Hãy chọn hoặc tạo một bản nháp cá nhân để xem các giá trị có thể áp dụng.</p>
+        <p className="app-muted">Hãy chọn hoặc tạo một bản nháp cá nhân để xem các giá trị có thể áp dụng.</p>
       )}
 
       {options && target && options.fields.length === 0 && (
-        <p className="app-section-help">Chưa có bài nộp đã duyệt nào có giá trị để tích hợp.</p>
+        <p className="app-muted">Chưa có bài nộp đã duyệt nào có giá trị để tích hợp.</p>
       )}
 
       {options &&

@@ -1,5 +1,5 @@
-import { lazy, Suspense } from "react";
-import { Link, matchPath, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { matchPath, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { PageHeader } from "./PageHeader";
 import { Sidebar } from "./Sidebar";
 import { OverviewScreen } from "./screens/OverviewScreen";
@@ -94,72 +94,40 @@ function TaskPage() {
 }
 
 interface PageMeta {
-  breadcrumb: string;
   title: string;
   sub?: string;
 }
 
 const META_BY_PATH: Record<string, PageMeta> = {
-  "/app": { breadcrumb: "Workspace / Tổng quan", title: "Tổng quan" },
-  "/app/overview": { breadcrumb: "Workspace / Tổng quan", title: "Tổng quan" },
-  "/app/workspaces": {
-    breadcrumb: "Không gian làm việc",
-    title: "Không gian làm việc",
-    sub: "Quản lý Workspace, thành viên và công việc được giao.",
-  },
-  "/app/tasks": {
-    breadcrumb: "Công việc / Việc của tôi",
-    title: "Việc của tôi",
-    sub: "Theo dõi các công việc được giao và tiến độ nộp bài.",
-  },
-  "/app/tasks/assign": {
-    breadcrumb: "Công việc / Giao việc",
-    title: "Giao việc",
-    sub: "Gửi biểu mẫu kèm bộ tài liệu cho người nhận.",
-  },
-  "/app/presets/import": {
-    breadcrumb: "Workspace / Preset / Import",
-    title: "Import preset",
-    sub: "Đọc định dạng từ DOCX mẫu, kiểm tra từng giá trị rồi lưu vào thư viện.",
-  },
-  "/app/presets": {
-    breadcrumb: "Workspace / Preset",
-    title: "Thư viện preset",
-    sub: "Quy chuẩn định dạng để tạo mẫu và dựng file xuất.",
-  },
-  "/app/inbox": {
-    breadcrumb: "Thông báo",
-    title: "Thông báo",
-    sub: "Cập nhật giao việc, bài nộp, duyệt, hủy việc và thảo luận.",
-  },
-  "/app/profile": {
-    breadcrumb: "Tài khoản / Hồ sơ",
-    title: "Hồ sơ cá nhân",
-    sub: "Quản lý thông tin tài khoản và workspace.",
-  },
+  "/app": { title: "Tổng quan" },
+  "/app/overview": { title: "Tổng quan" },
+  "/app/forms": { title: "Thư viện tài liệu" },
+  "/app/workspaces": { title: "Không gian làm việc" },
+  "/app/tasks": { title: "Việc của tôi" },
+  "/app/tasks/assign": { title: "Giao việc" },
+  "/app/presets/import": { title: "Import preset" },
+  "/app/presets": { title: "Thư viện preset" },
+  "/app/inbox": { title: "Thông báo" },
+  "/app/profile": { title: "Hồ sơ cá nhân" },
 };
 
 function resolvePageMeta(pathname: string): PageMeta {
   if (META_BY_PATH[pathname]) return META_BY_PATH[pathname];
   if (matchPath("/app/presets/:presetId", pathname)) {
-    return {
-      breadcrumb: "Workspace / Preset / Chi tiết",
-      title: "Chi tiết preset",
-      sub: "Quy cách trang, kiểu chữ, loại văn bản và bản xem trước trước khi tạo mẫu.",
-    };
+    return { title: "Chi tiết preset" };
   }
   if (matchPath("/app/workspaces/:workspaceId/tasks/new", pathname)) {
-    return { breadcrumb: "Không gian làm việc / Giao việc", title: "Giao việc mới" };
+    return { title: "Giao việc mới" };
   }
   if (matchPath("/app/workspaces/:workspaceId", pathname)) {
-    return { breadcrumb: "Không gian làm việc / Chi tiết", title: "Chi tiết Workspace" };
+    return { title: "Chi tiết Workspace" };
   }
   if (matchPath("/app/team", pathname)) return META_BY_PATH["/app/workspaces"];
   if (matchPath("/app/tasks/:taskId/submissions/:submissionId", pathname)) {
-    return { breadcrumb: "Công việc / Bài nộp", title: "Chi tiết bài nộp" };
+    return { title: "Chi tiết bài nộp" };
   }
   if (matchPath("/app/tasks/:taskId", pathname)) {
-    return { breadcrumb: "Công việc / Chi tiết", title: "Chi tiết công việc" };
+    return { title: "Chi tiết công việc" };
   }
   return META_BY_PATH["/app/overview"];
 }
@@ -167,32 +135,74 @@ function resolvePageMeta(pathname: string): PageMeta {
 // The form pages (template authoring and Draft editing) render their own
 // PageHeader because their title and actions come from page state, not route meta.
 function pageOwnsHeader(pathname: string): boolean {
-  return Boolean(matchPath("/app/forms/*", pathname) || matchPath("/app/drafts/:id", pathname));
+  return Boolean(matchPath("/app/forms/:templateId", pathname) || matchPath("/app/drafts/:id", pathname));
 }
 
 export function AppShell() {
   const { pathname } = useLocation();
   const { user } = useAuth();
+  const [profileOpen, setProfileOpen] = useState(false);
   const meta = resolvePageMeta(pathname);
   const avatarInitials = userInitials(user?.display_name);
-  const avatarTitle = user?.display_name ? `${user.display_name} · Hồ sơ cá nhân` : "Hồ sơ cá nhân";
+  const avatarTitle = user?.display_name ? `${user.display_name} - Hồ sơ cá nhân` : "Hồ sơ cá nhân";
+  const editorRoute = pageOwnsHeader(pathname);
+
+  useEffect(() => {
+    if (!profileOpen) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setProfileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [profileOpen]);
 
   return (
-    <div className="app-shell" lang="vi">
+    <div className={`app-shell${editorRoute ? " is-editor-route" : ""}`} lang="vi">
       <Sidebar />
 
       <main className="app-main">
-        {!pageOwnsHeader(pathname) && (
+        {!editorRoute && (
           <PageHeader
-            breadcrumb={meta.breadcrumb}
             title={meta.title}
             sub={meta.sub}
             right={
-              <Link to="/app/profile" className="app-avatar" title={avatarTitle}>
-                {avatarInitials}
-              </Link>
+              <button
+                type="button"
+                className="app-avatar-link"
+                aria-haspopup="dialog"
+                aria-expanded={profileOpen}
+                title={avatarTitle}
+                onClick={() => setProfileOpen((open) => !open)}
+              >
+                <span className="app-avatar">{avatarInitials}</span>
+                {user?.display_name && <span className="app-avatar-name">{user.display_name}</span>}
+              </button>
             }
           />
+        )}
+
+        {profileOpen && (
+          <>
+            <div
+              className="app-profile-backdrop"
+              aria-hidden="true"
+              onMouseDown={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setProfileOpen(false);
+              }}
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setProfileOpen(false);
+              }}
+            />
+            <div className="app-profile-popover" role="dialog" aria-label="Hồ sơ cá nhân">
+              <ProfileScreen compact onClose={() => setProfileOpen(false)} />
+            </div>
+          </>
         )}
 
         <div className="app-page-body">

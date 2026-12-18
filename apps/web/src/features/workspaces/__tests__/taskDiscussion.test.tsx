@@ -68,7 +68,7 @@ describe("UC-B07 discussion", () => {
       <MemoryRouter initialEntries={[route]}><TaskDiscussion {...props} canViewDiscussion /></MemoryRouter>,
     );
     const channel = view.element<HTMLSelectElement>("select");
-    expect(channel.selectedOptions[0].textContent).toBe("Riêng · Phân công của tôi");
+    expect(channel.selectedOptions[0].textContent).toBe("Riêng: Phân công của tôi");
     expect(channel.value).toBe("40");
     await view.render(
       <MemoryRouter initialEntries={[route]}><TaskDiscussion {...props} canViewDiscussion={false} /></MemoryRouter>,

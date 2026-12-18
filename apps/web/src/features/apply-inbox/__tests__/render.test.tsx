@@ -98,6 +98,6 @@ describe("InboxPage and ApplyTab shells", () => {
     const html = renderToString(<ApplyTab taskId={9} />);
 
     expect(html).toContain("Tích hợp kết quả");
-    expect(html).toContain("không tự động");
+    expect(html).toContain("Đang tải…");
   });
 });

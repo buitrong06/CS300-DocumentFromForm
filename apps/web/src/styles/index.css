@@ -1,5 +1,7 @@
 /* Single stylesheet entry for the web app — imported once in src/main.tsx.
-   Order matters: base defaults, then the /app shell, then the form screens. */
+   Order matters: tokens first, then base defaults, app shell, form screens, shared UI. */
+@import "./tokens.css";
 @import "./base.css";
 @import "./app.css";
 @import "./forms.css";
+@import "../shared/ui/shared-ui.css";

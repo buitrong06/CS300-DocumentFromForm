@@ -117,7 +117,7 @@ describe("TemplateImportPage", () => {
     expect(html).toContain("Tạo từ Preset");
     expect(html).toContain("Chọn tệp DOCX");
     expect(html).toContain("Không đối chiếu");
-    expect(html).toContain("Không bắt buộc");
+    expect(html).toContain("Đối chiếu thể thức");
   });
 
   it("opens the preset tab with the preset selected in the library", async () => {
@@ -172,36 +172,36 @@ describe("TemplateImportPage", () => {
 
     // State 1: field list + preview, no configuration, no highlight.
     expect(view.container.textContent).toContain("Field phát hiện");
-    expect(view.container.querySelector(".pa04-fields-panel")).not.toBeNull();
-    expect(view.container.querySelector(".pa04-source-preview")).not.toBeNull();
+    expect(view.container.querySelector(".doc-fields-panel")).not.toBeNull();
+    expect(view.container.querySelector(".doc-source-preview")).not.toBeNull();
     expect(view.container.textContent).not.toContain("Thiết lập Field");
-    expect(view.container.querySelector(".pa04-field-row.active")).toBeNull();
+    expect(view.container.querySelector(".doc-field-row.active")).toBeNull();
     expect(
-      view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-selecting"),
+      view.container.querySelector(".doc-authoring-grid")?.classList.contains("is-selecting"),
     ).toBe(true);
 
     // State 2: clicking an entry hides the field list and opens the field configuration.
-    await click(view.element<HTMLButtonElement>(".pa04-field-row"));
+    await click(view.element<HTMLButtonElement>(".doc-field-row"));
     expect(view.container.textContent).toContain("Thiết lập Field");
-    expect(view.container.querySelector(".pa04-field-editor")).not.toBeNull();
-    expect(view.container.querySelector(".pa04-fields-panel")).toBeNull();
+    expect(view.container.querySelector(".doc-field-editor")).not.toBeNull();
+    expect(view.container.querySelector(".doc-fields-panel")).toBeNull();
     expect(view.container.textContent).not.toContain("Field phát hiện");
     expect(
-      view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-configuring"),
+      view.container.querySelector(".doc-authoring-grid")?.classList.contains("is-configuring"),
     ).toBe(true);
     // The document preview stays visible in State 2.
-    expect(view.container.querySelector(".pa04-source-preview")).not.toBeNull();
+    expect(view.container.querySelector(".doc-source-preview")).not.toBeNull();
 
     // Back to State 1: configuration hides, field list returns, highlight is kept.
     await click(view.element<HTMLButtonElement>('button[aria-label="Quay lại danh sách Field"]'));
     expect(view.container.textContent).not.toContain("Thiết lập Field");
     expect(view.container.textContent).toContain("Field phát hiện");
-    expect(view.container.querySelector(".pa04-field-row.active")).not.toBeNull();
+    expect(view.container.querySelector(".doc-field-row.active")).not.toBeNull();
     expect(
-      view.container.querySelector('.pa04-field-row[aria-pressed="true"]'),
+      view.container.querySelector('.doc-field-row[aria-pressed="true"]'),
     ).not.toBeNull();
     expect(
-      view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-selecting"),
+      view.container.querySelector(".doc-authoring-grid")?.classList.contains("is-selecting"),
     ).toBe(true);
   });
 
@@ -224,17 +224,17 @@ describe("TemplateImportPage", () => {
     });
 
     expect(view.container.textContent).not.toContain("Thiết lập Field");
-    expect(view.container.querySelector(".pa04-fields-panel")).not.toBeNull();
+    expect(view.container.querySelector(".doc-fields-panel")).not.toBeNull();
 
     const marker = view.container.querySelector<HTMLElement>("[data-field-id]");
     expect(marker).not.toBeNull();
     await click(marker!);
 
     expect(view.container.textContent).toContain("Thiết lập Field");
-    expect(view.container.querySelector(".pa04-field-editor")).not.toBeNull();
-    expect(view.container.querySelector(".pa04-fields-panel")).toBeNull();
+    expect(view.container.querySelector(".doc-field-editor")).not.toBeNull();
+    expect(view.container.querySelector(".doc-fields-panel")).toBeNull();
     expect(
-      view.container.querySelector(".pa04-authoring-grid")?.classList.contains("is-configuring"),
+      view.container.querySelector(".doc-authoring-grid")?.classList.contains("is-configuring"),
     ).toBe(true);
   });
 
@@ -255,7 +255,7 @@ describe("TemplateImportPage", () => {
     });
 
     // Make the review dirty: open the field and accept it.
-    await click(view.element<HTMLButtonElement>(".pa04-field-row"));
+    await click(view.element<HTMLButtonElement>(".doc-field-row"));
     await click(view.button("Duyệt Field"));
     expect(view.container.textContent).toContain("Chưa lưu cấu hình");
 
@@ -285,7 +285,7 @@ describe("TemplateImportPage", () => {
       await Promise.resolve();
     });
 
-    await click(view.element<HTMLButtonElement>(".pa04-field-row"));
+    await click(view.element<HTMLButtonElement>(".doc-field-row"));
     await click(view.button("Duyệt Field"));
     await click(view.button("← Lưu và quay lại thư viện"));
     await act(async () => {
@@ -768,26 +768,26 @@ describe("TemplateImportPage", () => {
       await Promise.resolve();
     });
 
-    const grid = view.element(".pa04-authoring-grid");
+    const grid = view.element(".doc-authoring-grid");
     // Two-column State 1: field list + document preview, no configuration panel.
     expect(grid.classList.contains("is-selecting")).toBe(true);
     expect(grid.classList.contains("has-editor")).toBe(false);
-    expect(view.element(".pa04-fields-panel")).toBeTruthy();
-    expect(view.element(".pa04-source-preview")).toBeTruthy();
+    expect(view.element(".doc-fields-panel")).toBeTruthy();
+    expect(view.element(".doc-source-preview")).toBeTruthy();
 
     // Filter pills filter visible candidates cleanly
     await click(view.button("Đã duyệt (1)"));
-    expect(view.container.querySelectorAll(".pa04-field-row")).toHaveLength(1);
-    expect(view.container.querySelector(".pa04-field-row")?.textContent).toContain("Nơi nhận");
+    expect(view.container.querySelectorAll(".doc-field-row")).toHaveLength(1);
+    expect(view.container.querySelector(".doc-field-row")?.textContent).toContain("Nơi nhận");
 
     await click(view.button("Tất cả (2)"));
-    expect(view.container.querySelectorAll(".pa04-field-row")).toHaveLength(2);
+    expect(view.container.querySelectorAll(".doc-field-row")).toHaveLength(2);
 
     // Clicking a detected field row swaps to State 2: preview + configuration panel.
-    await click(view.element<HTMLButtonElement>(".pa04-field-row"));
+    await click(view.element<HTMLButtonElement>(".doc-field-row"));
     expect(grid.classList.contains("is-configuring")).toBe(true);
     expect(view.container.textContent).toContain("Thiết lập Field");
-    expect(view.container.querySelector(".pa04-fields-panel")).toBeNull();
+    expect(view.container.querySelector(".doc-fields-panel")).toBeNull();
     expect(view.container.textContent).not.toContain("Field phát hiện");
 
     // The manual-add footer button returns to State 2 with the manual editor open.
@@ -842,6 +842,7 @@ describe("TemplateImportPage", () => {
     });
 
     expect(view.container.textContent).toContain("Đối chiếu thể thức");
+    await click(view.element<HTMLButtonElement>('[role="tab"]:nth-child(2)'));
     expect(view.container.textContent).toContain("Lề trên là 12.7 mm, preset yêu cầu 20 mm.");
     await click(view.button("Chuẩn hóa khổ giấy và phông mặc định"));
     await act(async () => {
@@ -888,6 +889,7 @@ describe("TemplateImportPage", () => {
     });
 
     expect(view.container.textContent).toContain("Đối chiếu thể thức");
+    await click(view.element<HTMLButtonElement>('[role="tab"]:nth-child(2)'));
     expect(view.container.textContent).toContain("Khổ giấy là Letter, preset yêu cầu A4.");
     expect(view.container.textContent).toContain("Preset: NĐ 30");
     expect(view.container.querySelector("[aria-label='Preset đối chiếu']")).toBeNull();

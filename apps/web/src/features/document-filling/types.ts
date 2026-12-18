@@ -76,6 +76,7 @@ export interface DraftSummary {
   template_name: string;
   title: string;
   version: number;
+  created_at: string;
   updated_at: string;
 }
 

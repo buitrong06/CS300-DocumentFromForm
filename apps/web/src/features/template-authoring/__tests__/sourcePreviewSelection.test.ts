@@ -26,9 +26,9 @@ describe("preview selection scrolling", () => {
 
 describe("preview binding status classes", () => {
   it("maps each Field review status to its preview class", () => {
-    expect(bindingStatusClass("proposed")).toBe("pa04-binding-proposed");
-    expect(bindingStatusClass("accepted")).toBe("pa04-binding-accepted");
-    expect(bindingStatusClass("rejected")).toBe("pa04-binding-rejected");
+    expect(bindingStatusClass("proposed")).toBe("doc-binding-proposed");
+    expect(bindingStatusClass("accepted")).toBe("doc-binding-accepted");
+    expect(bindingStatusClass("rejected")).toBe("doc-binding-rejected");
     expect(bindingStatusClass(undefined)).toBeNull();
   });
 });

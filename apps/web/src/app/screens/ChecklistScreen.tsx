@@ -19,7 +19,7 @@ export function ChecklistScreen() {
       <div className="app-card">
         <div style={{ marginBottom: 16 }}>
           <div className="app-section-title">Điều kiện của biểu mẫu</div>
-          <p className="app-section-help">Xác nhận các điều kiện trước khi hoàn tất biểu mẫu.</p>
+          <p className="app-muted">Xác nhận các điều kiện trước khi hoàn tất biểu mẫu.</p>
         </div>
 
         <div className="app-row-list">

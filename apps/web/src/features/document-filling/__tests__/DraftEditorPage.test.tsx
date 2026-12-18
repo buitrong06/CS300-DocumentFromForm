@@ -105,7 +105,7 @@ describe("DraftEditorPage", () => {
       />,
     );
 
-    expect(html).toContain("pa04-field-warning");
+    expect(html).toContain("doc-field-warning");
     expect(html).toContain("Chưa nêu rõ đối tượng tham gia.");
   });
 
@@ -204,7 +204,7 @@ describe("DraftEditorPage", () => {
         await vi.advanceTimersByTimeAsync(50);
       });
 
-      const firstIframe = container.querySelector("iframe.pa04-pdf-frame");
+      const firstIframe = container.querySelector("iframe.doc-pdf-frame");
       expect(firstIframe).not.toBeNull();
       expect(firstIframe?.getAttribute("src")).toBe("blob:http://localhost/pdf-1");
 
@@ -223,7 +223,7 @@ describe("DraftEditorPage", () => {
         await vi.advanceTimersByTimeAsync(50);
       });
 
-      const secondIframe = container.querySelector("iframe.pa04-pdf-frame");
+      const secondIframe = container.querySelector("iframe.doc-pdf-frame");
       expect(secondIframe).not.toBeNull();
       expect(secondIframe?.getAttribute("src")).toBe("blob:http://localhost/pdf-2");
       expect(secondIframe).not.toBe(firstIframe);

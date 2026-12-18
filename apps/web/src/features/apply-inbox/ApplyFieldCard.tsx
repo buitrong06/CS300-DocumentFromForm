@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 
 import type { ApplyMode } from "../../shared/api/contracts";
+import { FloatingNotification } from "../../shared/ui";
 import { applyField } from "./api";
 import {
   buildApplyRequest,
@@ -177,11 +178,11 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
         >
           {busy ? "Đang áp dụng…" : "Áp dụng vào bản nháp"}
         </button>
-        {notice && (
-          <span role={notice.kind === "success" ? "status" : "alert"} className="app-section-help">
-            {notice.text}
-          </span>
-        )}
+        <FloatingNotification
+          message={notice?.text ?? null}
+          intent={notice?.kind === "success" ? "success" : "error"}
+          onDismiss={() => setNotice(null)}
+        />
       </div>
     </article>
   );

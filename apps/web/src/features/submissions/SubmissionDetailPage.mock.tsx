@@ -92,7 +92,7 @@ export function SubmissionDetailPageMock() {
                 </span>
               )}
             </div>
-            <p className="app-section-help">
+            <p className="app-muted">
               {data.submission.submitter_name} nộp lúc{" "}
               {new Date(data.submission.submitted_at).toLocaleString("vi-VN")}
             </p>

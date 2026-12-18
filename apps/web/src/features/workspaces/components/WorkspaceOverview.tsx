@@ -39,11 +39,10 @@ export interface WorkspaceOverviewProps {
   tasks: OverviewTaskPanel;
 }
 
-function CardHeader({ title, help }: { title: string; help: string }) {
+function CardHeader({ title }: { title: string; help?: string }) {
   return (
     <div style={{ marginBottom: 10 }}>
       <div className="app-section-title">{title}</div>
-      <p className="app-section-help">{help}</p>
     </div>
   );
 }
@@ -76,7 +75,7 @@ export function WorkspaceOverview({
         )}
         <div className="app-toolbar" style={{ marginTop: 12 }}>
           {hiddenMembers > 0 && (
-            <span className="app-section-help">và {hiddenMembers} thành viên khác</span>
+            <span className="app-muted">và {hiddenMembers} thành viên khác</span>
           )}
           <Link to={membersPath} className="app-btn app-btn-secondary app-btn-sm">
             Xem tất cả thành viên

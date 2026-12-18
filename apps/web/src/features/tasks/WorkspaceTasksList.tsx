@@ -4,11 +4,10 @@ import { Link } from "react-router-dom";
 import type { AssignmentStatus, TaskStatus } from "../../shared/api/contracts";
 import { useDemoMode } from "../../app/demoMode";
 import { MockBadge } from "../../shared/demo/MockBadge";
+import { SkeletonList, StatusIndicator } from "../../shared/ui";
 import { listWorkspaceTasks } from "./api";
-import { TaskCard } from "./TaskCard";
-import type { TaskCardItem } from "./types";
-import { usePrefetchList, columnsOf, PAGE_ITEMS } from "./prefetchList";
-import { ListPager, ListLoading, TwoColumnList } from "./twoColumnList";
+import { usePrefetchList, PAGE_ITEMS } from "./prefetchList";
+import { ListPager } from "./twoColumnList";
 import type { Workspace } from "../workspaces/view/types";
 import "./taskScreens.css";
 
@@ -45,8 +44,8 @@ export function WorkspaceTasksList({ workspace }: WorkspaceTasksListProps) {
 
   const error = list.error;
   const empty = list.settled && !error && list.items.length === 0;
-  const columns = columnsOf(list.items, list.page);
-  const hasRows = columns.some((column) => column.length > 0);
+  const pageItems = list.items.slice(list.page.start, list.page.end);
+  const hasRows = pageItems.length > 0;
 
   return (
     <section className="tsk-page" aria-label="Danh sách công việc trong Workspace">
@@ -121,14 +120,58 @@ export function WorkspaceTasksList({ workspace }: WorkspaceTasksListProps) {
         </p>
       )}
 
-      {list.loading && <ListLoading label="Đang tải danh sách công việc…" />}
+      {list.loading && <SkeletonList rows={5} label="Đang tải danh sách công việc…" />}
       {empty && <p className="tsk-empty-card">Chưa có công việc nào trong Workspace này.</p>}
 
       {hasRows && (
-        <TwoColumnList
-          columns={columns}
-          renderItem={(task: TaskCardItem) => <TaskCard key={task.id} task={task} />}
-        />
+        <div className="tsk-table-wrap">
+          <table className="app-table tsk-table">
+            <thead>
+              <tr>
+                <th>Tên công việc</th>
+                <th>Mẫu biểu</th>
+                <th>Người giao</th>
+                <th>Trạng thái</th>
+                <th>Hạn nộp</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pageItems.map((task) => (
+                <tr key={task.id}>
+                  <td>
+                    <Link to={`/app/tasks/${task.id}`} className="app-row-title">
+                      {task.title}
+                    </Link>
+                  </td>
+                  <td>{task.template_name}</td>
+                  <td>{task.assigner_display_name ?? "—"}</td>
+                  <td>
+                    <StatusIndicator
+                      status={task.status === "cancelled" ? "cancelled" : "in_progress"}
+                      label={task.status === "cancelled" ? "Đã hủy" : "Đang hoạt động"}
+                    />
+                  </td>
+                  <td className="tsk-due-cell">
+                    {task.due_at
+                      ? new Date(task.due_at).toLocaleDateString("vi-VN")
+                      : "Không giới hạn"}
+                  </td>
+                  <td>
+                    <div className="tsk-row-actions">
+                      <Link
+                        to={`/app/tasks/${task.id}`}
+                        className="app-btn app-btn-secondary app-btn-sm"
+                      >
+                        Chi tiết
+                      </Link>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
