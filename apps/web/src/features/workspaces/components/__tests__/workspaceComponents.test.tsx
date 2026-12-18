@@ -239,7 +239,7 @@ describe("WorkspacesListView", () => {
     expect(view.element(".app-pager-label").textContent).toBe("2/3");
     // "1" matches spaces 1, 10, 11 and 12: one page, shown from the first page.
     await typeText(view.element<HTMLInputElement>('[aria-label="Tìm không gian làm việc"]'), "1");
-    expect(view.element(".app-pager-label").textContent).toBe("1/1");
+    expect(view.container.querySelector(".app-pager")).toBeNull();
     const names = [...view.container.querySelectorAll("li.app-row-item")].map((row) => row.textContent);
     expect(names).toHaveLength(4);
     expect(names[0]).toContain("Không gian 1");
