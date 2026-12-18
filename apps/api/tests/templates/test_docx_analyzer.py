@@ -30,6 +30,7 @@ def test_detects_labeled_underscore_blank() -> None:
     assert len(result.candidates) == 1
     assert result.candidates[0].label == "Số tiền"
     assert result.candidates[0].type is FieldType.MONEY
+    assert result.candidates[0].rules.currency == "VND"
 
 
 def test_detects_checkbox_and_labeled_number_field() -> None:

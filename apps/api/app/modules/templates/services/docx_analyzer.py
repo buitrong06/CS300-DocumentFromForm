@@ -18,6 +18,7 @@ from app.modules.templates.schemas import (
     DetectionMethod,
     DocumentBlock,
     FieldCandidate,
+    FieldRules,
     FieldType,
     FormGeneration,
     Instruction,
@@ -945,6 +946,7 @@ class DocxAnalyzer:
             confidence=confidence,
             evidence=[f"Detected from {method.value.replace('_', ' ')}."],
             options=options,
+            rules=FieldRules(currency="VND") if field_type is FieldType.MONEY else FieldRules(),
         )
 
     def _location(self, block: DocumentBlock, start: int, end: int) -> SourceLocation:
