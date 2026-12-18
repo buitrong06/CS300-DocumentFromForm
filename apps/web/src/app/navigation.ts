@@ -38,6 +38,30 @@ export interface SidebarNavItem {
   matchPrefixes: string[];
 }
 
+/**
+ * Contextual return-navigation metadata passed via React Router `location.state`
+ * so cross-route transitions (Overview/Workspace/Inbox -> Task -> Subtask/Draft)
+ * preserve where the user came from and keep the Sidebar anchor stable.
+ */
+export interface NavBackState {
+  backTo?: string;
+  backLabel?: string;
+  navSection?: SidebarNavItem['id'];
+}
+
+export function readNavBackState(state: unknown): NavBackState | null {
+  if (!state || typeof state !== 'object') return null;
+  const candidate = state as Record<string, unknown>;
+  const backTo = typeof candidate.backTo === 'string' ? candidate.backTo : undefined;
+  const backLabel = typeof candidate.backLabel === 'string' ? candidate.backLabel : undefined;
+  const navSection =
+    typeof candidate.navSection === 'string'
+      ? (candidate.navSection as SidebarNavItem['id'])
+      : undefined;
+  if (!backTo && !backLabel && !navSection) return null;
+  return { backTo, backLabel, navSection };
+}
+
 export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
   {
     id: 'overview',

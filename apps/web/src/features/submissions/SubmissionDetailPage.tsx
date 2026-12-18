@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 
 import type { RenderFormat, ReviewDecision, SubmissionDetail } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
@@ -18,6 +18,7 @@ import { SubmissionDetailPageMock } from "./SubmissionDetailPage.mock";
 /** Owner: TV3 (UC-B05 review & UC-A09 A4 submission preview/export). */
 export function SubmissionDetailPage() {
   const { taskId, submissionId } = useParams();
+  const location = useLocation();
   const parsedTaskId = Number(taskId);
   const parsedSubmissionId = Number(submissionId);
   const validParams =
@@ -145,10 +146,25 @@ export function SubmissionDetailPage() {
 
   return (
     <section className="tsk-page" aria-label="Chi tiết bài nộp">
-      <nav>
-        <Link className="app-back" to={`/app/tasks/${parsedTaskId}?tab=submissions`}>
+      <nav className="app-breadcrumb-bar" aria-label="Đường dẫn điều hướng">
+        <Link
+          className="app-back"
+          to={`/app/tasks/${parsedTaskId}?tab=submissions`}
+          state={location.state}
+        >
           ← Quay lại danh sách bài nộp
         </Link>
+        <span className="app-breadcrumb-trail">
+          <Link to={`/app/tasks/${parsedTaskId}`} state={location.state}>
+            Công việc #{parsedTaskId}
+          </Link>
+          <span aria-hidden="true">›</span>
+          <Link to={`/app/tasks/${parsedTaskId}?tab=submissions`} state={location.state}>
+            Bài nộp
+          </Link>
+          <span aria-hidden="true">›</span>
+          <strong>{currentDetail?.submission.public_code ?? `#${parsedSubmissionId}`}</strong>
+        </span>
       </nav>
 
       {loading ? <p className="tsk-empty-card" role="status">Đang tải chi tiết bài nộp…</p> : null}

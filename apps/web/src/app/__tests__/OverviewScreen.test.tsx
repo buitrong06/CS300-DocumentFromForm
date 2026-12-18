@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OverviewScreen } from '../screens/OverviewScreen';
 
@@ -36,6 +36,10 @@ vi.mock('../../features/document-filling/api', () => ({
 describe('OverviewScreen', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
   });
 
   it('renders prioritized assignments, notifications, personal drafts, and workspaces', async () => {
@@ -150,5 +154,96 @@ describe('OverviewScreen', () => {
     });
     expect(screen.getByText('Chưa có thông báo mới.')).toBeTruthy();
     expect(screen.getByText('Chưa có bản nháp cá nhân nào.')).toBeTruthy();
+  });
+
+  it('excludes cancelled assignments from the active action queue and links KPI tiles', async () => {
+    mockListMyAssignments.mockResolvedValue({
+      items: [
+        {
+          task: {
+            id: 10,
+            workspace_id: 1,
+            workspace_name: 'Ban Tổ chức',
+            template_id: 2,
+            template_name: 'Tờ trình',
+            title: 'Việc đang cần làm',
+            kind: 'subtask',
+            status: 'active',
+            due_at: '2026-12-25T00:00:00Z',
+            created_at: '2026-12-10T00:00:00Z',
+            assigner_display_name: 'Trưởng ban Bình',
+          },
+          assignment: {
+            id: 1,
+            task_id: 10,
+            assignee_id: 3,
+            assignee_display_name: 'Phó ban Chi',
+            status: 'assigned',
+            overdue: false,
+            updated_at: '2026-12-12T00:00:00Z',
+            draft_id: 42,
+            latest_submission_id: null,
+          },
+        },
+        {
+          task: {
+            id: 11,
+            workspace_id: 1,
+            workspace_name: 'Ban Tổ chức',
+            template_id: 2,
+            template_name: 'Tờ trình',
+            title: 'Việc cũ đã hủy',
+            kind: 'task',
+            status: 'cancelled',
+            due_at: '2026-12-20T00:00:00Z',
+            created_at: '2026-12-09T00:00:00Z',
+            assigner_display_name: 'Trưởng ban Bình',
+          },
+          assignment: {
+            id: 2,
+            task_id: 11,
+            assignee_id: 3,
+            assignee_display_name: 'Phó ban Chi',
+            status: 'cancelled',
+            overdue: false,
+            updated_at: '2026-12-11T00:00:00Z',
+            draft_id: 43,
+            latest_submission_id: null,
+          },
+        },
+      ],
+      next_cursor: null,
+    });
+    mockListNotifications.mockResolvedValue({ items: [], next_cursor: null });
+    mockListWorkspaces.mockResolvedValue({ items: [], next_cursor: null });
+    mockListDrafts.mockResolvedValue(
+      Array.from({ length: 6 }, (_, idx) => ({
+        id: 100 + idx,
+        template_id: 2,
+        template_name: 'Tờ trình',
+        title: `Bản nháp #${idx + 1}`,
+        version: 1,
+        created_at: '2026-12-12T10:00:00Z',
+        updated_at: '2026-12-12T10:00:00Z',
+      })),
+    );
+
+    render(
+      <MemoryRouter>
+        <OverviewScreen />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: 'Việc đang cần làm' })).toBeTruthy();
+    });
+    expect(screen.queryByText('Việc cũ đã hủy')).toBeNull();
+    expect(screen.getByText(/Đã ẩn 1 việc đã hoàn tất hoặc đã hủy/)).toBeTruthy();
+    expect(screen.getByText('Việc con')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Quá hạn \/ Cần sửa/ }).getAttribute('href')).toBe(
+      '/app/tasks?overdue=1',
+    );
+    // Shows full draft count (6) rather than sliced preview count (4)
+    expect(screen.getByRole('link', { name: /6.*Bản nháp cá nhân/s })).toBeTruthy();
   });
 });

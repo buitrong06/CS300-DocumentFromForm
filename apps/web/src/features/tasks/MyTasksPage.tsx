@@ -1,12 +1,16 @@
-import { useCallback, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Send20Regular } from "@fluentui/react-icons";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { useDemoMode } from "../../app/demoMode";
-import type { AssignmentStatus } from "../../shared/api/contracts";
+import type { NavBackState } from "../../app/navigation";
+import type { AssignmentStatus, TaskStatus } from "../../shared/api/contracts";
 import { MockBadge } from "../../shared/demo/MockBadge";
 import { SkeletonList, StatusIndicator } from "../../shared/ui";
-import { listMyAssignments } from "./api";
-import type { MyAssignmentItem } from "./types";
+import { useAuth } from "../auth/useAuth";
+import { listWorkspaces } from "../workspaces/api";
+import { listMyAssignments, listWorkspaceTasks } from "./api";
+import type { MyAssignmentItem, TaskCardItem } from "./types";
 import { usePrefetchList, PAGE_ITEMS } from "./prefetchList";
 import { ListPager } from "./twoColumnList";
 import "./taskScreens.css";
@@ -20,6 +24,22 @@ const ASSIGNMENT_STATUS_LABEL: Record<AssignmentStatus, string> = {
   cancelled: "Đã hủy",
 };
 
+const ACTIONABLE_ASSIGNMENT_STATUSES = new Set<AssignmentStatus>([
+  "assigned",
+  "in_progress",
+  "revision_needed",
+]);
+
+const VALID_ASSIGNMENT_STATUSES = new Set<AssignmentStatus>([
+  "assigned",
+  "in_progress",
+  "submitted",
+  "approved",
+  "revision_needed",
+  "cancelled",
+]);
+
+type TasksHubView = "assigned" | "delegated";
 type SortField = "name" | "due_at" | "assigned_at";
 type SortOrder = "asc" | "desc";
 
@@ -33,27 +53,109 @@ const STATUS_OPTIONS: Array<{ value: "" | AssignmentStatus; label: string }> = [
   { value: "cancelled", label: "Đã hủy" },
 ];
 
-/** Owner: TV2 (UC-B02 GET /api/me/assignments). */
+const ASSIGNED_BACK_STATE: NavBackState = {
+  backTo: "/app/tasks",
+  backLabel: "Việc của tôi",
+  navSection: "tasks",
+};
+
+const DELEGATED_BACK_STATE: NavBackState = {
+  backTo: "/app/tasks?view=delegated",
+  backLabel: "Việc tôi đã giao",
+  navSection: "tasks",
+};
+
+function parseInitialStatus(raw: string | null): "" | AssignmentStatus {
+  if (raw && VALID_ASSIGNMENT_STATUSES.has(raw as AssignmentStatus)) {
+    return raw as AssignmentStatus;
+  }
+  return "";
+}
+
+/** Owner: TV2 (UC-B02 GET /api/me/assignments + cross-workspace Assigner coordination view). */
 export function MyTasksPage() {
   const demoMode = useDemoMode();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeView: TasksHubView =
+    searchParams.get("view") === "delegated" ? "delegated" : "assigned";
 
-  const [statusFilter, setStatusFilter] = useState<"" | AssignmentStatus>("");
-  const [overdueOnly, setOverdueOnly] = useState(false);
+  const switchView = (nextView: TasksHubView) => {
+    setSearchParams(nextView === "delegated" ? { view: "delegated" } : {});
+  };
 
-  // Client-side string-matching filter & sort controls per plan
+  return (
+    <section className="tsk-page" aria-label="Việc của tôi">
+      <div className="tsk-hub-bar">
+        <div className="tsk-hub-tabs" role="tablist" aria-label="Chế độ xem công việc">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === "assigned"}
+            className={`tsk-hub-tab${activeView === "assigned" ? " is-active" : ""}`}
+            onClick={() => switchView("assigned")}
+          >
+            Được giao cho tôi
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === "delegated"}
+            className={`tsk-hub-tab${activeView === "delegated" ? " is-active" : ""}`}
+            onClick={() => switchView("delegated")}
+          >
+            Tôi đã giao / Điều phối
+          </button>
+        </div>
+
+        <div className="app-toolbar">
+          {demoMode && <MockBadge />}
+          <Link
+            to="/app/tasks/assign"
+            state={activeView === "delegated" ? DELEGATED_BACK_STATE : ASSIGNED_BACK_STATE}
+            className="app-btn app-btn-primary app-btn-sm tsk-assign-cta"
+          >
+            <Send20Regular aria-hidden="true" />
+            <span>Giao việc mới</span>
+          </Link>
+        </div>
+      </div>
+
+      {activeView === "assigned" ? (
+        <AssignedToMePanel
+          initialStatus={parseInitialStatus(searchParams.get("status"))}
+          initialOverdue={searchParams.get("overdue") === "1"}
+        />
+      ) : (
+        <DelegatedByMePanel />
+      )}
+    </section>
+  );
+}
+
+function AssignedToMePanel({
+  initialStatus,
+  initialOverdue,
+}: {
+  initialStatus: "" | AssignmentStatus;
+  initialOverdue: boolean;
+}) {
+  const [statusFilter, setStatusFilter] = useState<"" | AssignmentStatus>(initialStatus);
+  const [overdueOnly, setOverdueOnly] = useState(initialOverdue);
   const [searchText, setSearchText] = useState("");
   const [sortField, setSortField] = useState<SortField>("assigned_at");
   const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
 
-  // A new loader identity (status/overdue) restarts the prefetch feed.
   const load = useCallback(
     (cursor: string | null, signal: AbortSignal) =>
-      listMyAssignments({
-        status: statusFilter || undefined,
-        overdue: overdueOnly ? true : undefined,
-        cursor,
-        limit: PAGE_ITEMS,
-      }, signal),
+      listMyAssignments(
+        {
+          status: statusFilter || undefined,
+          overdue: overdueOnly ? true : undefined,
+          cursor,
+          limit: PAGE_ITEMS,
+        },
+        signal,
+      ),
     [statusFilter, overdueOnly],
   );
   const list = usePrefetchList<MyAssignmentItem>(load);
@@ -68,8 +170,6 @@ export function MyTasksPage() {
     }
   };
 
-  // Search and sort apply to everything prefetched so far; the feed is walked
-  // ahead of the reader, so the visible page stays ordered.
   const displayedItems = useMemo(() => {
     const query = searchText.trim().toLowerCase();
     const matches = items.filter((item) => {
@@ -97,20 +197,13 @@ export function MyTasksPage() {
     });
   }, [items, searchText, sortField, sortOrder, overdueOnly]);
 
-  // Current page slice rendered in the office data table.
   const pageItems = displayedItems.slice(list.page.start, list.page.end);
   const hasRows = pageItems.length > 0;
   const pageIndex = Math.floor(list.page.start / PAGE_ITEMS);
   const pageCount = list.pageCount;
 
   return (
-    <section className="tsk-page" aria-label="Việc của tôi">
-      {demoMode && (
-        <div className="app-toolbar">
-          <MockBadge />
-        </div>
-      )}
-
+    <>
       <div className="tsk-controls">
         <div className="tsk-filter-row">
           <select
@@ -229,53 +322,321 @@ export function MyTasksPage() {
               </tr>
             </thead>
             <tbody>
-              {pageItems.map(({ task, assignment }) => (
-                <tr key={assignment.id}>
-                  <td>
-                    <Link to={`/app/tasks/${task.id}`} className="app-row-title">
-                      {task.title}
-                    </Link>
-                  </td>
-                  <td>{task.workspace_name}</td>
-                  <td>{task.template_name}</td>
-                  <td>
-                    <StatusIndicator
-                      status={assignment.overdue ? "overdue" : assignment.status}
-                      label={
-                        assignment.overdue ? "Quá hạn" : ASSIGNMENT_STATUS_LABEL[assignment.status]
-                      }
-                    />
-                  </td>
-                  <td className={assignment.overdue ? "tsk-due-overdue" : "tsk-due-cell"}>
-                    {task.due_at
-                      ? new Date(task.due_at).toLocaleDateString("vi-VN")
-                      : "Không giới hạn"}
-                  </td>
-                  <td>
-                    <div className="tsk-row-actions">
-                      {assignment.draft_id !== null ? (
-                        <Link
-                          to={`/app/drafts/${assignment.draft_id}`}
-                          className="app-btn app-btn-secondary app-btn-sm"
-                        >
-                          Mở bản nháp
-                        </Link>
-                      ) : (
+              {pageItems.map(({ task, assignment }) => {
+                const isCancelled =
+                  assignment.status === "cancelled" || task.status === "cancelled";
+                const isActionable =
+                  !isCancelled && ACTIONABLE_ASSIGNMENT_STATUSES.has(assignment.status);
+                return (
+                  <tr key={assignment.id} className={isCancelled ? "tsk-row-muted" : undefined}>
+                    <td>
+                      <div className="tsk-title-cell">
                         <Link
                           to={`/app/tasks/${task.id}`}
-                          className="app-btn app-btn-secondary app-btn-sm"
+                          state={ASSIGNED_BACK_STATE}
+                          className="app-row-title"
                         >
-                          Chi tiết
+                          {task.title}
                         </Link>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        {task.kind === "subtask" && (
+                          <span className="tsk-kind-chip">Việc con</span>
+                        )}
+                      </div>
+                    </td>
+                    <td>
+                      <Link
+                        to={`/app/workspaces/${task.workspace_id}`}
+                        className="tsk-ws-link"
+                      >
+                        {task.workspace_name}
+                      </Link>
+                    </td>
+                    <td>{task.template_name}</td>
+                    <td>
+                      <StatusIndicator
+                        status={assignment.overdue ? "overdue" : assignment.status}
+                        label={
+                          assignment.overdue
+                            ? "Quá hạn"
+                            : ASSIGNMENT_STATUS_LABEL[assignment.status]
+                        }
+                      />
+                    </td>
+                    <td className={assignment.overdue ? "tsk-due-overdue" : "tsk-due-cell"}>
+                      {task.due_at
+                        ? new Date(task.due_at).toLocaleDateString("vi-VN")
+                        : "Không giới hạn"}
+                    </td>
+                    <td>
+                      <div className="tsk-row-actions">
+                        {!isCancelled && assignment.draft_id !== null ? (
+                          <>
+                            <Link
+                              to={`/app/drafts/${assignment.draft_id}`}
+                              state={ASSIGNED_BACK_STATE}
+                              className={`app-btn ${isActionable ? "app-btn-primary" : "app-btn-secondary"} app-btn-sm`}
+                            >
+                              Mở bản nháp
+                            </Link>
+                            <Link
+                              to={`/app/tasks/${task.id}`}
+                              state={ASSIGNED_BACK_STATE}
+                              className="app-btn app-btn-ghost app-btn-sm"
+                            >
+                              Chi tiết
+                            </Link>
+                          </>
+                        ) : (
+                          <Link
+                            to={`/app/tasks/${task.id}`}
+                            state={ASSIGNED_BACK_STATE}
+                            className="app-btn app-btn-secondary app-btn-sm"
+                          >
+                            Chi tiết
+                          </Link>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
-    </section>
+    </>
+  );
+}
+
+function DelegatedByMePanel() {
+  const { user } = useAuth();
+  const [tasks, setTasks] = useState<TaskCardItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"" | TaskStatus>("active");
+  const [searchText, setSearchText] = useState("");
+  const [onlyMine, setOnlyMine] = useState(true);
+
+  const loadCoordinatedTasks = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const wsPage = await listWorkspaces(null);
+      const workspaces = wsPage.items;
+      if (workspaces.length === 0) {
+        setTasks([]);
+        setLoading(false);
+        return;
+      }
+      const pages = await Promise.all(
+        workspaces.map((ws) =>
+          listWorkspaceTasks(ws.id, { limit: 50 }).catch(() => ({
+            items: [] as TaskCardItem[],
+            next_cursor: null,
+          })),
+        ),
+      );
+      const merged = new Map<number, TaskCardItem>();
+      for (const page of pages) {
+        for (const item of page.items) {
+          merged.set(item.id, item);
+        }
+      }
+      const sorted = [...merged.values()].sort(
+        (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
+      );
+      setTasks(sorted);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Không thể tải danh sách công việc đã giao.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadCoordinatedTasks(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadCoordinatedTasks]);
+
+  const myDisplayName = user?.display_name?.trim() ?? "";
+
+  const filteredTasks = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+    return tasks.filter((item) => {
+      if (statusFilter && item.status !== statusFilter) return false;
+      if (onlyMine && myDisplayName && item.assigner_display_name !== myDisplayName) {
+        return false;
+      }
+      if (!query) return true;
+      return (
+        item.title.toLowerCase().includes(query) ||
+        item.workspace_name.toLowerCase().includes(query) ||
+        item.template_name.toLowerCase().includes(query)
+      );
+    });
+  }, [tasks, statusFilter, onlyMine, myDisplayName, searchText]);
+
+  return (
+    <>
+      <div className="tsk-controls">
+        <div className="tsk-filter-row">
+          <select
+            className="app-input"
+            aria-label="Lọc trạng thái công việc đã giao"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as "" | TaskStatus)}
+          >
+            <option value="">Tất cả trạng thái Task</option>
+            <option value="active">Đang hoạt động</option>
+            <option value="cancelled">Đã hủy</option>
+          </select>
+
+          <input
+            type="search"
+            className="app-input"
+            aria-label="Tìm kiếm công việc đã giao"
+            placeholder="Tìm theo tên công việc, không gian, mẫu…"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+          />
+
+          {myDisplayName && (
+            <label className="tsk-overdue-toggle">
+              <input
+                type="checkbox"
+                checked={onlyMine}
+                onChange={(e) => setOnlyMine(e.target.checked)}
+              />
+              <span>Chỉ việc do tôi giao</span>
+            </label>
+          )}
+        </div>
+      </div>
+
+      {error && (
+        <p className="tsk-alert-notice" role="alert">
+          {error}
+        </p>
+      )}
+
+      {loading && <SkeletonList rows={4} label="Đang tải danh sách công việc đã giao…" />}
+
+      {!loading && !error && filteredTasks.length === 0 && (
+        <div className="tsk-empty-card">
+          <p style={{ margin: "0 0 8px" }}>
+            {onlyMine && tasks.length > 0
+              ? "Chưa có công việc nào khớp bộ lọc 'Chỉ việc do tôi giao'."
+              : "Chưa có công việc nào trong danh sách điều phối."}
+          </p>
+          <div className="app-toolbar">
+            {onlyMine && tasks.length > 0 && (
+              <button
+                type="button"
+                className="app-btn app-btn-secondary app-btn-sm"
+                onClick={() => setOnlyMine(false)}
+              >
+                Xem tất cả công việc trong không gian của tôi ({tasks.length})
+              </button>
+            )}
+            <Link
+              to="/app/tasks/assign"
+              state={DELEGATED_BACK_STATE}
+              className="app-btn app-btn-primary app-btn-sm"
+            >
+              + Giao việc mới
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {!loading && filteredTasks.length > 0 && (
+        <div className="tsk-table-wrap">
+          <table className="app-table tsk-table">
+            <thead>
+              <tr>
+                <th>Tên công việc</th>
+                <th>Không gian</th>
+                <th>Mẫu biểu</th>
+                <th>Người giao</th>
+                <th>Trạng thái</th>
+                <th>Hạn nộp</th>
+                <th>Điều phối</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredTasks.map((task) => {
+                const isMine =
+                  Boolean(myDisplayName) && task.assigner_display_name === myDisplayName;
+                return (
+                  <tr
+                    key={task.id}
+                    className={task.status === "cancelled" ? "tsk-row-muted" : undefined}
+                  >
+                    <td>
+                      <div className="tsk-title-cell">
+                        <Link
+                          to={`/app/tasks/${task.id}`}
+                          state={DELEGATED_BACK_STATE}
+                          className="app-row-title"
+                        >
+                          {task.title}
+                        </Link>
+                        {task.kind === "subtask" && (
+                          <span className="tsk-kind-chip">Việc con</span>
+                        )}
+                      </div>
+                    </td>
+                    <td>
+                      <Link
+                        to={`/app/workspaces/${task.workspace_id}?tab=tasks`}
+                        className="tsk-ws-link"
+                      >
+                        {task.workspace_name}
+                      </Link>
+                    </td>
+                    <td>{task.template_name}</td>
+                    <td>
+                      <span>{task.assigner_display_name ?? "—"}</span>
+                      {isMine && <span className="tsk-you-chip">Bạn</span>}
+                    </td>
+                    <td>
+                      <StatusIndicator
+                        status={task.status === "cancelled" ? "cancelled" : "in_progress"}
+                        label={task.status === "cancelled" ? "Đã hủy" : "Đang hoạt động"}
+                      />
+                    </td>
+                    <td className="tsk-due-cell">
+                      {task.due_at
+                        ? new Date(task.due_at).toLocaleDateString("vi-VN")
+                        : "Không giới hạn"}
+                    </td>
+                    <td>
+                      <div className="tsk-row-actions">
+                        <Link
+                          to={`/app/tasks/${task.id}?tab=submissions`}
+                          state={DELEGATED_BACK_STATE}
+                          className="app-btn app-btn-primary app-btn-sm"
+                        >
+                          Bài nộp &amp; Duyệt
+                        </Link>
+                        <Link
+                          to={`/app/tasks/${task.id}`}
+                          state={DELEGATED_BACK_STATE}
+                          className="app-btn app-btn-secondary app-btn-sm"
+                        >
+                          Tiến độ
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
   );
 }

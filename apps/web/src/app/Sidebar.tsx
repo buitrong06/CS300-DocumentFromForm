@@ -7,7 +7,7 @@ import { listMyAssignments } from "../features/tasks/api";
 import type { AssignmentStatus } from "../shared/api/contracts";
 import { apiJson, getDevPersonaUid, setDevPersonaUid } from "../shared/api/http";
 import { setDemoMode, setDevEnabled, useDemoMode } from "./demoMode";
-import { SIDEBAR_NAV_ITEMS } from "./navigation";
+import { readNavBackState, SIDEBAR_NAV_ITEMS } from "./navigation";
 
 const COLLAPSE_STORAGE_KEY = "docfill:sidebar-collapsed";
 const PENDING_TASK_STATUSES = new Set<AssignmentStatus>(["assigned", "in_progress", "revision_needed"]);
@@ -28,7 +28,8 @@ function readCollapsedState(): boolean {
 }
 
 export function Sidebar() {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const navState = readNavBackState(state);
   const { mode } = useAuth();
   const demoMode = useDemoMode();
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsedState);
@@ -112,6 +113,9 @@ export function Sidebar() {
   };
 
   const isActive = (prefixes: string[], id: string) => {
+    if (navState?.navSection) {
+      return navState.navSection === id;
+    }
     if (id === "overview" && (pathname === "/app" || pathname === "/app/")) return true;
     return prefixes.some((p) => pathname.startsWith(p));
   };

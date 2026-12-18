@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 
+import { readNavBackState } from "../../app/navigation";
 import { PageHeader } from "../../app/PageHeader";
 import { apiDownload, ApiError } from "../../shared/api/http";
 import { SubmitAssignmentAction } from "../submissions/SubmitAssignmentAction";
@@ -56,6 +57,8 @@ function saveLabel(state: SaveState): string {
 
 export function DraftEditorPage() {
   const { draftId } = useParams();
+  const location = useLocation();
+  const backState = readNavBackState(location.state);
   const [searchParams] = useSearchParams();
   const focusedFieldKey = searchParams.get("field");
   const [activeFieldKey, setActiveFieldKey] = useState<string | null>(focusedFieldKey);
@@ -331,8 +334,8 @@ export function DraftEditorPage() {
         <PageHeader
           title="Đang tải Bản nháp…"
           back={
-            <Link className="app-back" to="/app/tasks">
-              ← Việc của tôi
+            <Link className="app-back" to={backState?.backTo ?? "/app/tasks"}>
+              ← {backState?.backLabel ?? "Việc của tôi"}
             </Link>
           }
         />
@@ -359,25 +362,37 @@ export function DraftEditorPage() {
       .map((item) => item.field_key),
   );
 
+  const resolvedBackTo =
+    backState?.backTo ??
+    (assignmentContext ? `/app/tasks/${assignmentContext.task_id}` : "/app/forms");
+  const resolvedBackLabel =
+    backState?.backLabel ??
+    (assignmentContext ? `Công việc #${assignmentContext.task_id}` : "Thư viện biểu mẫu");
+  const showTaskContextLink =
+    assignmentContext !== null && resolvedBackTo !== `/app/tasks/${assignmentContext.task_id}`;
+
   return (
     <>
       <PageHeader
         title={editor.draft.title}
         back={
-          assignmentContext ? (
-            <Link className="app-back" to={`/app/tasks/${assignmentContext.task_id}`}>
-              ← Công việc #{assignmentContext.task_id}
-            </Link>
-          ) : (
-            <Link className="app-back" to="/app/forms">
-              ← Thư viện biểu mẫu
-            </Link>
-          )
+          <Link className="app-back" to={resolvedBackTo}>
+            ← {resolvedBackLabel}
+          </Link>
         }
         sub={
           <span className="doc-draft-meta" style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
             <span>Mẫu: {editor.template_name}</span>
             <span>Bản nháp v{editor.draft.version}</span>
+            {showTaskContextLink && (
+              <Link
+                to={`/app/tasks/${assignmentContext.task_id}`}
+                state={backState ?? undefined}
+                style={{ color: "var(--brand-primary)", fontWeight: 600, textDecoration: "none" }}
+              >
+                Mở chi tiết Công việc #{assignmentContext.task_id} →
+              </Link>
+            )}
           </span>
         }
         right={

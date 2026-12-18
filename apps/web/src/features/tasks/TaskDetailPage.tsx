@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 
 import { useDemoMode } from "../../app/demoMode";
+import { readNavBackState, type NavBackState } from "../../app/navigation";
 import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 
 import type {
@@ -60,7 +61,8 @@ export function TaskDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get("tab");
   const parsedTaskId = Number(taskId);
-  const backState = (location.state as { backTo?: string; backLabel?: string } | null) ?? null;
+  const backState = readNavBackState(location.state);
+  const currentNavSection = backState?.navSection ?? "tasks";
 
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [progress, setProgress] = useState<TaskProgressResponse | null>(null);
@@ -197,9 +199,105 @@ export function TaskDetailPage() {
     }
   };
 
+  const switchTab = (nextTab: TaskTab, extraParams?: Record<string, string>) => {
+    const nextSearch: Record<string, string> = nextTab === "overview" ? {} : { tab: nextTab };
+    if (extraParams) {
+      Object.assign(nextSearch, extraParams);
+    }
+    setSearchParams(nextSearch, { state: location.state });
+  };
+
+  const taskReturnState: NavBackState = {
+    backTo: `/app/tasks/${detail.task.id}`,
+    backLabel: detail.task.title,
+    navSection: currentNavSection,
+  };
+
+  const roleSummary = (() => {
+    const roles: string[] = [];
+    if (detail.my_assignment) roles.push("Người thực hiện");
+    if (detail.capabilities.can_cancel && detail.capabilities.can_view_submissions) {
+      roles.push("Người giao / Điều phối");
+    } else if (detail.capabilities.can_view_progress && !detail.my_assignment) {
+      roles.push("Quản trị viên không gian");
+    }
+    return roles.join(" · ") || "Thành viên liên quan";
+  })();
+
   return (
     <section className="tsk-detail-shell" aria-label="Chi tiết công việc">
-      {backToMyTasks}
+      <nav className="app-breadcrumb-bar" aria-label="Đường dẫn điều hướng">
+        {backToMyTasks}
+        <span className="app-breadcrumb-trail">
+          <Link to="/app/workspaces">Không gian làm việc</Link>
+          <span aria-hidden="true">›</span>
+          <Link to={`/app/workspaces/${detail.task.workspace_id}?tab=tasks`}>
+            {detail.task.workspace_name}
+          </Link>
+          <span aria-hidden="true">›</span>
+          <strong>
+            {detail.task.kind === "subtask" ? `Việc con: ${detail.task.title}` : detail.task.title}
+          </strong>
+        </span>
+      </nav>
+
+      <div className="tsk-context-strip" aria-label="Ngữ cảnh vai trò và quy trình">
+        <div className="tsk-context-badges">
+          <span className="tsk-role-badge">Vai trò: {roleSummary}</span>
+          <span className="tsk-kind-chip">
+            {detail.task.kind === "subtask" ? "Việc con được chia" : "Công việc gốc"}
+          </span>
+        </div>
+        <div className="tsk-workflow-hints">
+          <span>Luồng thao tác:</span>
+          {detail.my_assignment && detail.my_assignment.draft_id !== null && detail.task.status === "active" && detail.my_assignment.status !== "cancelled" && (
+            <Link
+              to={`/app/drafts/${detail.my_assignment.draft_id}`}
+              state={taskReturnState}
+              className="tsk-step-link"
+            >
+              1. Điền nháp &amp; Nộp
+            </Link>
+          )}
+          {detail.capabilities.can_create_subtask && (
+            <button
+              type="button"
+              className="tsk-step-btn"
+              onClick={() => switchTab("subtasks")}
+            >
+              Chia việc con
+            </button>
+          )}
+          {detail.capabilities.can_view_submissions && (
+            <button
+              type="button"
+              className="tsk-step-btn"
+              onClick={() => switchTab("submissions")}
+            >
+              Xem &amp; Duyệt bài nộp
+            </button>
+          )}
+          {detail.capabilities.can_apply && (
+            <button
+              type="button"
+              className="tsk-step-btn"
+              onClick={() => switchTab("apply")}
+            >
+              Tích hợp kết quả
+            </button>
+          )}
+          {detail.capabilities.can_view_discussion && (
+            <button
+              type="button"
+              className="tsk-step-btn"
+              onClick={() => switchTab("discussion")}
+            >
+              Thảo luận
+            </button>
+          )}
+        </div>
+      </div>
+
       <div role="tablist" aria-label="Mục công việc" className="app-toolbar tsk-tabs">
         {allowedTabs.map((tab) => (
           <button
@@ -212,9 +310,7 @@ export function TaskDetailPage() {
                 ? "app-btn app-btn-primary app-btn-sm"
                 : "app-btn app-btn-ghost app-btn-sm"
             }
-            onClick={() =>
-              setSearchParams(tab.id === "overview" ? {} : { tab: tab.id }, { state: location.state })
-            }
+            onClick={() => switchTab(tab.id)}
           >
             {tab.label}
           </button>
@@ -260,7 +356,14 @@ export function TaskDetailPage() {
             <dl className="tsk-meta-grid">
               <div className="tsk-meta-item">
                 <dt>Không gian</dt>
-                <dd>{detail.task.workspace_name}</dd>
+                <dd>
+                  <Link
+                    to={`/app/workspaces/${detail.task.workspace_id}?tab=tasks`}
+                    className="tsk-ws-link"
+                  >
+                    {detail.task.workspace_name}
+                  </Link>
+                </dd>
               </div>
               <div className="tsk-meta-item">
                 <dt>Biểu mẫu</dt>
@@ -305,14 +408,32 @@ export function TaskDetailPage() {
                   )}
                 </div>
               </div>
-              {detail.my_assignment.draft_id !== null && (
-                <Link
-                  className="app-btn app-btn-primary"
-                  to={`/app/drafts/${detail.my_assignment.draft_id}`}
-                >
-                  Mở bản nháp
-                </Link>
-              )}
+              {detail.my_assignment.draft_id !== null &&
+                detail.task.status === "active" &&
+                detail.my_assignment.status !== "cancelled" && (
+                  <div className="app-toolbar">
+                    {detail.capabilities.can_view_discussion && (
+                      <button
+                        type="button"
+                        className="app-btn app-btn-secondary"
+                        onClick={() =>
+                          switchTab("discussion", {
+                            assignmentId: String(detail.my_assignment!.id),
+                          })
+                        }
+                      >
+                        Trao đổi riêng
+                      </button>
+                    )}
+                    <Link
+                      className="app-btn app-btn-primary"
+                      to={`/app/drafts/${detail.my_assignment.draft_id}`}
+                      state={taskReturnState}
+                    >
+                      Mở bản nháp
+                    </Link>
+                  </div>
+                )}
             </div>
           )}
 
@@ -363,29 +484,52 @@ export function TaskDetailPage() {
                             <span className="app-status app-status-red">Quá hạn</span>
                           )}
                         </div>
-                        {canMutateRow && (
-                          <span className="app-toolbar">
+                        <span className="app-toolbar">
+                          {detail.capabilities.can_view_submissions &&
+                            item.latest_submission_id !== null && (
+                              <Link
+                                className="app-btn app-btn-primary app-btn-sm"
+                                to={`/app/tasks/${detail.task.id}/submissions/${item.latest_submission_id}`}
+                                state={location.state}
+                              >
+                                Duyệt bài nộp
+                              </Link>
+                            )}
+                          {detail.capabilities.can_view_discussion && (
                             <button
                               type="button"
-                              className="app-btn app-btn-danger app-btn-sm"
-                              disabled={busyAction || demoMode}
-                              onClick={() => void handleCancelAssignment(item.id)}
+                              className="app-btn app-btn-ghost app-btn-sm"
+                              onClick={() =>
+                                switchTab("discussion", { assignmentId: String(item.id) })
+                              }
                             >
-                              Hủy phân công
+                              Kênh riêng
                             </button>
-                            <button
-                              type="button"
-                              className="app-btn app-btn-secondary app-btn-sm"
-                              disabled={busyAction || demoMode}
-                              onClick={() => {
-                                setReassignTargetId(item.id);
-                                setNewAssigneeId("");
-                              }}
-                            >
-                              Giao lại
-                            </button>
-                          </span>
-                        )}
+                          )}
+                          {canMutateRow && (
+                            <>
+                              <button
+                                type="button"
+                                className="app-btn app-btn-danger app-btn-sm"
+                                disabled={busyAction || demoMode}
+                                onClick={() => void handleCancelAssignment(item.id)}
+                              >
+                                Hủy phân công
+                              </button>
+                              <button
+                                type="button"
+                                className="app-btn app-btn-secondary app-btn-sm"
+                                disabled={busyAction || demoMode}
+                                onClick={() => {
+                                  setReassignTargetId(item.id);
+                                  setNewAssigneeId("");
+                                }}
+                              >
+                                Giao lại
+                              </button>
+                            </>
+                          )}
+                        </span>
                       </div>
                     </li>
                   );
@@ -432,8 +576,17 @@ export function TaskDetailPage() {
                   <ul>
                     {progress.subtasks.map((sub) => (
                       <li key={sub.task_id}>
-                        <Link to={`/app/tasks/${sub.task_id}`}>Việc con #{sub.task_id}</Link> — Đã
-                        duyệt: {sub.counts_by_status.approved}, Quá hạn: {sub.overdue_count}
+                        <Link
+                          to={`/app/tasks/${sub.task_id}`}
+                          state={{
+                            backTo: `/app/tasks/${detail.task.id}`,
+                            backLabel: `Việc cha: ${detail.task.title}`,
+                            navSection: currentNavSection,
+                          }}
+                        >
+                          Việc con #{sub.task_id}
+                        </Link>{" "}
+                        — Đã duyệt: {sub.counts_by_status.approved}, Quá hạn: {sub.overdue_count}
                       </li>
                     ))}
                   </ul>
@@ -454,6 +607,8 @@ export function TaskDetailPage() {
       {activeTab === "subtasks" && (
         <SubtasksTab
           taskId={parsedTaskId}
+          parentTaskTitle={detail.task.title}
+          navSection={currentNavSection}
           parentAssignmentId={detail?.my_assignment?.id ?? null}
           canCreate={detail?.capabilities.can_create_subtask ?? false}
         />

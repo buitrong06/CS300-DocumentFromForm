@@ -1,6 +1,8 @@
+import { ArrowRight16Regular } from "@fluentui/react-icons";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
+import type { NavBackState } from "../../app/navigation";
 import type { NotificationView } from "../../shared/api/contracts";
 import { useDemoMode } from "../../app/demoMode";
 import { InboxPageMock } from "./InboxPage.mock";
@@ -8,6 +10,12 @@ import { listNotifications } from "./api";
 import { eventLabel } from "./eventLabels";
 
 const PAGE_SIZE = 25;
+
+const INBOX_BACK_STATE: NavBackState = {
+  backTo: "/app/inbox",
+  backLabel: "Thông báo",
+  navSection: "inbox",
+};
 
 function errorText(cause: unknown): string {
   return cause instanceof Error && cause.message ? cause.message : "Không thể tải thông báo.";
@@ -60,10 +68,19 @@ function InboxPageReal() {
   }
 
   return (
-    <section className="ai-inbox" aria-label="Thông báo">
+    <section className="ai-inbox app-card app-stack" aria-label="Thông báo">
       <header className="ai-inbox-header">
-        <h2>Thông báo gần đây</h2>
-        <button type="button" className="app-btn app-btn-secondary app-btn-sm" onClick={() => void loadFirstPage()}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 16 }}>Thông báo gần đây</h2>
+          <p className="app-muted" style={{ marginTop: 2 }}>
+            Bấm vào từng mục để mở trực tiếp công việc hoặc bài nộp liên quan
+          </p>
+        </div>
+        <button
+          type="button"
+          className="app-btn app-btn-secondary app-btn-sm"
+          onClick={() => void loadFirstPage()}
+        >
           Làm mới
         </button>
       </header>
@@ -82,12 +99,13 @@ function InboxPageReal() {
         <ul className="ai-inbox-list">
           {items.map((item) => (
             <li key={item.id}>
-              <Link className="ai-inbox-item" to={item.href}>
+              <Link className="ai-inbox-item" to={item.href} state={INBOX_BACK_STATE}>
                 <span className="ai-inbox-badge">{eventLabel(item.event_type)}</span>
                 <span className="ai-inbox-title">{item.title}</span>
                 <time className="ai-inbox-time" dateTime={item.occurred_at}>
                   {new Date(item.occurred_at).toLocaleString("vi-VN")}
                 </time>
+                <ArrowRight16Regular aria-hidden="true" style={{ color: "var(--text-muted)" }} />
               </Link>
             </li>
           ))}

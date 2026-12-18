@@ -97,7 +97,15 @@ export function WorkspaceOverview({
                 <div className="app-row-activity">
                   <Link
                     to={tasks.taskHref ? tasks.taskHref(task) : `/app/tasks/${task.id}`}
-                    state={tasks.taskHref ? undefined : { backTo: tasksPath, backLabel: workspace.name }}
+                    state={
+                      tasks.taskHref
+                        ? undefined
+                        : {
+                            backTo: `/app/workspaces/${workspace.id}`,
+                            backLabel: workspace.name,
+                            navSection: "workspaces",
+                          }
+                    }
                     className="app-row-title app-row-activity-title"
                   >
                     {task.title}

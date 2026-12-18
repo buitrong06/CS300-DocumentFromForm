@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import type { AssignmentStatus, AssignmentView, EntityId } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
@@ -58,6 +58,7 @@ function SubmissionsTabReal({
   assignments: propAssignments,
   myAssignmentId: propMyAssignmentId,
 }: SubmissionsTabProps) {
+  const location = useLocation();
   const [fetchedAssignments, setFetchedAssignments] = useState<AssignmentView[]>([]);
   const [fetchedMyAssignmentId, setFetchedMyAssignmentId] = useState<EntityId | null>(null);
   const [userSelectedId, setUserSelectedId] = useState<EntityId | null>(null);
@@ -224,7 +225,11 @@ function SubmissionsTabReal({
             return (
               <li key={item.id} className="app-row-item" data-latest={String(item.is_latest)}>
                 <div className="app-row-main">
-                  <Link className="app-row-title" to={`/app/tasks/${taskId}/submissions/${item.id}`}>
+                  <Link
+                    className="app-row-title"
+                    to={`/app/tasks/${taskId}/submissions/${item.id}`}
+                    state={location.state}
+                  >
                     {item.public_code}
                   </Link>
                   <span className="app-chip app-chip-gray">v{item.source_draft_version}</span>
@@ -237,6 +242,7 @@ function SubmissionsTabReal({
                   <Link
                     className="app-btn app-btn-secondary app-btn-sm"
                     to={`/app/tasks/${taskId}/submissions/${item.id}`}
+                    state={location.state}
                   >
                     Xem chi tiết
                   </Link>

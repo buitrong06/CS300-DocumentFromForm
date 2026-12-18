@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
+import type { SidebarNavItem } from "../../app/navigation";
 import type { EntityId, TaskStatus, TaskSummary } from "../../shared/api/contracts";
 import { listSubtasks } from "./api";
 import { CreateSubtaskForm } from "./CreateSubtaskForm";
@@ -9,10 +10,18 @@ export interface SubtasksTabProps {
   canCreate: boolean;
   taskId: EntityId;
   parentAssignmentId: EntityId | null;
+  parentTaskTitle?: string;
+  navSection?: SidebarNavItem["id"];
 }
 
 /** Owner: TV4 (list & create Subtasks tab inside TaskDetailPage). */
-export function SubtasksTab({ taskId, parentAssignmentId, canCreate }: SubtasksTabProps) {
+export function SubtasksTab({
+  taskId,
+  parentAssignmentId,
+  canCreate,
+  parentTaskTitle,
+  navSection = "tasks",
+}: SubtasksTabProps) {
   const [items, setItems] = useState<TaskSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">("all");
@@ -145,7 +154,17 @@ export function SubtasksTab({ taskId, parentAssignmentId, canCreate }: SubtasksT
                   )}
                 </div>
               </div>
-              <Link className="app-btn app-btn-secondary" to={`/app/tasks/${subtask.id}`}>Mở việc con</Link>
+              <Link
+                className="app-btn app-btn-secondary"
+                to={`/app/tasks/${subtask.id}`}
+                state={{
+                  backTo: `/app/tasks/${taskId}?tab=subtasks`,
+                  backLabel: parentTaskTitle ? `Việc cha: ${parentTaskTitle}` : `Công việc cha #${taskId}`,
+                  navSection,
+                }}
+              >
+                Mở việc con
+              </Link>
             </li>
           ))}
         </ul>
