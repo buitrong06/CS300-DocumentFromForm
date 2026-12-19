@@ -1,0 +1,12 @@
+id: inappropriate_terms
+version: "1.0.0"
+
+matching:
+  case_insensitive: true
+  whole_word_unicode: true
+  ascii_fold_phrases_min_words: 3
+  action: "flag_skip_llm"
+
+# Danh sách mặc định trong repo để tối giản (synthetic/example).
+# Môi trường thật nạp danh sách đầy đủ qua LLM_INAPPROPRIATE_TERMS_FILE hoặc LLM_CONFIGS_DIR.
+terms: []
