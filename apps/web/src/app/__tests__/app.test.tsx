@@ -13,9 +13,17 @@ describe("application shell", () => {
     );
 
     expect(html).toContain("app-shell");
+    expect(html).not.toContain("is-editor-route");
     expect(html).not.toContain("app-pa04");
     expect(html).toContain('href="/app/forms"');
     expect(html).not.toContain('href="/prototype"');
+
+    const editHtml = renderToString(
+      <MemoryRouter initialEntries={["/app/forms/42"]}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(editHtml).toContain("is-editor-route");
   });
 
   it("links the profile to the live Workspace list", () => {

@@ -147,6 +147,7 @@ export function AppShell() {
   const avatarInitials = userInitials(user?.display_name);
   const avatarTitle = user?.display_name ? `${user.display_name} - Hồ sơ cá nhân` : "Hồ sơ cá nhân";
   const editorRoute = pageOwnsHeader(pathname);
+  const fixedEditorViewport = editorRoute && !matchPath("/app/forms/new", pathname);
   const wideGrid = pathname === "/app/forms" || pathname === "/app/presets";
 
   useEffect(() => {
@@ -161,7 +162,7 @@ export function AppShell() {
   }, [profileOpen]);
 
   return (
-    <div className={`app-shell${editorRoute ? " is-editor-route" : ""}`} lang="vi">
+    <div className={`app-shell${fixedEditorViewport ? " is-editor-route" : ""}`} lang="vi">
       <Sidebar />
 
       <main className="app-main">

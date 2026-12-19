@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.contracts.validation import FindingKind, FindingStatus
 from app.contracts.workspace_workflow import AssignmentEditorContext
 from app.core.models import (
     DocumentDraft,
@@ -16,20 +18,25 @@ from app.core.models import (
     User,
     WorkspaceMember,
 )
+from app.modules.drafts.rich_text import RichTextError
 from app.modules.drafts.schemas import (
     DraftEditorView,
     DraftSavePayload,
     DraftSummary,
     DraftView,
     RenameDraftRequest,
+    SemanticCheckRequest,
+    SemanticCheckView,
 )
+from app.modules.llm.schemas import SemanticCriterionTask
+from app.modules.llm.service import SemanticVerificationService
 from app.modules.tasks.scope import TaskFieldScopeSet, resolve_task_field_scope
 from app.modules.templates.lifecycle import (
     TemplateFieldView,
     fields_for_template,
     template_field_view,
 )
-from app.modules.validation.service import validate_draft, validate_field
+from app.modules.validation.service import validate_draft, validate_field, visible_text
 from app.shared.errors import FieldError, raise_api_error
 
 
@@ -291,6 +298,10 @@ def editor_view(
         required_complete=required_complete,
         required_total=len(required),
         assignment_context=assignment_context,
+        semantic_check=parse_semantic_check(
+            draft,
+            allowed_field_keys={field.field_key for field in editable_fields},
+        ),
     )
 
 
@@ -449,3 +460,181 @@ def validate_payload_fields(
     ]
     if type_failures:
         raise DraftValidationError(" ".join(type_failures))
+
+
+def parse_semantic_check(
+    draft: DocumentDraft,
+    *,
+    allowed_field_keys: set[str] | None = None,
+) -> SemanticCheckView | None:
+    """Safely deserialize cached semantic check payload stored on document_drafts."""
+    raw = draft.last_check_result
+    if not isinstance(raw, dict):
+        return None
+    try:
+        view = SemanticCheckView.model_validate(
+            {
+                **raw,
+                "cached": True,
+                "is_stale": raw.get("draft_version") != draft.version,
+            }
+        )
+    except Exception:
+        return None
+    filtered_findings = [
+        finding
+        for finding in view.findings
+        if finding.kind is FindingKind.SEMANTIC_CRITERION
+        and finding.status is not FindingStatus.FAILED
+        and (allowed_field_keys is None or finding.field_key in allowed_field_keys)
+    ]
+    return view.model_copy(update={"findings": filtered_findings})
+
+
+def build_semantic_tasks(
+    fields: list[TemplateField],
+    field_values: dict[str, Any],
+    *,
+    field_keys: set[str] | None = None,
+) -> list[SemanticCriterionTask]:
+    """Build deduplicated SemanticCriterionTask items from editable draft fields."""
+    tasks: list[SemanticCriterionTask] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    for field in fields:
+        if field_keys is not None and field.field_key not in field_keys:
+            continue
+        if not field.semantic_criteria:
+            continue
+        raw_value = field_values.get(field.field_key)
+        try:
+            text_value = visible_text(field.field_type, raw_value).strip()
+        except RichTextError:
+            continue
+        if not text_value:
+            continue
+        for idx, item in enumerate(field.semantic_criteria):
+            if not isinstance(item, dict):
+                continue
+            if item.get("check_at") not in (None, "draft"):
+                continue
+            criterion_text = item.get("description") or item.get("criterion")
+            if not isinstance(criterion_text, str) or not criterion_text.strip():
+                continue
+            raw_id = item.get("id")
+            base_id = str(raw_id).strip() if raw_id is not None and str(raw_id).strip() else (
+                f"criterion_{idx}"
+            )
+            criterion_id = base_id
+            suffix = 1
+            while (field.field_key, criterion_id) in seen_pairs:
+                criterion_id = f"{base_id}_{suffix}"
+                suffix += 1
+            seen_pairs.add((field.field_key, criterion_id))
+            tasks.append(
+                SemanticCriterionTask(
+                    field_key=field.field_key,
+                    label=field.label,
+                    criterion_id=criterion_id,
+                    criterion=criterion_text.strip(),
+                    value=text_value,
+                )
+            )
+    return tasks
+
+
+def run_draft_semantic_check(
+    db: Session,
+    owner_id: int,
+    draft_id: int,
+    payload: SemanticCheckRequest,
+    semantic_service: SemanticVerificationService,
+) -> SemanticCheckView | None:
+    """Run advisory semantic checks outside DB transactions and cache same-version results."""
+    requested_keys = (
+        {key.strip() for key in payload.field_keys if key.strip()}
+        if payload.field_keys is not None
+        else None
+    )
+    is_full_check = requested_keys is None
+
+    # Short DB tx #1: read metadata, scope, plain-text values, and check cache.
+    with db.begin():
+        accessible = resolve_accessible_draft(db, owner_id, draft_id)
+        if accessible is None:
+            return None
+        draft = accessible.draft
+        template = accessible.template
+        scope = accessible.scope
+        all_fields = fields_for_template(db, template.id)
+        editable_fields = (
+            [field for field in all_fields if field.id in scope.editable_field_ids]
+            if scope is not None and scope.is_scoped
+            else all_fields
+        )
+        editable_keys = {field.field_key for field in editable_fields}
+        expected_version = draft.version
+        tasks = build_semantic_tasks(
+            editable_fields,
+            draft.field_values,
+            field_keys=requested_keys,
+        )
+        cache_key = semantic_service.compute_cache_key(tasks)
+        if is_full_check and not payload.force:
+            cached = parse_semantic_check(draft, allowed_field_keys=editable_keys)
+            if (
+                cached is not None
+                and cached.draft_version == expected_version
+                and cached.cache_key == cache_key
+            ):
+                return cached
+
+    # Outside DB transaction: run 4-tier LLM pipeline without holding locks.
+    result = semantic_service.verify(tasks)
+    checked_at = datetime.now(UTC)
+    safe_findings = [
+        finding
+        for finding in result.findings
+        if finding.kind is FindingKind.SEMANTIC_CRITERION
+        and finding.status is not FindingStatus.FAILED
+        and finding.field_key in editable_keys
+    ]
+    stored_payload: dict[str, Any] = {
+        "draft_version": expected_version,
+        "cache_key": result.cache_key,
+        "provider": result.provider,
+        "model": result.model,
+        "guard_provider": result.guard_provider,
+        "prompt_version": result.prompt_version,
+        "checked_at": checked_at.isoformat(),
+        "findings": [finding.model_dump(mode="json") for finding in safe_findings],
+        "diagnostics": list(result.diagnostics),
+    }
+
+    is_stale = False
+    if is_full_check:
+        # Short DB tx #2: persist only if draft version did not advance.
+        with db.begin():
+            fresh = db.scalar(
+                select(DocumentDraft)
+                .where(DocumentDraft.id == draft_id, DocumentDraft.deleted_at.is_(None))
+                .with_for_update()
+            )
+            if fresh is None or fresh.version != expected_version:
+                is_stale = True
+            else:
+                fresh.last_check_result = stored_payload
+                db.flush()
+
+    return SemanticCheckView(
+        draft_version=expected_version,
+        cache_key=result.cache_key,
+        provider=result.provider,
+        model=result.model,
+        guard_provider=result.guard_provider,
+        prompt_version=result.prompt_version,
+        checked_at=checked_at,
+        findings=safe_findings,
+        diagnostics=list(result.diagnostics),
+        cached=False,
+        is_stale=is_stale,
+    )

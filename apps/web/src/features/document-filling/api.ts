@@ -6,6 +6,7 @@ import type {
   ExportFormat,
   ExportPurpose,
   RenderSnapshot,
+  SemanticCheckResult,
 } from "./types";
 
 export async function createDraft(templateId: number, title: string): Promise<DraftEditor> {
@@ -70,5 +71,16 @@ export async function renameDraft(
 export async function deleteDraft(draftId: number): Promise<void> {
   await apiVoid(`/api/drafts/${draftId}`, {
     method: "DELETE",
+  });
+}
+
+export async function runSemanticCheck(
+  draftId: number,
+  options: { field_keys?: string[]; force?: boolean } = {},
+): Promise<SemanticCheckResult> {
+  return apiJson<SemanticCheckResult>(`/api/drafts/${draftId}/semantic-check`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(options),
   });
 }

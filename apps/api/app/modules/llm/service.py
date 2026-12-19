@@ -22,8 +22,6 @@ from app.modules.llm.schemas import (
     RawSemanticAssessment,
     SemanticCriterionTask,
 )
-import time
-from functools import wraps
 
 class SemanticVerificationResult(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
@@ -100,7 +98,12 @@ class SemanticVerificationService:
     #     return wrapper
 
     @classmethod
-    def from_settings(cls, settings: LLMSettings) -> SemanticVerificationService:
+    def from_settings(
+        cls,
+        settings: LLMSettings,
+        *,
+        warmup: bool = False,
+    ) -> SemanticVerificationService:
         from app.modules.llm.factory import (
             build_injection_guard,
             build_llm_config_registry,
@@ -110,7 +113,11 @@ class SemanticVerificationService:
         registry = build_llm_config_registry(settings)
         verifier = build_semantic_verifier(settings)
         guard = build_injection_guard(settings)
-        if guard.provider not in {"disabled", "null", "none"}:
+        if (
+            warmup
+            and settings.llm_injection_guard_provider != "disabled"
+            and guard.provider not in {"disabled", "null", "none"}
+        ):
             decision_cfg = registry.get_injection_guard().decision_guard
             guard.classify({"_warmup": "ok"}, decision_cfg)
         return cls(
@@ -292,12 +299,11 @@ class SemanticVerificationService:
             )
         return findings
 
-    # @timer
-    def verify(self, tasks: list[SemanticCriterionTask]) -> SemanticVerificationResult:
+    def compute_cache_key(self, tasks: list[SemanticCriterionTask]) -> str:
         prompt_cfg = self._registry.get_semantic_prompt()
         guard_cfg = self._registry.get_injection_guard()
         terms_cfg = self._registry.get_inappropriate_terms()
-        cache_key = compute_check_cache_key(
+        return compute_check_cache_key(
             tasks=tasks,
             provider=self._verifier.provider,
             model=self._verifier.model,
@@ -307,6 +313,13 @@ class SemanticVerificationService:
             guard_config_version=guard_cfg.version,
             terms_config_version=terms_cfg.version,
         )
+
+    # @timer
+    def verify(self, tasks: list[SemanticCriterionTask]) -> SemanticVerificationResult:
+        prompt_cfg = self._registry.get_semantic_prompt()
+        guard_cfg = self._registry.get_injection_guard()
+        terms_cfg = self._registry.get_inappropriate_terms()
+        cache_key = self.compute_cache_key(tasks)
         if not tasks:
             return SemanticVerificationResult(
                 provider=self._verifier.provider,

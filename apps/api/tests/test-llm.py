@@ -107,7 +107,7 @@ def set_up_1():
 @timer
 def set_up_2():
     settings = LLMSettings(_env_file=API_ROOT / ".env")
-    service = SemanticVerificationService.from_settings(settings)
+    service = SemanticVerificationService.from_settings(settings=settings, warmup=True)
 
     return service
 

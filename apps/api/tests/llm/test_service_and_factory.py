@@ -262,7 +262,7 @@ def test_cache_key_changes_when_yaml_version_changes(tmp_path: Path) -> None:
     assert key1 != key2
 
 
-def test_use_guard_flag_disables_guard_and_warms_up_when_enabled(
+def test_injection_guard_provider_disables_guard_and_warms_up_when_enabled(
     monkeypatch: object,
 ) -> None:
     import pytest
@@ -273,8 +273,7 @@ def test_use_guard_flag_disables_guard_and_warms_up_when_enabled(
 
     disabled_guard = LLMSettings(
         llm_enabled=True,
-        use_guard=False,
-        llm_injection_guard_provider="gemini_decision",
+        llm_injection_guard_provider="disabled",
         gemini_api_key="secret",
     )
     assert isinstance(build_injection_guard(disabled_guard), NullInjectionGuard)
@@ -285,7 +284,6 @@ def test_use_guard_flag_disables_guard_and_warms_up_when_enabled(
 
     enabled_settings = LLMSettings(
         llm_enabled=True,
-        use_guard=True,
         llm_injection_guard_provider="gemini_decision",
         gemini_api_key="secret",
     )
@@ -295,8 +293,7 @@ def test_use_guard_flag_disables_guard_and_warms_up_when_enabled(
     guard.seen_fields.clear()
     skipped_settings = LLMSettings(
         llm_enabled=True,
-        use_guard=False,
-        llm_injection_guard_provider="gemini_decision",
+        llm_injection_guard_provider="disabled",
         gemini_api_key="secret",
     )
     SemanticVerificationService.from_settings(skipped_settings)

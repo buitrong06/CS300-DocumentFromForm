@@ -40,9 +40,8 @@ export function DraftFieldInput({
 }) {
   const fieldId = `field-${field.id}`;
   const errors = findings.filter((finding) => finding.status === "failed");
-  const warnings = findings.filter(
-    (finding) => finding.status === "warning" || finding.status === "uncertain",
-  );
+  const advisory = findings.filter((finding) => finding.status !== "failed");
+  const hasAdvisory = advisory.length > 0;
   const helpId = field.instructions ? `${fieldId}-help` : undefined;
   const errorId = `${fieldId}-error`;
   const warnId = `${fieldId}-warn`;
@@ -51,7 +50,7 @@ export function DraftFieldInput({
   const typingError = isNumeric ? numberInputError(value) : null;
   const hasErrors = Boolean(typingError) || errors.length > 0;
   const describedBy =
-    [helpId, hasErrors ? errorId : undefined, warnings.length > 0 ? warnId : undefined]
+    [helpId, hasErrors ? errorId : undefined, hasAdvisory ? warnId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
   const moneyPreview =
@@ -126,13 +125,35 @@ export function DraftFieldInput({
           ))}
         </div>
       )}
-      {warnings.length > 0 && (
+      {hasAdvisory && (
         <div id={warnId} className="doc-field-warnings" aria-live="polite">
-          {warnings.map((finding) => (
-            <small className="doc-field-warning" key={finding.code}>
-              {finding.message}
-            </small>
-          ))}
+          {advisory.map((finding) => {
+            const tone =
+              finding.status === "passed"
+                ? "doc-field-passed"
+                : finding.status === "uncertain"
+                  ? "doc-field-uncertain"
+                  : "doc-field-warning";
+            const badge =
+              finding.status === "passed"
+                ? "Đạt"
+                : finding.status === "uncertain"
+                  ? "Chưa chắc chắn"
+                  : "Cần xem lại";
+            return (
+              <small
+                className={tone}
+                key={`${finding.code}:${finding.status}`}
+                title={finding.criterion ?? undefined}
+              >
+                <span className="doc-finding-badge">{badge}</span>
+                {finding.message}
+                {finding.evidence_quote && (
+                  <q className="doc-finding-quote">{finding.evidence_quote}</q>
+                )}
+              </small>
+            );
+          })}
         </div>
       )}
     </Wrapper>

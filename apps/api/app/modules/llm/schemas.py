@@ -24,11 +24,11 @@ class LLMSettings(BaseSettings):
     )
 
     llm_enabled: bool = False
-    llm_provider: LLMProviderName = "disabled" # disabled | enable
+    llm_provider: LLMProviderName = "disabled"  # disabled | gemini | ollama
     llm_model: str = "gemini-3.5-flash-lite"
     llm_timeout_seconds: float = Field(default=15.0, gt=0.0, le=120.0)
 
-    llm_injection_guard_provider: GuardProviderName = "disabled" # disabled | enable
+    llm_injection_guard_provider: GuardProviderName = "disabled"  # disabled | gemini_decision
     llm_injection_guard_model: str = "gemini-decision-2"
 
     llm_configs_dir: str = ""

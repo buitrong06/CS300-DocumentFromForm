@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiDownload } from "../../../shared/api/http";
-import { getDraft, requestPreview } from "../api";
+import { getDraft, requestPreview, runSemanticCheck } from "../api";
 import { DraftFieldInput } from "../components/DraftFieldInput";
 import { DraftEditorPage } from "../DraftEditorPage";
 
@@ -16,6 +16,7 @@ vi.mock("../api", () => ({
   requestPreview: vi.fn(),
   saveDraft: vi.fn(),
   exportDraft: vi.fn(),
+  runSemanticCheck: vi.fn(),
 }));
 
 vi.mock("../../../shared/api/http", async (importOriginal) => {
@@ -261,6 +262,207 @@ describe("DraftEditorPage", () => {
       expect(firstIframe?.isConnected).toBe(false);
     } finally {
       vi.useRealTimers();
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
+  });
+
+  it("renders passed and uncertain badges with evidence quotes under fields", () => {
+    const html = renderToString(
+      <DraftFieldInput
+        field={{
+          id: 9,
+          field_key: "noi_dung",
+          label: "Nội dung",
+          field_type: "short_text",
+          is_required: false,
+          instructions: null,
+          display_order: 0,
+          bindings: [],
+          choice_options: [],
+          automatic_rules: [],
+          semantic_criteria: [{ id: "c1", description: "Phải nêu rõ thời gian." }],
+        }}
+        value="Tổ chức ngày 15/11/2026"
+        findings={[
+          {
+            field_key: "noi_dung",
+            kind: "semantic_criterion",
+            status: "passed",
+            code: "semantic.noi_dung.c1",
+            message: "Đã nêu rõ thời gian.",
+            criterion: "Phải nêu rõ thời gian.",
+            evidence_quote: "ngày 15/11/2026",
+          },
+          {
+            field_key: "noi_dung",
+            kind: "semantic_criterion",
+            status: "uncertain",
+            code: "semantic.noi_dung.c2",
+            message: "Cần tự rà soát lại.",
+            criterion: null,
+            evidence_quote: null,
+          },
+        ]}
+        onChange={() => {}}
+      />,
+    );
+
+    expect(html).toContain("doc-field-passed");
+    expect(html).toContain("Đạt");
+    expect(html).toContain("ngày 15/11/2026");
+    expect(html).toContain("doc-field-uncertain");
+    expect(html).toContain("Chưa chắc chắn");
+  });
+
+  it("runs on-demand AI semantic check without blocking final export", async () => {
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:http://localhost/pdf-ai");
+    URL.revokeObjectURL = vi.fn();
+
+    vi.mocked(getDraft).mockResolvedValue({
+      draft: {
+        id: 10,
+        template_id: 5,
+        title: "Tờ trình AI",
+        is_personal: true,
+        field_values: { noi_dung: "Đề xuất hội thảo." },
+        version: 1,
+        updated_at: "2026-12-19T00:00:00Z",
+      },
+      template_name: "Tờ trình",
+      fields: [
+        {
+          id: 1,
+          field_key: "noi_dung",
+          label: "Nội dung",
+          field_type: "short_text",
+          is_required: false,
+          instructions: null,
+          display_order: 0,
+          bindings: [],
+          choice_options: [],
+          automatic_rules: [],
+          semantic_criteria: [{ id: "c1", description: "Phải nêu rõ thời gian." }],
+        },
+      ],
+      validation: {
+        draft_id: 10,
+        draft_version: 1,
+        checked_field_keys: ["noi_dung"],
+        findings: [
+          {
+            field_key: "noi_dung",
+            kind: "semantic_criterion",
+            status: "uncertain",
+            code: "semantic.noi_dung.c1",
+            message: "Chưa chạy kiểm tra ngữ nghĩa AI cho tiêu chí này.",
+            criterion: "Phải nêu rõ thời gian.",
+            evidence_quote: null,
+          },
+        ],
+        gate: {
+          final_export_allowed: true,
+          submit_allowed: true,
+          blocking_codes: [],
+          warning_codes: ["semantic.noi_dung.c1"],
+        },
+      },
+      required_complete: 0,
+      required_total: 0,
+      semantic_check: null,
+    });
+    vi.mocked(requestPreview).mockResolvedValue({
+      id: 1,
+      draft_id: 10,
+      source_draft_version: 1,
+      format: "pdf",
+      purpose: "preview",
+      artifact_id: 1,
+      sha256: "abc",
+      filename: "preview.pdf",
+      rendered_at: "2026-12-19T00:00:00Z",
+      content_url: "/api/render-snapshots/1/content",
+    });
+    vi.mocked(apiDownload).mockResolvedValue({
+      blob: new Blob(["%PDF-1.4"], { type: "application/pdf" }),
+      filename: "preview.pdf",
+      headers: new Headers(),
+    });
+    vi.mocked(runSemanticCheck).mockResolvedValue({
+      draft_version: 1,
+      cache_key: "hash-1",
+      provider: "gemini",
+      model: "gemini-3.5-flash-lite",
+      guard_provider: "gemini_decision",
+      prompt_version: "1.0",
+      checked_at: "2026-12-19T00:00:01Z",
+      findings: [
+        {
+          field_key: "noi_dung",
+          kind: "semantic_criterion",
+          status: "warning",
+          code: "semantic.noi_dung.c1",
+          message: "Thiếu thời gian tổ chức.",
+          criterion: "Phải nêu rõ thời gian.",
+          evidence_quote: "Đề xuất hội thảo.",
+        },
+      ],
+      diagnostics: [],
+      cached: false,
+      is_stale: false,
+    });
+
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={["/drafts/10"]}>
+            <Routes>
+              <Route path="/drafts/:draftId" element={<DraftEditorPage />} />
+            </Routes>
+          </MemoryRouter>,
+        );
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const aiButton = Array.from(container.querySelectorAll("button")).find((btn) =>
+        btn.textContent?.includes("Kiểm tra ngữ nghĩa (AI)"),
+      );
+      expect(aiButton).toBeDefined();
+      expect(aiButton?.disabled).toBe(false);
+
+      await act(async () => {
+        aiButton?.click();
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(runSemanticCheck).toHaveBeenCalledWith(10, { force: false });
+      expect(container.textContent).toContain("AI: 1 lưu ý");
+      expect(container.textContent).toContain("Thiếu thời gian tổ chức.");
+      expect(container.textContent).toContain("Đề xuất hội thảo.");
+      expect(container.textContent).toContain("Đạt điều kiện xuất bản cuối");
+
+      const expandButton = container.querySelector("button.doc-export-toggle") as HTMLButtonElement;
+      await act(async () => {
+        expandButton.click();
+      });
+      const finalDocxBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
+        btn.textContent?.includes("Tải DOCX bản cuối"),
+      );
+      expect(finalDocxBtn?.disabled).toBe(false);
+    } finally {
       await act(async () => {
         root.unmount();
       });

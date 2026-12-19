@@ -256,6 +256,7 @@ def seed_baseline_data(session: Session) -> dict[str, int]:
             org_constants=SEED_TEMPLATE_ORG_CONSTANTS,
             advanced=preset.advanced,
             document_types=preset.document_types,
+            unruled=preset.unruled if isinstance(preset.unruled, dict) else {},
         )
         generation.id = template_slug
         generation.status = "ready"
