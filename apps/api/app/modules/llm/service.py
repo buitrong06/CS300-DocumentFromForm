@@ -107,10 +107,16 @@ class SemanticVerificationService:
             build_semantic_verifier,
         )
 
+        registry = build_llm_config_registry(settings)
+        verifier = build_semantic_verifier(settings)
+        guard = build_injection_guard(settings)
+        if guard.provider not in {"disabled", "null", "none"}:
+            decision_cfg = registry.get_injection_guard().decision_guard
+            guard.classify({"_warmup": "ok"}, decision_cfg)
         return cls(
-            registry=build_llm_config_registry(settings),
-            verifier=build_semantic_verifier(settings),
-            injection_guard=build_injection_guard(settings),
+            registry=registry,
+            verifier=verifier,
+            injection_guard=guard,
         )
 
     # @timer

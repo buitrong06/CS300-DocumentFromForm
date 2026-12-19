@@ -50,9 +50,8 @@ def timer(func):
         return result
     return wrapper
 
-
-def main() -> int:
-    # 1. Đọc cấu hình từ biến môi trường hoặc .env (ở repo root hoặc apps/api/.env)
+@timer
+def set_up_1():
     settings = LLMSettings(
         _env_file=(API_ROOT / ".env"),
     )
@@ -92,13 +91,37 @@ def main() -> int:
         if use_guard
         else NullInjectionGuard()
     )
+    
+    # if use_guard:
+    #     decision_cfg = registry.get_injection_guard().decision_guard
+    #     guard.classify({"_warmup": "ok"}, decision_cfg)
 
-    # 4. Gắn vào service 4 tầng (LocalGuard -> InjectionGuard -> Verifier -> Grounding)
     service = SemanticVerificationService(
         registry=registry,
         verifier=verifier,
         injection_guard=guard,
     )
+    
+    return service
+
+@timer
+def set_up_2():
+    settings = LLMSettings(_env_file=API_ROOT / ".env")
+    service = SemanticVerificationService.from_settings(settings)
+
+    return service
+
+@timer
+def main() -> int:
+    # 1. Đọc cấu hình từ biến môi trường hoặc .env (ở repo root hoặc apps/api/.env)
+    
+    service = set_up_2()
+    # 4. Gắn vào service 4 tầng (LocalGuard -> InjectionGuard -> Verifier -> Grounding)
+    # service = SemanticVerificationService(
+    #     registry=registry,
+    #     verifier=verifier,
+    #     injection_guard=guard,
+    # )
 
     # 5. Dữ liệu mẫu văn bản hành chính Việt Nam để gọi thử
     tasks = [
@@ -132,8 +155,8 @@ def main() -> int:
         ),
     ]
 
-    print(f"Đang gọi verifier={verifier.provider}:{verifier.model} | "
-          f"guard={guard.provider}:{guard.model} ...")
+    # print(f"Đang gọi verifier={verifier.provider}:{verifier.model} | "
+    #       f"guard={guard.provider}:{guard.model} ...")
     
     start = time.perf_counter()
     result = service.verify(tasks)

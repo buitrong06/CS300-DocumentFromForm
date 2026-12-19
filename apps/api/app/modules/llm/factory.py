@@ -46,7 +46,10 @@ def build_semantic_verifier(settings: LLMSettings) -> SemanticVerifierPort:
 
 def build_injection_guard(settings: LLMSettings) -> InjectionGuardPort:
     """Construct the configured Tier-2 InjectionGuardPort adapter (falls back to Null)."""
-    if not settings.llm_enabled or settings.llm_injection_guard_provider == "disabled":
+    if (
+        not settings.llm_enabled
+        or settings.llm_injection_guard_provider == "disabled"
+    ):
         return NullInjectionGuard(reason="Semantic injection guard is disabled.")
     if settings.llm_injection_guard_provider == "gemini_decision":
         if not settings.gemini_api_key.strip():
