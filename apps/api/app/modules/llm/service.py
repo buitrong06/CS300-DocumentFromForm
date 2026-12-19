@@ -6,18 +6,24 @@ import json
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.contracts.validation import FindingKind, FindingStatus, ValidationFinding
-from app.modules.llm.config_loader import LLMConfigRegistry
+from app.modules.llm.config_loader import (
+    InappropriateTermsConfig,
+    InjectionGuardConfig,
+    LLMConfigRegistry,
+)
 from app.modules.llm.grounding import ground_assessment, uncertain_finding
 from app.modules.llm.local_guard import evaluate_field_local
 from app.modules.llm.ports import InjectionGuardPort, SemanticVerifierPort
 from app.modules.llm.schemas import (
+    DecisionGuardConfig,
     InjectionVerdict,
     LLMSettings,
     LocalGuardFieldResult,
     RawSemanticAssessment,
     SemanticCriterionTask,
 )
-
+import time
+from functools import wraps
 
 class SemanticVerificationResult(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
@@ -83,6 +89,16 @@ class SemanticVerificationService:
         self._verifier = verifier
         self._guard = injection_guard
 
+    # def timer(func):
+    #     @wraps(func)
+    #     def wrapper(*args, **kwargs):
+    #         start = time.perf_counter()
+    #         result = func(*args, **kwargs)
+    #         elapsed = time.perf_counter() - start
+    #         print(f"{func.__name__} chạy hết: {elapsed:.6f}s")
+    #         return result
+    #     return wrapper
+
     @classmethod
     def from_settings(cls, settings: LLMSettings) -> SemanticVerificationService:
         from app.modules.llm.factory import (
@@ -97,33 +113,19 @@ class SemanticVerificationService:
             injection_guard=build_injection_guard(settings),
         )
 
-    def verify(self, tasks: list[SemanticCriterionTask]) -> SemanticVerificationResult:
-        prompt_cfg = self._registry.get_semantic_prompt()
-        guard_cfg = self._registry.get_injection_guard()
-        terms_cfg = self._registry.get_inappropriate_terms()
-        cache_key = compute_check_cache_key(
-            tasks=tasks,
-            provider=self._verifier.provider,
-            model=self._verifier.model,
-            guard_provider=self._guard.provider,
-            guard_model=self._guard.model,
-            prompt_version=prompt_cfg.version,
-            guard_config_version=guard_cfg.version,
-            terms_config_version=terms_cfg.version,
-        )
-        if not tasks:
-            return SemanticVerificationResult(
-                provider=self._verifier.provider,
-                model=self._verifier.model,
-                guard_provider=self._guard.provider,
-                guard_model=self._guard.model,
-                prompt_version=prompt_cfg.version,
-                guard_config_version=guard_cfg.version,
-                terms_config_version=terms_cfg.version,
-                cache_key=cache_key,
-            )
-
-        # Tier 1: Deterministic local sanitization & policy guardrails per unique field.
+    # @timer
+    def _run_local_guard(
+        self,
+        tasks: list[SemanticCriterionTask],
+        guard_cfg: InjectionGuardConfig,
+        terms_cfg: InappropriateTermsConfig,
+    ) -> tuple[
+        dict[str, LocalGuardFieldResult],
+        list[ValidationFinding],
+        dict[str, str],
+        dict[str, str],
+    ]:
+        """Tier 1: deterministic sanitization, EN/VN allowlist, blocked phrases, and terms."""
         field_values: dict[str, str] = {}
         for task in tasks:
             field_values.setdefault(task.field_key, task.value)
@@ -153,72 +155,106 @@ class SemanticVerificationService:
             else:
                 fields_for_tier2[field_key] = local.sanitized_text
 
+        return local_results, guard_findings, fields_for_tier2, blocked_field_keys
+    
+    # @timer
+    def _run_injection_guard(
+        self,
+        fields_for_tier2: dict[str, str],
+        decision_cfg: DecisionGuardConfig,
+    ) -> tuple[dict[str, InjectionVerdict], dict[str, str], list[str]]:
+        """Tier 2: semantic prompt-injection classification (e.g., gemini-decision-2)."""
+        if not fields_for_tier2:
+            return {}, {}, []
+
         diagnostics: list[str] = []
         injection_verdicts: dict[str, InjectionVerdict] = {}
+        blocked: dict[str, str] = {}
 
-        # Tier 2: Semantic prompt-injection classification (e.g., gemini-decision-2).
-        if fields_for_tier2:
-            try:
-                guard_batch = self._guard.classify(fields_for_tier2, guard_cfg.decision_guard)
-            except Exception as exc:
-                diagnostics.append(f"Unexpected injection guard error: {exc}")
-                guard_batch = None
-            if guard_batch is None:
-                if guard_cfg.decision_guard.fail_mode == "uncertain":
-                    for field_key in fields_for_tier2:
-                        blocked_field_keys[field_key] = (
-                            "Không thể xác minh an toàn nội dung tự động; "
-                            "vui lòng tự rà soát theo tiêu chí."
-                        )
-            else:
-                diagnostics.extend(guard_batch.diagnostics)
-                injection_verdicts.update(guard_batch.verdicts)
-                if guard_batch.failed and guard_cfg.decision_guard.fail_mode == "uncertain":
-                    for field_key in fields_for_tier2:
-                        blocked_field_keys[field_key] = (
-                            "Dịch vụ kiểm tra an toàn nội dung gặp sự cố; "
-                            "vui lòng tự rà soát theo tiêu chí."
-                        )
-                else:
-                    for field_key, verdict in guard_batch.verdicts.items():
-                        if verdict.is_flagged:
-                            blocked_field_keys[field_key] = (
-                                "Không thể kiểm tra ngữ nghĩa tự động cho trường này "
-                                "vì có dấu hiệu chỉ thị bất thường; vui lòng tự rà soát."
-                            )
+        try:
+            guard_batch = self._guard.classify(fields_for_tier2, decision_cfg)
+        except Exception as exc:
+            diagnostics.append(f"Unexpected injection guard error: {exc}")
+            guard_batch = None
 
-        # Tier 3: Semantic verification for clean tasks only, batched per max_items_per_batch.
-        clean_tasks = [task for task in tasks if task.field_key not in blocked_field_keys]
+        if guard_batch is None:
+            if decision_cfg.fail_mode == "uncertain":
+                reason = (
+                    "Không thể xác minh an toàn nội dung tự động; "
+                    "vui lòng tự rà soát theo tiêu chí."
+                )
+                blocked = dict.fromkeys(fields_for_tier2, reason)
+            return injection_verdicts, blocked, diagnostics
+
+        diagnostics.extend(guard_batch.diagnostics)
+        injection_verdicts.update(guard_batch.verdicts)
+        if guard_batch.failed and decision_cfg.fail_mode == "uncertain":
+            reason = (
+                "Dịch vụ kiểm tra an toàn nội dung gặp sự cố; "
+                "vui lòng tự rà soát theo tiêu chí."
+            )
+            blocked = dict.fromkeys(fields_for_tier2, reason)
+            return injection_verdicts, blocked, diagnostics
+
+        for field_key, verdict in guard_batch.verdicts.items():
+            if verdict.is_flagged:
+                blocked[field_key] = (
+                    "Không thể kiểm tra ngữ nghĩa tự động cho trường này "
+                    "vì có dấu hiệu chỉ thị bất thường; vui lòng tự rà soát."
+                )
+        return injection_verdicts, blocked, diagnostics
+
+    # @timer
+    def _run_verifier(
+        self,
+        clean_tasks: list[SemanticCriterionTask],
+        sanitized_map: dict[str, str],
+        max_items_per_batch: int,
+    ) -> tuple[dict[tuple[str, str], RawSemanticAssessment], bool, list[str]]:
+        """Tier 3: batched semantic verification on fields that cleared Tiers 1 and 2."""
+        if self._verifier.provider == "disabled":
+            return {}, False, ["LLM semantic verifier is disabled."]
+        if not clean_tasks:
+            return {}, False, []
+
         raw_assessments: dict[tuple[str, str], RawSemanticAssessment] = {}
+        diagnostics: list[str] = []
         verifier_failed = False
 
-        if self._verifier.provider == "disabled":
-            diagnostics.append("LLM semantic verifier is disabled.")
-        elif clean_tasks:
-            sanitized_map = {k: v.sanitized_text for k, v in local_results.items()}
-            batch_size = prompt_cfg.defaults.max_items_per_batch
-            for start in range(0, len(clean_tasks), batch_size):
-                batch = clean_tasks[start : start + batch_size]
-                rendered = self._registry.render_semantic_prompt(
-                    provider=self._verifier.provider,
-                    tasks=batch,
-                    sanitized_values=sanitized_map,
-                )
-                try:
-                    batch_result = self._verifier.verify(rendered, batch)
-                except Exception as exc:
-                    diagnostics.append(f"Unexpected semantic verifier error: {exc}")
-                    verifier_failed = True
-                    continue
-                diagnostics.extend(batch_result.diagnostics)
-                if batch_result.failed:
-                    verifier_failed = True
-                for assessment in batch_result.assessments:
-                    raw_assessments[(assessment.field_key, assessment.criterion_id)] = assessment
+        for start in range(0, len(clean_tasks), max_items_per_batch):
+            batch = clean_tasks[start : start + max_items_per_batch]
+            rendered = self._registry.render_semantic_prompt(
+                provider=self._verifier.provider,
+                tasks=batch,
+                sanitized_values=sanitized_map,
+            )
+            try:
+                batch_result = self._verifier.verify(rendered, batch)
+            except Exception as exc:
+                diagnostics.append(f"Unexpected semantic verifier error: {exc}")
+                verifier_failed = True
+                continue
+            diagnostics.extend(batch_result.diagnostics)
+            if batch_result.failed:
+                verifier_failed = True
+            for assessment in batch_result.assessments:
+                raw_assessments[(assessment.field_key, assessment.criterion_id)] = assessment
 
-        # Tier 4: Deterministic evidence grounding for every criterion task.
+        return raw_assessments, verifier_failed, diagnostics
+
+    # @timer
+    def _build_findings(
+        self,
+        tasks: list[SemanticCriterionTask],
+        guard_findings: list[ValidationFinding],
+        blocked_field_keys: dict[str, str],
+        raw_assessments: dict[tuple[str, str], RawSemanticAssessment],
+        *,
+        verifier_failed: bool,
+        confidence_threshold: float,
+    ) -> list[ValidationFinding]:
+        """Tier 4: deterministic evidence grounding for every criterion task."""
         findings = list(guard_findings)
-        threshold = prompt_cfg.defaults.confidence_threshold
         for task in tasks:
             if task.field_key in blocked_field_keys:
                 findings.append(uncertain_finding(task, blocked_field_keys[task.field_key]))
@@ -245,9 +281,63 @@ class SemanticVerificationService:
                     found_assessment,
                     task,
                     task.value,
-                    confidence_threshold=threshold,
+                    confidence_threshold=confidence_threshold,
                 )
             )
+        return findings
+
+    # @timer
+    def verify(self, tasks: list[SemanticCriterionTask]) -> SemanticVerificationResult:
+        prompt_cfg = self._registry.get_semantic_prompt()
+        guard_cfg = self._registry.get_injection_guard()
+        terms_cfg = self._registry.get_inappropriate_terms()
+        cache_key = compute_check_cache_key(
+            tasks=tasks,
+            provider=self._verifier.provider,
+            model=self._verifier.model,
+            guard_provider=self._guard.provider,
+            guard_model=self._guard.model,
+            prompt_version=prompt_cfg.version,
+            guard_config_version=guard_cfg.version,
+            terms_config_version=terms_cfg.version,
+        )
+        if not tasks:
+            return SemanticVerificationResult(
+                provider=self._verifier.provider,
+                model=self._verifier.model,
+                guard_provider=self._guard.provider,
+                guard_model=self._guard.model,
+                prompt_version=prompt_cfg.version,
+                guard_config_version=guard_cfg.version,
+                terms_config_version=terms_cfg.version,
+                cache_key=cache_key,
+            )
+
+        local_results, guard_findings, fields_for_tier2, blocked_field_keys = (
+            self._run_local_guard(tasks, guard_cfg, terms_cfg)
+        )
+        injection_verdicts, guard_blocked, guard_diagnostics = self._run_injection_guard(
+            fields_for_tier2,
+            guard_cfg.decision_guard,
+        )
+        blocked_field_keys.update(guard_blocked)
+
+        clean_tasks = [task for task in tasks if task.field_key not in blocked_field_keys]
+        sanitized_map = {key: res.sanitized_text for key, res in local_results.items()}
+        raw_assessments, verifier_failed, verifier_diagnostics = self._run_verifier(
+            clean_tasks,
+            sanitized_map,
+            prompt_cfg.defaults.max_items_per_batch,
+        )
+
+        findings = self._build_findings(
+            tasks,
+            guard_findings,
+            blocked_field_keys,
+            raw_assessments,
+            verifier_failed=verifier_failed,
+            confidence_threshold=prompt_cfg.defaults.confidence_threshold,
+        )
 
         return SemanticVerificationResult(
             findings=findings,
@@ -261,5 +351,5 @@ class SemanticVerificationService:
             guard_config_version=guard_cfg.version,
             terms_config_version=terms_cfg.version,
             cache_key=cache_key,
-            diagnostics=diagnostics,
+            diagnostics=[*guard_diagnostics, *verifier_diagnostics],
         )

@@ -8,7 +8,8 @@ from app.modules.llm.schemas import (
     GuardBatchResult,
     InjectionVerdict,
 )
-
+import time, logging
+import httpx
 
 def _format_fields_input(fields: dict[str, str]) -> str:
     blocks = [f"[field_key: {key}]\n{value}" for key, value in fields.items()]
@@ -54,9 +55,20 @@ class GeminiDecisionInjectionGuard:
                 "Install it with: pip install 'google-genai>=3.8.0'"
             ) from exc
         timeout_ms = max(1_000, int(self._timeout_seconds * 1000))
+        
+        httpx_client = httpx.Client(
+            transport=httpx.HTTPTransport(local_address="0.0.0.0"),
+            timeout=self._timeout_seconds,
+        )
+        
+        http_options = {
+            "api_version": "v1beta",
+            "timeout": timeout_ms,
+            # "httpx_client": httpx_client,
+        }
         self._client = genai.Client(
             api_key=self._api_key,
-            http_options={"api_version": "v1beta", "timeout": timeout_ms},
+            http_options=http_options,
         )
         return self._client
 
@@ -80,12 +92,18 @@ class GeminiDecisionInjectionGuard:
             for field_key in fields
         }
         try:
+            t0 = time.perf_counter()
             client = self._get_client()
+            t1 = time.perf_counter()
             result = client.decisions.create(
                 model=self._model,
                 input=_format_fields_input(fields),
                 questions=questions,
             )
+            t2 = time.perf_counter()
+            # print("-"*50)
+            # print(f"[GUARD] get_client={t1-t0:.3f}s | decisions.create={t2-t1:.3f}s | fields={len(fields)}")
+            # print("-"*50)
             answers = getattr(result, "answers", None)
             if not isinstance(answers, dict):
                 return GuardBatchResult(
