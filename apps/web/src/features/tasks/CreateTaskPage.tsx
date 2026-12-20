@@ -6,6 +6,8 @@ import { readNavBackState } from "../../app/navigation";
 import type { EntityId, WorkspaceMemberView } from "../../shared/api/contracts";
 import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 import { ApiError } from "../../shared/api/http";
+import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
+import { SkeletonForm } from "../../shared/ui";
 import { getWorkspace } from "../workspaces/api";
 import { roleLabel } from "../workspaces/components/labels";
 import { createTask, listTemplatesForTask, listWorkspaceMembersForTask } from "./api";
@@ -19,6 +21,7 @@ export function CreateTaskPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const demoMode = useDemoMode();
+  const personaRevision = useDevPersonaRevision();
   const parsedWorkspaceId = Number(workspaceId);
   const backState = readNavBackState(location.state);
 
@@ -76,7 +79,7 @@ export function CreateTaskPage() {
     return () => {
       cancelled = true;
     };
-  }, [parsedWorkspaceId]);
+  }, [parsedWorkspaceId, personaRevision]);
 
   const toggleAssignee = (userId: EntityId) => {
     setSelectedAssigneeIds((prev) =>
@@ -129,7 +132,7 @@ export function CreateTaskPage() {
   };
 
   if (loading) {
-    return <p>Đang tải dữ liệu giao việc…</p>;
+    return <SkeletonForm label="Đang tải dữ liệu giao việc…" fields={5} />;
   }
 
   const resolvedWorkspaceLabel = workspaceName ?? `Workspace #${parsedWorkspaceId}`;

@@ -24,6 +24,7 @@ import type { MyAssignmentItem } from '../../features/tasks/types';
 import { listWorkspaces } from '../../features/workspaces/api';
 import { initialOf } from '../../features/workspaces/components/initialOf';
 import type { AssignmentStatus, NotificationView, WorkspaceView } from '../../shared/api/contracts';
+import { useDevPersonaRevision } from '../../shared/api/useDevPersonaRevision';
 import { SkeletonList, StatusIndicator } from '../../shared/ui';
 import type { NavBackState } from '../navigation';
 import './OverviewScreen.css';
@@ -81,6 +82,7 @@ function workspaceRoleTag(ws: WorkspaceView): string {
 
 export function OverviewScreen() {
   const { user } = useAuth();
+  const personaRevision = useDevPersonaRevision();
   const [assignments, setAssignments] = useState<MyAssignmentItem[]>([]);
   const [notifications, setNotifications] = useState<NotificationView[]>([]);
   const [workspaces, setWorkspaces] = useState<WorkspaceView[]>([]);
@@ -127,7 +129,7 @@ export function OverviewScreen() {
   useEffect(() => {
     const timer = window.setTimeout(() => void loadDashboard(), 0);
     return () => window.clearTimeout(timer);
-  }, [loadDashboard]);
+  }, [loadDashboard, personaRevision]);
 
   const pendingCount = assignments.filter((item) =>
     ACTIONABLE_STATUSES.has(item.assignment.status),
@@ -278,7 +280,7 @@ export function OverviewScreen() {
             </Link>
           </div>
 
-          {loading ? (
+          {loading && assignments.length === 0 ? (
             <SkeletonList rows={4} label="Đang tải danh sách công việc…" />
           ) : assignments.length === 0 ? (
             <div className="ov-empty">
@@ -390,7 +392,7 @@ export function OverviewScreen() {
                 Mở hộp thư
               </Link>
             </div>
-            {loading ? (
+            {loading && notifications.length === 0 ? (
               <SkeletonList rows={2} label="Đang tải thông báo…" />
             ) : notifications.length === 0 ? (
               <div className="ov-empty">
@@ -433,7 +435,7 @@ export function OverviewScreen() {
                 Quản lý
               </Link>
             </div>
-            {loading ? (
+            {loading && drafts.length === 0 ? (
               <SkeletonList rows={2} label="Đang tải bản nháp…" />
             ) : drafts.length === 0 ? (
               <div className="ov-empty">

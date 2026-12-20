@@ -6,6 +6,7 @@ import { listNotifications } from "../features/apply-inbox/api";
 import { eventLabel } from "../features/apply-inbox/eventLabels";
 import { useAuth } from "../features/auth/useAuth";
 import type { NotificationView } from "../shared/api/contracts";
+import { SkeletonList } from "../shared/ui";
 import type { NavBackState, SidebarNavItem } from "./navigation";
 
 const PREVIEW_LIMIT = 8;
@@ -155,16 +156,18 @@ export function NotificationBell({ currentTitle }: { currentTitle: string }) {
               </button>
             </header>
 
-            {loading && <p className="app-muted">Đang tải thông báo…</p>}
+            {loading && items.length === 0 && (
+              <SkeletonList rows={3} label="Đang tải thông báo…" />
+            )}
             {error && (
               <p className="app-muted" role="alert">
                 {error}
               </p>
             )}
-            {!loading && !error && previewItems.length === 0 && (
+            {!error && previewItems.length === 0 && !loading && (
               <p className="app-muted">Chưa có thông báo mới.</p>
             )}
-            {!loading && previewItems.length > 0 && (
+            {previewItems.length > 0 && (
               <ul className="app-notif-list">
                 {previewItems.map((item) => (
                   <li key={item.id}>

@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 
 import type { Workspace } from "../view/types";
+import { SkeletonList } from "../../../shared/ui";
 import { WorkspaceMemberRow, type WorkspaceMemberRowView } from "./WorkspaceMemberRow";
 
 const OVERVIEW_MEMBER_LIMIT = 4;
@@ -61,7 +62,9 @@ export function WorkspaceOverview({
     <section className="app-overview-grid" aria-label="Tổng quan Workspace">
       <div className="app-card" aria-label="Thành viên Workspace">
         <CardHeader title="Thành viên" help="Tóm tắt thành viên, vai trò và quyền giao việc." />
-        {members.loading && <p role="status">Đang tải thành viên…</p>}
+        {members.loading && members.members.length === 0 && (
+          <SkeletonList rows={3} label="Đang tải thành viên…" />
+        )}
         {Boolean(members.error) && <p role="alert">{members.error}</p>}
         {!members.loading && !members.error && members.members.length === 0 && (
           <p>Chưa có thành viên.</p>
@@ -85,7 +88,9 @@ export function WorkspaceOverview({
 
       <div className="app-card" aria-label="Công việc gần đây">
         <CardHeader title="Công việc gần đây" help={""} />
-        {tasks.loading && <p role="status">Đang tải công việc…</p>}
+        {tasks.loading && tasks.tasks.length === 0 && (
+          <SkeletonList rows={3} label="Đang tải công việc…" />
+        )}
         {Boolean(tasks.error) && <p role="alert">{tasks.error}</p>}
         {!tasks.loading && !tasks.error && tasks.tasks.length === 0 && (
           <p>Chưa có công việc nào trong Workspace này.</p>

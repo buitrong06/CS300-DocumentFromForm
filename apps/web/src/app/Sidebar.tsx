@@ -5,6 +5,7 @@ import { useAuth } from "../features/auth/useAuth";
 import { listMyAssignments } from "../features/tasks/api";
 import type { AssignmentStatus } from "../shared/api/contracts";
 import { apiJson, getDevPersonaUid, setDevPersonaUid } from "../shared/api/http";
+import { useDevPersonaRevision } from "../shared/api/useDevPersonaRevision";
 import { setDemoMode, setDevEnabled, useDemoMode } from "./demoMode";
 import { readNavBackState, SIDEBAR_NAV_GROUPS, SIDEBAR_NAV_ITEMS } from "./navigation";
 
@@ -30,6 +31,7 @@ export function Sidebar() {
   const { pathname, state } = useLocation();
   const navState = readNavBackState(state);
   const { mode } = useAuth();
+  const personaRevision = useDevPersonaRevision();
   const demoMode = useDemoMode();
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsedState);
   const [taskCount, setTaskCount] = useState<number>(0);
@@ -58,7 +60,7 @@ export function Sidebar() {
       active = false;
       controller.abort();
     };
-  }, [pathname]);
+  }, [pathname, personaRevision]);
 
   useEffect(() => {
     if (mode !== "dev") {
@@ -98,7 +100,6 @@ export function Sidebar() {
   const handlePersonaChange = (nextUid: string) => {
     setSelectedUid(nextUid);
     setDevPersonaUid(nextUid);
-    window.location.reload();
   };
 
   const isActive = (prefixes: string[], id: string) => {

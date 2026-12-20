@@ -54,4 +54,16 @@ describe("PresetsPage", () => {
     );
     expect(view.container.textContent).toContain("Chưa có preset nào khả dụng.");
   });
+
+  it("shows a skeleton status while presets are loading", async () => {
+    vi.mocked(listAvailablePresets).mockReturnValue(new Promise(() => undefined));
+    await view.render(
+      <MemoryRouter>
+        <PresetsPage />
+      </MemoryRouter>,
+    );
+    const status = view.element('[role="status"]');
+    expect(status.getAttribute("aria-label") ?? status.textContent).toContain("Đang tải preset");
+    expect(view.container.querySelector(".ui-skeleton-list")).not.toBeNull();
+  });
 });

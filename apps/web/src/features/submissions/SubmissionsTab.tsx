@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 
 import type { AssignmentStatus, AssignmentView, EntityId } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
+import { SkeletonList } from "../../shared/ui";
 import { useDemoMode } from "../../app/demoMode";
 import { decisionChip } from "./mockLabels";
 import { SubmissionsTabMock } from "./SubmissionsTab.mock";
@@ -212,7 +213,7 @@ function SubmissionsTabReal({
           {errorMessage}
         </div>
       ) : null}
-      {initialLoading ? <p className="app-muted" role="status">Đang tải…</p> : null}
+      {initialLoading ? <SkeletonList rows={4} label="Đang tải…" /> : null}
 
       {!initialLoading && !errorMessage && currentItems.length === 0 ? (
         <p className="app-muted">Chưa có bài nộp nào cho phân công này.</p>

@@ -1,5 +1,5 @@
 /* Composer form language, aligned with the feat/new-ui shell:
-   white cards, var(--border-default) borders, stacked labels, violet var(--brand-primary) focus. */
+   white cards, var(--border-default) borders, stacked labels, cobalt var(--brand-primary) focus. */
 
 .preset-composer {
   display: flex;
@@ -93,7 +93,7 @@
 .composer-field textarea:focus {
   outline: none;
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px rgb(79 56 199 / 12%);
+  box-shadow: var(--focus-ring);
 }
 
 .composer-field input:disabled,

@@ -41,8 +41,49 @@ describe("DraftEditorPage", () => {
     );
 
     expect(html).toContain("Đang tải Bản nháp…");
+    expect(html).toContain("ui-skeleton-form");
+    expect(html).toContain("ui-skeleton-preview");
+    expect(html).toContain("doc-pdf-frame");
     // Internal requirement IDs are not shown to people filling a form.
     expect(html).not.toMatch(/UC-[ABC]\d/);
+  });
+
+  it("shows a load error without leaving the draft skeletons on screen", async () => {
+    vi.mocked(getDraft).mockRejectedValue(new Error("Không tìm thấy bản nháp."));
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      vi.useFakeTimers();
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={["/drafts/42"]}>
+            <Routes>
+              <Route path="/drafts/:draftId" element={<DraftEditorPage />} />
+            </Routes>
+          </MemoryRouter>,
+        );
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(container.textContent).toContain("Không tìm thấy bản nháp.");
+      expect(container.querySelector(".ui-skeleton-form")).toBeNull();
+      expect(container.querySelector(".ui-skeleton-preview")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    }
   });
 
   it("renders readonly DraftFieldInput as disabled", () => {

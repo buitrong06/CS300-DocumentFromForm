@@ -76,6 +76,7 @@ describe("InboxPage and ApplyTab shells", () => {
 
     expect(html).toContain("Thông báo");
     expect(html).toContain("Đang tải thông báo");
+    expect(html).toContain("ui-skeleton-list");
     expect(html).not.toMatch(/chưa đọc|unread/i);
   });
 
@@ -98,6 +99,7 @@ describe("InboxPage and ApplyTab shells", () => {
     const html = renderToString(<ApplyTab taskId={9} />);
 
     expect(html).toContain("Tích hợp kết quả");
-    expect(html).toContain("Đang tải…");
+    expect(html).toContain("Đang tải");
+    expect(html).toContain("ui-skeleton-list");
   });
 });

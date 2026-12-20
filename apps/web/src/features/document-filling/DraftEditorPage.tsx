@@ -4,6 +4,8 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 import { readNavBackState } from "../../app/navigation";
 import { PageHeader } from "../../app/PageHeader";
 import { apiDownload, ApiError } from "../../shared/api/http";
+import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
+import { SkeletonForm, SkeletonPreview } from "../../shared/ui";
 import { SubmitAssignmentAction } from "../submissions/SubmitAssignmentAction";
 import { exportDraft, getDraft, requestPreview, saveDraft } from "./api";
 import { DraftFieldInput } from "./components/DraftFieldInput";
@@ -57,6 +59,7 @@ function saveLabel(state: SaveState): string {
 
 export function DraftEditorPage() {
   const { draftId } = useParams();
+  const personaRevision = useDevPersonaRevision();
   const location = useLocation();
   const navigate = useNavigate();
   const backState = readNavBackState(location.state);
@@ -103,7 +106,7 @@ export function DraftEditorPage() {
         setMessage("Mã Bản nháp không hợp lệ.");
         return;
       }
-      if (!preserveLocalEdits) setSaveState("loading");
+      if (!preserveLocalEdits && editorRef.current === null) setSaveState("loading");
       try {
         const loaded = await getDraft(Number(draftId));
         assignEditor(loaded);
@@ -175,7 +178,7 @@ export function DraftEditorPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => void loadDraft(), 0);
     return () => window.clearTimeout(timer);
-  }, [loadDraft]);
+  }, [loadDraft, personaRevision]);
 
   useEffect(() => {
     if (!editor?.assignment_context || backState?.navSection) return;
@@ -342,10 +345,11 @@ export function DraftEditorPage() {
   }
 
   if (!editor) {
+    const stillLoading = saveState === "loading" && !message;
     return (
       <>
         <PageHeader
-          title="Đang tải Bản nháp…"
+          title={stillLoading ? "Đang tải Bản nháp…" : "Không thể mở Bản nháp"}
           back={
             <Link className="app-back" to={backState?.backTo ?? "/app/tasks"}>
               ← {backState?.backLabel ?? "Việc của tôi"}
@@ -353,6 +357,16 @@ export function DraftEditorPage() {
           }
         />
         {message && <p className="doc-message">{message}</p>}
+        {stillLoading && (
+          <div className="doc-draft-grid">
+            <section className="doc-card">
+              <SkeletonForm label="Đang tải Bản nháp…" fields={5} />
+            </section>
+            <section className="doc-card doc-preview-panel">
+              <SkeletonPreview label="Đang tạo bản xem trước PDF…" />
+            </section>
+          </div>
+        )}
       </>
     );
   }
@@ -584,7 +598,7 @@ export function DraftEditorPage() {
                 />
               ) : (
                 !displayedPreviewError && (
-                  <p className="doc-status-note">Đang tạo bản xem trước PDF…</p>
+                  <SkeletonPreview label="Đang tạo bản xem trước PDF…" />
                 )
               )}
             </>

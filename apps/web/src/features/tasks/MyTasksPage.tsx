@@ -8,6 +8,7 @@ import type { AssignmentStatus, TaskStatus } from "../../shared/api/contracts";
 import { MockBadge } from "../../shared/demo/MockBadge";
 import { SkeletonList, StatusIndicator } from "../../shared/ui";
 import { useAuth } from "../auth/useAuth";
+import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
 import { listWorkspaces } from "../workspaces/api";
 import { listMyAssignments, listWorkspaceTasks } from "./api";
 import type { MyAssignmentItem, TaskCardItem } from "./types";
@@ -410,6 +411,7 @@ function AssignedToMePanel({
 
 function DelegatedByMePanel() {
   const { user } = useAuth();
+  const personaRevision = useDevPersonaRevision();
   const [tasks, setTasks] = useState<TaskCardItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -418,7 +420,6 @@ function DelegatedByMePanel() {
   const [onlyMine, setOnlyMine] = useState(true);
 
   const loadCoordinatedTasks = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
       const wsPage = await listWorkspaces(null);
@@ -458,7 +459,7 @@ function DelegatedByMePanel() {
   useEffect(() => {
     const timer = window.setTimeout(() => void loadCoordinatedTasks(), 0);
     return () => window.clearTimeout(timer);
-  }, [loadCoordinatedTasks]);
+  }, [loadCoordinatedTasks, personaRevision]);
 
   const myDisplayName = user?.display_name?.trim() ?? "";
 
@@ -521,9 +522,11 @@ function DelegatedByMePanel() {
         </p>
       )}
 
-      {loading && <SkeletonList rows={4} label="Đang tải danh sách công việc đã giao…" />}
+      {loading && tasks.length === 0 && (
+        <SkeletonList rows={4} label="Đang tải danh sách công việc đã giao…" />
+      )}
 
-      {!loading && !error && filteredTasks.length === 0 && (
+      {!error && filteredTasks.length === 0 && !loading && (
         <div className="tsk-empty-card">
           <p style={{ margin: "0 0 8px" }}>
             {onlyMine && tasks.length > 0

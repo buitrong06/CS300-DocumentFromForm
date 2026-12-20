@@ -6,6 +6,7 @@ import { LoginPage } from "../features/auth/LoginPage";
 import { RequireAuth } from "../features/auth/RequireAuth";
 import { SignUpPage } from "../features/auth/SignUpPage";
 import { useAuth } from "../features/auth/useAuth";
+import { SkeletonList } from "../shared/ui";
 import { AppShell } from "./AppShell";
 
 function LegacyDocumentRoute({ section }: { section: "forms" | "drafts" }) {
@@ -18,11 +19,7 @@ function DefaultEntryRedirect() {
   const { mode, status } = useAuth();
   if (mode === "firebase") {
     if (status === "loading") {
-      return (
-        <p className="route-loading" role="status">
-          Đang xác thực phiên đăng nhập…
-        </p>
-      );
+      return <SkeletonList rows={4} label="Đang xác thực phiên đăng nhập…" />;
     }
     if (status === "anonymous") {
       return <Navigate to="/login" replace />;
@@ -34,7 +31,7 @@ function DefaultEntryRedirect() {
 
 export function AppRoutes() {
   return (
-    <Suspense fallback={<p className="route-loading">Đang tải…</p>}>
+    <Suspense fallback={<SkeletonList rows={5} label="Đang tải…" />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignUpPage />} />

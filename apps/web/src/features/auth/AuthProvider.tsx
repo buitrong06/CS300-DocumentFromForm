@@ -11,7 +11,11 @@ import {
 } from "firebase/auth";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { setAuthTokenProvider, setUnauthorizedHandler } from "../../shared/api/http";
+import {
+  setAuthTokenProvider,
+  setUnauthorizedHandler,
+  subscribeDevPersona,
+} from "../../shared/api/http";
 import { fetchCurrentUser, syncCurrentUser } from "./api";
 import { mapAuthError, PopupCancelledError } from "./errors";
 import { getFirebaseAuth, resolveAuthMode } from "./firebaseClient";
@@ -47,15 +51,20 @@ export function AuthProvider({
       setAuthTokenProvider(null);
       setUnauthorizedHandler(null);
       let active = true;
-      fetchCurrentUser()
-        .then((profile) => {
-          if (active) setUser(profile);
-        })
-        .catch(() => {
-          // Keep dev shell accessible when running UI offline/tests without API.
-        });
+      const loadProfile = () => {
+        fetchCurrentUser()
+          .then((profile) => {
+            if (active) setUser(profile);
+          })
+          .catch(() => {
+            // Keep dev shell accessible when running UI offline/tests without API.
+          });
+      };
+      loadProfile();
+      const unsubscribePersona = subscribeDevPersona(loadProfile);
       return () => {
         active = false;
+        unsubscribePersona();
       };
     }
 

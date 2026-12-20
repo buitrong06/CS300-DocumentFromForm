@@ -5,6 +5,8 @@ import { useDemoMode } from "../../app/demoMode";
 import { readNavBackState, type NavBackState } from "../../app/navigation";
 import { useAuth } from "../auth/useAuth";
 import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
+import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
+import { SkeletonDetail } from "../../shared/ui";
 
 import type {
   AssignmentStatus,
@@ -58,6 +60,7 @@ const TABS: Array<{ id: TaskTab; label: string }> = [
 export function TaskDetailPage() {
   const { taskId } = useParams();
   const { user } = useAuth();
+  const personaRevision = useDevPersonaRevision();
   const demoMode = useDemoMode();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -95,7 +98,6 @@ export function TaskDetailPage() {
 
   const loadData = useCallback(async () => {
     if (!Number.isInteger(parsedTaskId) || parsedTaskId <= 0) return;
-    setLoading(true);
     setError(null);
     try {
       const taskDetail = await getTaskDetail(parsedTaskId);
@@ -123,7 +125,7 @@ export function TaskDetailPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => void loadData(), 0);
     return () => window.clearTimeout(timer);
-  }, [loadData]);
+  }, [loadData, personaRevision]);
 
   const backToMyTasks = (
     <Link className="app-back" to={backState?.backTo ?? "/app/tasks"}>
@@ -140,11 +142,11 @@ export function TaskDetailPage() {
     );
   }
 
-  if (loading) {
+  if (loading && !detail) {
     return (
       <section aria-label="Chi tiết công việc">
         {backToMyTasks}
-        <p>Đang tải chi tiết công việc…</p>
+        <SkeletonDetail label="Đang tải chi tiết công việc…" />
       </section>
     );
   }

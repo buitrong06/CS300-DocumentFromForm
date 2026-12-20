@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { ApiError } from "../../shared/api/http";
+import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
+import { SkeletonDetail } from "../../shared/ui";
 import { getPresetDetail } from "../template-authoring/api";
 import type { PresetDetail, PresetDocumentType } from "../template-authoring/formGeneration";
 import {
@@ -274,6 +276,7 @@ function ChecksTab({ preset }: { preset: PresetDetail }) {
 /** Everything a preset defines, so a creator knows what a generated Template will contain. */
 export function PresetDetailPage() {
   const { presetId } = useParams();
+  const personaRevision = useDevPersonaRevision();
   const [preset, setPreset] = useState<PresetDetail | null>(null);
   const [error, setError] = useState<{ presetId: number; message: string } | null>(null);
   const [tab, setTab] = useState<TabId>("types");
@@ -296,7 +299,7 @@ export function PresetDetailPage() {
     return () => {
       active = false;
     };
-  }, [id, invalidId]);
+  }, [id, invalidId, personaRevision]);
 
   const shownError = invalidId
     ? "Preset không hợp lệ."
@@ -315,7 +318,7 @@ export function PresetDetailPage() {
       </div>
     );
   }
-  if (!preset || preset.id !== id) return <p role="status">Đang tải preset…</p>;
+  if (!preset || preset.id !== id) return <SkeletonDetail label="Đang tải preset…" />;
 
   return (
     <div className="preset-page">

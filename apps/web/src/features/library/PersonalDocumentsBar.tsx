@@ -163,9 +163,11 @@ export function PersonalDocumentsBar({
               <AddEntryButton onClick={onAddClick} title="Thêm tài liệu" hint="Tải lên DOCX cá nhân" />
             </div>
             {!drafts && (
-              <p className="lib-hscroll-loading" role="status">
-                Đang tải…
-              </p>
+              <div className="lib-hscroll-item" role="listitem">
+                <div className="lib-entry-preview-skeleton" role="status" aria-label="Đang tải…">
+                  <span className="ui-skeleton-row" aria-hidden="true" />
+                </div>
+              </div>
             )}
             {sortedDrafts?.map((draft) => (
               <div className="lib-hscroll-item" role="listitem" key={draft.id}>

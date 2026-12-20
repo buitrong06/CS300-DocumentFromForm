@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { ApiError } from "../../shared/api/http";
+import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
+import { SkeletonList } from "../../shared/ui";
 import { listAvailablePresets } from "../template-authoring/api";
 import type { FormattingPresetOption } from "../template-authoring/formGeneration";
 import "./presets.css";
@@ -13,6 +15,7 @@ function messageOf(error: unknown): string {
 
 /** Library of the FormattingPresets the current user can build Templates from. */
 export function PresetsPage() {
+  const personaRevision = useDevPersonaRevision();
   const [presets, setPresets] = useState<FormattingPresetOption[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,7 +27,7 @@ export function PresetsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [personaRevision]);
 
   if (error) {
     return (
@@ -33,7 +36,7 @@ export function PresetsPage() {
       </p>
     );
   }
-  if (!presets) return <p role="status">Đang tải preset…</p>;
+  if (!presets) return <SkeletonList rows={4} label="Đang tải preset…" />;
 
   return (
     <div className="preset-page">

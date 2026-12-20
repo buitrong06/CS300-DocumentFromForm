@@ -133,7 +133,9 @@
   cursor: pointer;
   text-decoration: none;
   text-align: left;
-  transition: background-color 100ms ease, color 100ms ease;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
 }
 
 .app-sidebar.is-collapsed .app-nav-item {
@@ -292,6 +294,7 @@
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
   box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+  animation: app-popover-enter var(--motion-base) var(--ease-standard);
 }
 
 .app-notif {
@@ -310,6 +313,9 @@
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
 }
 
 .app-notif-bell:hover,
@@ -349,6 +355,18 @@
   border-radius: var(--radius-lg);
   box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
   padding: 14px 16px 12px;
+  animation: app-popover-enter var(--motion-base) var(--ease-standard);
+}
+
+@keyframes app-popover-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .app-notif-header {
@@ -438,6 +456,12 @@
   flex-shrink: 0;
 }
 
+.app-avatar.is-placeholder {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-default);
+  color: transparent;
+}
+
 .app-avatar-name {
   font-size: 13.5px;
   font-weight: 600;
@@ -484,6 +508,28 @@
   padding: 24px 32px 40px;
 }
 
+.app-main-enter {
+  animation: app-page-fade var(--motion-base) var(--ease-standard);
+}
+
+.app-page-enter {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  animation: app-page-fade var(--motion-base) var(--ease-standard);
+}
+
+@keyframes app-page-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .app-page-body.is-wide-grid {
   max-width: 1360px;
 }
@@ -507,6 +553,12 @@
     overflow: hidden;
     max-width: none;
     padding: 12px 24px 16px;
+  }
+
+  .app-shell.is-editor-route .app-page-enter {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
   }
 
   .app-shell.is-editor-route .app-page-header {
@@ -550,7 +602,11 @@
   border: 1px solid transparent;
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
 }
 
 .app-btn-sm {
@@ -624,6 +680,11 @@
   background: var(--brand-hover);
 }
 
+.app-btn-primary:active:not(:disabled):not([disabled]) {
+  background: var(--brand-pressed);
+  border-color: var(--brand-pressed);
+}
+
 .app-btn-secondary {
   background: #ffffff;
   color: var(--text-primary);
@@ -632,6 +693,10 @@
 
 .app-btn-secondary:hover {
   background: #f8fafc;
+}
+
+.app-btn-secondary:active:not(:disabled):not([disabled]) {
+  background: var(--bg-surface-active);
 }
 
 .app-btn:disabled,
@@ -685,6 +750,10 @@
 .app-btn-ghost:hover {
   background: #f1f5f9;
   text-decoration: underline;
+}
+
+.app-btn-ghost:active:not(:disabled):not([disabled]) {
+  background: var(--bg-surface-active);
 }
 
 .app-toolbar {
@@ -1124,12 +1193,14 @@ a.app-row-title:hover {
   color: var(--text-primary);
   background: #ffffff;
   outline: none;
-  transition: border-color 0.12s, box-shadow 0.12s;
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
 }
 
 .app-input:focus {
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px rgba(79, 56, 199, 0.12);
+  box-shadow: var(--focus-ring);
 }
 
 .app-two-col {
@@ -1671,91 +1742,6 @@ a.app-row-title:hover {
 
   .app-heading {
     font-size: 18px;
-  }
-}
-
-/* ============================================================
-   AUTH SPLIT-SCREEN OFFICE LAYOUT
-   ============================================================ */
-
-.auth-shell {
-  min-height: 100dvh;
-  display: grid;
-  grid-template-columns: 1fr;
-  background: var(--bg-canvas);
-}
-
-.auth-brand-panel {
-  display: none;
-}
-
-.auth-form-panel {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px 20px;
-}
-
-.auth-form-slot {
-  width: 100%;
-  display: flex;
-  justify-content: center;
-}
-
-@media (min-width: 960px) {
-  .auth-shell {
-    grid-template-columns: minmax(340px, 42%) minmax(0, 1fr);
-  }
-
-  .auth-brand-panel {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 48px;
-    background: var(--brand-primary);
-    color: #ffffff;
-  }
-
-  .auth-brand-inner {
-    max-width: 380px;
-  }
-
-  .auth-brand-mark {
-    width: 44px;
-    height: 44px;
-    border-radius: var(--radius-md);
-    background: rgb(255 255 255 / 16%);
-    border: 1px solid rgb(255 255 255 / 28%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 16px;
-    font-weight: 800;
-    margin-bottom: 20px;
-  }
-
-  .auth-brand-title {
-    margin: 0;
-    font-size: 28px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-  }
-
-  .auth-brand-subtitle {
-    margin: 6px 0 24px;
-    font-size: 15px;
-    color: rgb(255 255 255 / 85%);
-  }
-
-  .auth-brand-list {
-    margin: 0;
-    padding-left: 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    font-size: 14.5px;
-    line-height: 1.5;
-    color: rgb(255 255 255 / 92%);
   }
 }
 
