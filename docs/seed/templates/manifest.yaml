@@ -1,0 +1,437 @@
+version: 1
+templates:
+- file: BM-01 - Đơn xin học bổng Bạn giúp Bạn (2024-2025).docx
+  slug: demo-pa02-bm-01
+  name: Đơn xin học bổng Bạn giúp Bạn (2024-2025)
+  category: BM
+  sha256: 2dc8a80e49ba0af5a40bb70c1b0a3b9c37bacb1cd8491e351b8ac810c8f2615f
+  accept_labels:
+  - Ngày ban hành
+  - 1. Họ và tên (viết in hoa)
+  - 2. Nam/Nữ
+  - 3. Ngày tháng năm sinh
+  - 4. Dân tộc
+  - 5. Tôn giáo
+  - 6. Quốc tịch
+  - 7. Địa chỉ thường trú
+  - 8. Địa chỉ liên lạc
+  - 9. Điện thoại
+  - 10. Email
+  - 11. Hiện là sinh viên lớp
+  - Khoa
+  - Khóa
+  - Chuyên ngành (nếu có)
+  - MSSV
+  - 12. Chức vụ hiện tại (nếu có)
+  - 13. Trình độ ngoại ngữ
+  - Tin học
+  - 14. Các thành tích trong công tác và học tập
+  - 15. Khen thưởng, kỷ luật (Học kỳ - Mức độ - Cấp quyết định)
+  - 17. Hoàn cảnh cá nhân
+  - TM. BCH LIÊN CHI HỘI
+  - 'Thành viên 1: Tên học bổng'
+  - 'Thành viên 1: Thời gian'
+  - 'Thành viên 1: Số tiền'
+  - 'Thành viên 2: Tên học bổng'
+  - 'Thành viên 2: Thời gian'
+  - 'Thành viên 2: Số tiền'
+- file: BM-02 - Phiếu đăng ký nhận thông tin học tập sinh viên.docx
+  slug: demo-pa02-bm-02
+  name: Phiếu đăng ký nhận thông tin học tập sinh viên
+  category: BM
+  sha256: e1d1b788c5a1fc87b7100f72a4c450cec4009e505972a59950441c79c51d67e1
+  accept_labels:
+  - Họ tên phụ huynh
+  - Số điện thoại
+  - Email (nếu có)
+  - Tôi là Ba/Mẹ của sinh viên
+  - MSSV
+- file: BM-03 - Kế hoạch sinh hoạt Chi hội (mẫu).docx
+  slug: demo-pa02-bm-03
+  name: Kế hoạch sinh hoạt Chi hội (mẫu)
+  category: BM
+  sha256: 3847a778c178f7b2c1aee986f756eda43b63e630986dd101264954acb7abc518
+  accept_labels:
+  - Tp Hồ Chí Minh, ngày
+  - Tên chương trình
+  - Nội dung
+  - Nội dung (2)
+  - Số lượng
+  - Đối tượng
+  - ngày/tháng/năm
+  - công việc
+  - Chức vụ
+  - Họ và Tên
+- file: BM-04 - Đề án công trình thanh niên (2024-2025).docx
+  slug: demo-pa02-bm-04
+  name: Đề án công trình thanh niên (2024-2025)
+  category: BM
+  sha256: 0e8c28e5a2860433735de4bd5665556b788fa14528d86a338fafdceb0463c5a6
+  accept_labels:
+  - Ngày
+- file: BM-05 - Báo cáo kết quả công trình thanh niên (mẫu).docx
+  slug: demo-pa02-bm-05
+  name: Báo cáo kết quả công trình thanh niên (mẫu)
+  category: BM
+  sha256: 603ba1b477eda9c057d594af994f4e751ccb15b7e51a411b898c3ccb8d08aa61
+  accept_labels:
+  - ĐOÀN KHOA
+  - BCH CHI ĐOÀN
+  - TP. Hồ Chí Minh, ngày
+  - Nhiệm kỳ
+  - 1. Tên Công trình
+  - 2. Thời gian thực hiện
+  - Chủ nhiệm
+  - Số điện thoại
+  - Email
+  - Phó chủ nhiệm
+  - Thành viên
+  - 4. Tóm tắt nội dung chính công trình
+  - Số lượng Đoàn viên tham gia/số Đoàn viên chi Đoàn
+  - Kết quả
+  - Ý nghĩa thực tiễn của công trình đối với chi Đoàn, đối với từng cá nhân (hoặc
+    đối với xã hội)
+  - Tự đánh giá kết quả
+  - 1. Mặt được
+  - 2. Mặt chưa được
+  - CHỦ NHIỆM
+- file: BM-06 - Biên bản Đại hội Chi hội (2024-2025).docx
+  slug: demo-pa02-bm-06
+  name: Biên bản Đại hội Chi hội (2024-2025)
+  category: BM
+  sha256: ad5262b81df223492889d868bf723cdfc83102c5e1eae537a4615c5d88eeb5ed
+  accept_labels:
+  - Ngày ban hành
+  - Hội viên chi Hội
+  - Đồng ý
+  - … , chiếm tỷ lệ
+  - Không đồng ý
+  - … , chiếm tỷ lệ
+  - Đồng ý
+  - …, chiếm tỷ lệ
+  - Không đồng ý
+  - …, chiếm tỷ lệ
+  - Đồng ý
+  - …, chiếm tỷ lệ
+  - Không đồng ý
+  - …, chiếm tỷ lệ
+  - Đồng ý
+  - …, chiếm tỷ lệ
+  - Không đồng ý
+  - …, chiếm tỷ lệ
+  - Đồng ý
+  - … , chiếm tỷ lệ
+  - Không đồng ý
+  - … , chiếm tỷ lệ
+- file: NĐ30-01 - Mẫu Nghị quyết (tham khảo).docx
+  slug: demo-pa02-nd30-01
+  name: Mẫu Nghị quyết (tham khảo)
+  category: ND30
+  sha256: 3bff0b8a37cb49d714fb3ac69ef561b7f718593628ed48f72a99526a23869618
+  accept_labels:
+  - TÊN CƠ QUAN/ĐƠN VỊ CẤP TRÊN
+  - TÊN CƠ QUAN BAN HÀNH
+  - TÊNCQ
+  - Địa danh
+  - trích yếu nội dung nghị quyết
+  - TÊN CƠ QUAN/HỘI ĐỒNG BAN HÀNH
+  - Luật/Nghị định
+  - '] ngày'
+  - về
+  - Tên cơ quan/tổ chức/cá nhân
+  - Nội dung điều 1
+  - Nội dung chi tiết điều 1
+  - Nội dung điều 2
+  - Nội dung chi tiết điều 2
+  - Tên cơ quan
+  - Tên cơ quan/đơn vị nhận
+  - Tên cơ quan/đơn vị nhận (2)
+  - Tên đơn vị soạn thảo
+  - HỘI ĐỒNG/ỦY BAN
+  - CHỨC VỤ NGƯỜI KÝ
+  - Họ và tên
+- file: NĐ30-02 - Mẫu Quyết định (tham khảo).docx
+  slug: demo-pa02-nd30-02
+  name: Mẫu Quyết định (tham khảo)
+  category: ND30
+  sha256: ecf6cf2082a73f9881157558e7d8157dbc14608bc4d02d9ffea7cf9b770a2f06
+  accept_labels:
+  - TÊN CƠ QUAN/ĐƠN VỊ CẤP TRÊN
+  - TÊN CƠ QUAN BAN HÀNH
+  - TÊNCQ
+  - Địa danh
+  - trích yếu nội dung quyết định
+  - TÊN CQ
+  - CHỨC VỤ NGƯỜI CÓ THẨM QUYỀN
+  - Luật/Nghị định
+  - '] ngày'
+  - về
+  - Luật/Nghị định (2)
+  - '] ngày'
+  - về
+  - Tên cơ quan/tổ chức/cá nhân
+  - Nội dung điều 1
+  - Nội dung chi tiết điều 1
+  - Nội dung điều 2
+  - Nội dung chi tiết điều 2
+  - Tên cơ quan
+  - Tên cơ quan/đơn vị nhận
+  - Tên cơ quan/đơn vị nhận (2)
+  - Tên đơn vị soạn thảo
+  - TÊN CƠ QUAN (2)
+  - CHỨC VỤ NGƯỜI KÝ
+  - Họ và tên
+- file: NĐ30-03 - Mẫu Chỉ thị (tham khảo).docx
+  slug: demo-pa02-nd30-03
+  name: Mẫu Chỉ thị (tham khảo)
+  category: ND30
+  sha256: 7afee4900967bf23d066455d6fc0c944c2bf85b59bac46c90437df79e9ddd12c
+  accept_labels:
+  - TÊN CƠ QUAN/ĐƠN VỊ CẤP TRÊN
+  - TÊN CƠ QUAN BAN HÀNH
+  - TÊNCQ
+  - Địa danh
+  - Về việc trích yếu nội dung chỉ thị
+  - Trong thời gian qua, tình hình [thực trạng bối cảnh]
+  - Chức danh thủ trưởng cơ quan
+  - Nhiệm vụ chỉ đạo thứ nhất
+  - Chi tiết chỉ đạo thực hiện nhiệm vụ 1
+  - Nhiệm vụ chỉ đạo thứ hai
+  - Chi tiết chỉ đạo thực hiện nhiệm vụ 2
+  - Chỉ thị/Yêu cầu về tổ chức thực hiện, đôn đốc kiểm tra và báo cáo kết quả
+  - Tên cơ quan/đơn vị nhận
+  - Tên cơ quan/đơn vị nhận (2)
+  - Tên đơn vị soạn thảo
+  - TÊN CƠ QUAN
+  - CHỨC VỤ NGƯỜI KÝ
+  - Họ và tên
+- file: NĐ30-04 - Mẫu Quy chế (tham khảo).docx
+  slug: demo-pa02-nd30-04
+  name: Mẫu Quy chế (tham khảo)
+  category: ND30
+  sha256: 923b57a393d40a6e0631fc9c294862c9d7e099260957b0665bbd04c83821e3bd
+  accept_labels:
+  - TÊN CƠ QUAN/ĐƠN VỊ CẤP TRÊN
+  - TÊN CƠ QUAN BAN HÀNH
+  - TÊNCQ
+  - Địa danh
+  - Tên quy chế
+  - Quy chế này quy định về các nguyên tắc làm việc, chế độ trách nhiệm, quy trình…
+  - Áp dụng đối với tất cả các phòng, ban, đơn vị trực thuộc và cán bộ, công chức,…
+  - Nội dung quy định thứ nhất
+  - Chi tiết nội dung
+  - Tên cơ quan/đơn vị nhận
+  - Tên cơ quan/đơn vị nhận (2)
+  - Tên đơn vị soạn thảo
+  - TÊN CƠ QUAN
+  - CHỨC VỤ NGƯỜI KÝ
+  - Họ và tên
+- file: NĐ30-05 - Mẫu Quy định (tham khảo).docx
+  slug: demo-pa02-nd30-05
+  name: Mẫu Quy định (tham khảo)
+  category: ND30
+  sha256: 7ba115d39b3446dd1d5ce55e8187dfe0d57dfddbda830ccb0e19fed168dcca0c
+  accept_labels:
+  - TÊN CƠ QUAN/ĐƠN VỊ CẤP TRÊN
+  - TÊN CƠ QUAN BAN HÀNH
+  - TÊNCQ
+  - Địa danh
+  - Tên quy định
+  - Văn bản này quy định chi tiết về phạm vi, đối tượng áp dụng
+  - Nội dung quy định thứ nhất
+  - Chi tiết nội dung
+  - Tên cơ quan/đơn vị nhận
+  - Tên cơ quan/đơn vị nhận (2)
+  - Tên đơn vị soạn thảo
+  - TÊN CƠ QUAN
+  - CHỨC VỤ NGƯỜI KÝ
+  - Họ và tên
+- file: NĐ30-06 - Mẫu Công văn (tham khảo).docx
+  slug: demo-pa02-nd30-06
+  name: Mẫu Công văn (tham khảo)
+  category: ND30
+  sha256: daae04d63eb2a29eb8d00c4d0b2e525c8a69f97b49774b921d111cfd4f194635
+  accept_labels:
+  - TÊN CƠ QUAN/ĐƠN VỊ CẤP TRÊN
+  - TÊN CƠ QUAN BAN HÀNH
+  - Địa danh
+  - Trích yếu nội dung công văn
+  - Tên cơ quan/tổ chức/cá nhân nhận
+  - Phần nội dung chính của công văn. Trình bày theo đúng thể thức NĐ30
+  - Tên cơ quan/đơn vị nhận
+  - Tên cơ quan/đơn vị nhận (2)
+  - Tên đơn vị soạn thảo
+  - TÊN CƠ QUAN
+  - CHỨC VỤ NGƯỜI KÝ
+  - Họ và tên
+- file: NĐ30-07 - Mẫu Tờ trình (tham khảo).docx
+  slug: demo-pa02-nd30-07
+  name: Mẫu Tờ trình (tham khảo)
+  category: ND30
+  sha256: 24ac3b6c76c5bbe9bbe8a9ec4dc41f5c77c0394defc10363112c181f370076e2
+  accept_labels:
+  - TÊN CƠ QUAN/ĐƠN VỊ CẤP TRÊN
+  - TÊN CƠ QUAN BAN HÀNH
+  - TÊNCQ
+  - Địa danh
+  - Trích yếu nội dung tờ trình
+  - Tên cơ quan/người có thẩm quyền phê duyệt
+  - Trình bày lý do, sự cần thiết của vấn đề cần được phê duyệt/chấp thuận
+  - Tên văn bản pháp luật
+  - Căn cứ [Tên văn bản pháp luật] ngày
+  - quy định về
+  - Tên văn bản pháp luật (2)
+  - Căn cứ [Tên văn bản pháp luật] ngày
+  - quy định về
+  - Trình bày rõ ràng nội dung cụ thể cần xin phê duyệt/chấp thuận, kèm phân tích…
+  - Tên cơ quan
+  - Tên cơ quan cấp trên/người có thẩm quyền
+  - nội dung đề nghị
+  - Tên cơ quan/đơn vị nhận
+  - Tên cơ quan/đơn vị nhận (2)
+  - Tên đơn vị soạn thảo
+  - TÊN CƠ QUAN (2)
+  - CHỨC VỤ NGƯỜI KÝ
+  - Họ và tên
+- file: NĐ30-08 - Mẫu Báo cáo (tham khảo).docx
+  slug: demo-pa02-nd30-08
+  name: Mẫu Báo cáo (tham khảo)
+  category: ND30
+  sha256: fef9c0def191b4f7f433dc2e3a5fad64bd6b6b0869cc68ef420aef3d1cafabd2
+  accept_labels:
+  - TÊN CƠ QUAN/ĐƠN VỊ CẤP TRÊN
+  - TÊN CƠ QUAN BAN HÀNH
+  - TÊNCQ
+  - Địa danh
+  - Tên báo cáo
+  - Tên cơ quan/tổ chức/cá nhân nhận báo cáo
+  - Nêu rõ các kết quả, thành tích đạt được trong kỳ báo cáo
+  - Chỉ rõ những mặt còn yếu, nguyên nhân khách quan và chủ quan
+  - Nêu những nhiệm vụ trọng tâm cần tập trung thực hiện trong kỳ tới
+  - Đề xuất kiến nghị với cơ quan cấp trên những vấn đề cần giải quyết
+  - Tên cơ quan/đơn vị nhận
+  - Tên cơ quan/đơn vị nhận (2)
+  - Tên đơn vị soạn thảo
+  - TÊN CƠ QUAN
+  - CHỨC VỤ NGƯỜI KÝ
+  - Họ và tên
+- file: NĐ30-09 - Mẫu Thông báo (tham khảo).docx
+  slug: demo-pa02-nd30-09
+  name: Mẫu Thông báo (tham khảo)
+  category: ND30
+  sha256: 4df8dc32b725c0a3f7d16c90f2b401a9ac33e08a9c5b2bb581c69432f6d16773
+  accept_labels:
+  - TÊN CƠ QUAN/ĐƠN VỊ CẤP TRÊN
+  - TÊN CƠ QUAN BAN HÀNH
+  - TÊNCQ
+  - Địa danh
+  - Trích yếu nội dung thông báo
+  - Mở đầu
+  - Nội dung thứ nhất cần thông báo
+  - Chi tiết nội dung
+  - Nội dung thứ hai cần thông báo
+  - Chi tiết nội dung (2)
+  - Kết thúc
+  - Tên cơ quan/đơn vị nhận
+  - Tên cơ quan/đơn vị nhận (2)
+  - Tên đơn vị soạn thảo
+  - TÊN CƠ QUAN
+  - CHỨC VỤ NGƯỜI KÝ
+  - Họ và tên
+- file: NĐ30-10 - Mẫu Hướng dẫn (tham khảo).docx
+  slug: demo-pa02-nd30-10
+  name: Mẫu Hướng dẫn (tham khảo)
+  category: ND30
+  sha256: f82ae4d9c296482b4f01686dceca5dba464a4c0103ffac42d3b9d3258b6aa359
+  accept_labels:
+  - TÊN CƠ QUAN/ĐƠN VỊ CẤP TRÊN
+  - TÊN CƠ QUAN BAN HÀNH
+  - TÊNCQ
+  - Địa danh
+  - Tên hướng dẫn
+  - Xác định rõ phạm vi áp dụng và đối tượng chịu sự điều chỉnh của hướng dẫn này
+  - Nội dung/Bước thứ nhất
+  - Hướng dẫn chi tiết bước 1, kết quả cần đạt, tài liệu liên quan
+  - Nội dung/Bước thứ hai
+  - Hướng dẫn chi tiết bước 2, kết quả cần đạt, tài liệu liên quan
+  - Nội dung/Bước thứ ba
+  - Hướng dẫn chi tiết bước 3, kết quả cần đạt, tài liệu liên quan
+  - Tên cơ quan/đơn vị
+  - Tên cơ quan/đơn vị nhận
+  - Tên cơ quan/đơn vị nhận (2)
+  - Tên đơn vị soạn thảo
+  - TÊN CƠ QUAN
+  - CHỨC VỤ NGƯỜI KÝ
+  - Họ và tên
+- file: VB-01 - Quyết định bổ nhiệm Phó Tổng Giám đốc (doanh nghiệp).docx
+  slug: demo-pa02-vb-01
+  name: Quyết định bổ nhiệm Phó Tổng Giám đốc (doanh nghiệp)
+  category: VB
+  sha256: 559ceca34f462df82a07af3dd9601cb95f1043794a09b3293736599c3dbe2896
+  accept_labels:
+  - Số
+  - Ngày, tháng, năm
+  - Căn cứ Điều lệ Công ty
+  - Căn cứ yêu cầu tổ chức của công ty
+  - Bổ nhiệm Ông/Bà
+  - CCCD số
+  - Nơi cấp
+  - Ngày cấp
+  - Địa chỉ thường trú
+  - Ông/Bà
+- file: VB-04 - Tờ trình xin kinh phí mua sắm trang thiết bị.docx
+  slug: demo-pa02-vb-04
+  name: Tờ trình xin kinh phí mua sắm trang thiết bị
+  category: VB
+  sha256: 743758c5ec5abbd226be9781515ed82e4771451f720d71399836dfe833b1cfb2
+  accept_labels:
+  - Số
+  - Căn cứ vào tình hình thực tế tại
+  - Căn cứ quyết định số
+  - của
+  - về việc
+  - xin chủ trương sử dụng kinh phí năm
+  - Tổng cộng
+  - đồng (Bằng chữ
+- file: VB-05 - Kế hoạch sinh hoạt Chi hội (bản nguồn).docx
+  slug: demo-pa02-vb-05
+  name: Kế hoạch sinh hoạt Chi hội (bản nguồn)
+  category: VB
+  sha256: 3847a778c178f7b2c1aee986f756eda43b63e630986dd101264954acb7abc518
+  accept_labels:
+  - Tp Hồ Chí Minh, ngày
+  - Tên chương trình
+  - Nội dung
+  - Nội dung (2)
+  - Số lượng
+  - Đối tượng
+  - ngày/tháng/năm
+  - công việc
+  - Chức vụ
+  - Họ và Tên
+- file: VB-06 - Báo cáo kết quả công trình thanh niên (bản nguồn).docx
+  slug: demo-pa02-vb-06
+  name: Báo cáo kết quả công trình thanh niên (bản nguồn)
+  category: VB
+  sha256: 603ba1b477eda9c057d594af994f4e751ccb15b7e51a411b898c3ccb8d08aa61
+  accept_labels:
+  - ĐOÀN KHOA
+  - BCH CHI ĐOÀN
+  - TP. Hồ Chí Minh, ngày
+  - Nhiệm kỳ
+  - 1. Tên Công trình
+  - 2. Thời gian thực hiện
+  - Chủ nhiệm
+  - Số điện thoại
+  - Email
+  - Phó chủ nhiệm
+  - Thành viên
+  - 4. Tóm tắt nội dung chính công trình
+  - Số lượng Đoàn viên tham gia/số Đoàn viên chi Đoàn
+  - Kết quả
+  - Ý nghĩa thực tiễn của công trình đối với chi Đoàn, đối với từng cá nhân (hoặc
+    đối với xã hội)
+  - Tự đánh giá kết quả
+  - 1. Mặt được
+  - 2. Mặt chưa được
+  - CHỦ NHIỆM
