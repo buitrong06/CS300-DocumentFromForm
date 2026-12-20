@@ -13,6 +13,8 @@ export interface ListPagerProps {
  * button on these lists: pages are prefetched, this only moves the window.
  */
 export function ListPager({ pageIndex, pageCount, onPrevious, onNext }: ListPagerProps) {
+  // A single known page has nowhere to go: both buttons would sit disabled.
+  if (pageCount === 1) return null;
   const atLast = pageCount !== null && pageIndex >= pageCount - 1;
   return (
     <div className="app-pager" role="group" aria-label="Chuyển trang danh sách">
