@@ -11,6 +11,7 @@ import {
   type OpenedSubmissionPreview,
 } from "./submissionDetail";
 import { SubmissionDetailView } from "./SubmissionDetailView";
+import { SkeletonDetail } from "../../shared/ui";
 
 import { useDemoMode } from "../../app/demoMode";
 import { SubmissionDetailPageMock } from "./SubmissionDetailPage.mock";
@@ -167,7 +168,7 @@ export function SubmissionDetailPage() {
         </span>
       </nav>
 
-      {loading ? <p className="tsk-empty-card" role="status">Đang tải chi tiết bài nộp…</p> : null}
+      {loading ? <SkeletonDetail label="Đang tải chi tiết bài nộp…" /> : null}
       {!loading && !currentDetail && errorMessage ? (
         <div className="tsk-alert-notice" role="alert">
           {errorMessage}

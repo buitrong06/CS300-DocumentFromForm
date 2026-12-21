@@ -348,8 +348,8 @@
   margin: 18px 0;
   padding: 11px 13px;
   border-radius: 8px;
-  background: #f5f3ff;
-  color: #312e81;
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
 }
 
 .doc-message-action {
@@ -938,6 +938,10 @@
   background: var(--bg-desk);
 }
 
+.doc-pdf-frame.ui-skeleton-preview {
+  background: var(--bg-surface);
+}
+
 .doc-export-panel {
   display: flex;
   flex-direction: column;
@@ -1079,7 +1083,7 @@
 
 .doc-rich-editor:focus-within {
   border-color: var(--brand-primary);
-  box-shadow: 0 0 0 2px rgba(79, 56, 199, 0.16);
+  box-shadow: var(--focus-ring);
 }
 
 .doc-rich-editor.disabled {

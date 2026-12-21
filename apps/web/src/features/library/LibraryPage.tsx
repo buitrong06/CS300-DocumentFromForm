@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { FloatingNotification } from "../../shared/ui";
+import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
+import { FloatingNotification, SkeletonList } from "../../shared/ui";
 import { deleteDraft, listDrafts, renameDraft } from "../document-filling/api";
 import type { DraftSummary } from "../document-filling/types";
 import { deleteTemplate, listTemplates, renameTemplate, uploadTemplate } from "../template-authoring/api";
@@ -19,6 +20,7 @@ type RenameTarget =
 
 /** Template library (UC-A05) and the way back into a saved Draft (UC-A06 step 5). */
 export function LibraryPage() {
+  const personaRevision = useDevPersonaRevision();
   const navigate = useNavigate();
   const addDocumentInput = useRef<HTMLInputElement>(null);
   const [templates, setTemplates] = useState<TemplateSummary[] | null>(null);
@@ -48,7 +50,7 @@ export function LibraryPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [personaRevision]);
 
   function startRename(kind: "draft" | "template", id: number, currentTitle: string) {
     setError(null);
@@ -313,7 +315,7 @@ export function LibraryPage() {
             Đang cấu hình ({draftCount})
           </button>
         </div>
-        {!templates && !error && <p className="app-muted">Đang tải…</p>}
+        {!templates && !error && <SkeletonList rows={4} label="Đang tải…" />}
         <div className="lib-forms-grid" role="list" aria-label="Mẫu biểu">
           <div className="lib-forms-grid-item" role="listitem">
             <AddEntryButton

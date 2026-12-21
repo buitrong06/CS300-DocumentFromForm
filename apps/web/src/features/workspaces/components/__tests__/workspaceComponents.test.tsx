@@ -138,7 +138,8 @@ describe("WorkspaceOverview", () => {
 
   it("keeps loading and empty states inside the cards", async () => {
     await renderOverview({ members: [], memberLoading: true, tasks: { tasks: [], loading: false, error: null } });
-    expect(view.element('[aria-label="Thành viên Workspace"] [role="status"]').textContent).toContain("Đang tải");
+    expect(view.element('[aria-label="Thành viên Workspace"] [role="status"]').getAttribute("aria-label")).toContain("Đang tải");
+    expect(view.container.querySelector('[aria-label="Thành viên Workspace"] .ui-skeleton-list')).not.toBeNull();
     expect(view.element('[aria-label="Công việc gần đây"]').textContent).toContain("Chưa có công việc");
 
     await renderOverview({ members: [], tasks: { tasks: [], loading: false, error: null } });

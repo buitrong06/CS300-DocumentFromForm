@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
+import { SkeletonList } from "../../shared/ui";
 import { useAuth } from "./useAuth";
 
 export function RequireAuth({ children }: { children: ReactNode }) {
@@ -12,11 +13,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   }
 
   if (status === "loading") {
-    return (
-      <p className="route-loading" role="status">
-        Đang xác thực phiên đăng nhập…
-      </p>
-    );
+    return <SkeletonList rows={4} label="Đang xác thực phiên đăng nhập…" />;
   }
 
   if (status === "anonymous") {

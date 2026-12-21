@@ -6,6 +6,8 @@ import type { NavBackState } from "../../app/navigation";
 import type { NotificationView } from "../../shared/api/contracts";
 import { useDemoMode } from "../../app/demoMode";
 import { InboxPageMock } from "./InboxPage.mock";
+import { SkeletonList } from "../../shared/ui";
+import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
 import { listNotifications } from "./api";
 import { eventLabel } from "./eventLabels";
 
@@ -29,6 +31,7 @@ export function InboxPage() {
 }
 
 function InboxPageReal() {
+  const personaRevision = useDevPersonaRevision();
   const [items, setItems] = useState<NotificationView[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -50,7 +53,7 @@ function InboxPageReal() {
     // Load once on mount; state updates happen after the awaited request.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadFirstPage();
-  }, [loadFirstPage]);
+  }, [loadFirstPage, personaRevision]);
 
   async function loadMore() {
     if (!nextCursor || loadingMore) return;
@@ -90,7 +93,7 @@ function InboxPageReal() {
           {error}
         </p>
       )}
-      {items === null && !error && <p className="app-muted">Đang tải thông báo…</p>}
+      {items === null && !error && <SkeletonList rows={5} label="Đang tải thông báo…" />}
       {items?.length === 0 && !error && (
         <p className="app-muted">Chưa có thông báo nào dành cho bạn.</p>
       )}

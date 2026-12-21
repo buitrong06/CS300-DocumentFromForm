@@ -5,6 +5,7 @@ import { listWorkspaces } from '../../features/workspaces/api';
 import { initialOf } from '../../features/workspaces/components/initialOf';
 import { roleChip, roleLabel } from '../../features/workspaces/components/labels';
 import { usePagedList } from '../../features/workspaces/usePagedList';
+import { SkeletonList } from '../../shared/ui';
 import { readNavBackState, type NavBackState } from '../navigation';
 
 export function AssignTaskScreen() {
@@ -46,7 +47,9 @@ export function AssignTaskScreen() {
           </p>
         </div>
 
-        {workspaces.loading && <p role="status">Đang tải workspace…</p>}
+        {workspaces.loading && eligible.length === 0 && (
+          <SkeletonList rows={4} label="Đang tải workspace…" />
+        )}
         {Boolean(workspaces.error) && (
           <div role="alert">
             <p>

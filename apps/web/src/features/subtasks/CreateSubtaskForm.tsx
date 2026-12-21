@@ -8,6 +8,7 @@ import { createSubtask, getSubtaskOptions } from "./api";
 import type { FieldScopeChoice, SubtaskOptionsResponse } from "./types";
 import { DateTimeConfirmField } from "../tasks/DateTimeConfirmField";
 import { previewSubtaskWarnings } from "./warnings";
+import { SkeletonForm, SkeletonList } from "../../shared/ui";
 
 export interface CreateSubtaskFormProps {
   parentAssignmentId: EntityId;
@@ -167,7 +168,7 @@ export function CreateSubtaskForm({
   }
 
   if (loadingOptions) {
-    return <p>Đang tải tùy chọn giao việc con…</p>;
+    return <SkeletonForm label="Đang tải tùy chọn giao việc con…" fields={5} />;
   }
 
   if (optionsError || !options) {
@@ -256,7 +257,7 @@ export function CreateSubtaskForm({
       <fieldset className="app-recipient-list">
         <legend>Người nhận việc</legend>
         {loadingMembers ? (
-          <p>Đang tải danh sách thành viên…</p>
+          <SkeletonList rows={3} label="Đang tải danh sách thành viên…" />
         ) : membersError ? (
           <p role="alert">{membersError}</p>
         ) : members.length === 0 ? (

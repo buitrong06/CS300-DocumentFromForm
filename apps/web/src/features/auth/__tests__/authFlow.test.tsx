@@ -95,12 +95,16 @@ describe("AuthProvider, RequireAuth, LoginPage & SignUpPage", () => {
       </AuthProvider>,
     );
 
-    expect(screen.getByRole("status").textContent).toContain("Đang xác thực");
+    expect(screen.getByRole("status").getAttribute("aria-label")).toContain("Đang xác thực");
 
     authListener!(null);
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Đăng nhập" })).toBeDefined();
     });
+    expect(screen.getAllByText("DocFill").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Document: Fill and Deliver").length).toBeGreaterThan(0);
+    expect(document.querySelector(".auth-brand-bar")).not.toBeNull();
+    expect(document.querySelector(".auth-card")).not.toBeNull();
   });
 
   it("syncs Firebase user once via POST /api/auth/sync and signs out cleanly", async () => {
@@ -189,6 +193,8 @@ describe("AuthProvider, RequireAuth, LoginPage & SignUpPage", () => {
     await waitFor(() => {
       expect(screen.getByText("Vui lòng nhập email.")).toBeDefined();
     });
+    expect(screen.getByLabelText("Email").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Mật khẩu").getAttribute("aria-invalid")).toBe("true");
     expect(firebaseMocks.signInWithEmailAndPassword).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "alice@example.com" } });

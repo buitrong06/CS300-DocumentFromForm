@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import type { SidebarNavItem } from "../../app/navigation";
 import type { EntityId, TaskStatus, TaskSummary } from "../../shared/api/contracts";
+import { SkeletonList } from "../../shared/ui";
 import { listSubtasks } from "./api";
 import { CreateSubtaskForm } from "./CreateSubtaskForm";
 
@@ -132,7 +133,7 @@ export function SubtasksTab({
       )}
 
       {loading && items.length === 0 ? (
-        <p>Đang tải danh sách việc con…</p>
+        <SkeletonList rows={4} label="Đang tải danh sách việc con…" />
       ) : items.length === 0 ? (
         <p>Chưa có việc con nào được giao từ phân công này.</p>
       ) : (

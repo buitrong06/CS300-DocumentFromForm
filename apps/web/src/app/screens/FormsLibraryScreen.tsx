@@ -65,7 +65,7 @@ export function FormsLibraryScreen() {
               </div>
               <div className="app-actions">
                 <span className={`app-chip ${f.chip}`}>{f.status}</span>
-                <Link to={f.to} style={{ fontSize: 13.5, fontWeight: 600, color: '#4f38c7', textDecoration: 'none', marginLeft: 12 }}>
+                <Link to={f.to} style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--brand-primary)', textDecoration: 'none', marginLeft: 12 }}>
                   Điền ngay
                 </Link>
               </div>

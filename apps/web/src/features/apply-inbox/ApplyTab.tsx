@@ -6,6 +6,7 @@ import { useDemoMode } from "../../app/demoMode";
 import { createDraft } from "../document-filling/api";
 import { ApplyTabMock } from "./ApplyTab.mock";
 import { getApplyOptions } from "./api";
+import { SkeletonList } from "../../shared/ui";
 import { ApplyFieldCard } from "./ApplyFieldCard";
 import type { ApplyOptions } from "./types";
 
@@ -79,7 +80,7 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
           {error}
         </p>
       )}
-      {!options && !error && <p className="app-muted">Đang tải…</p>}
+      {!options && !error && <SkeletonList rows={4} label="Đang tải…" />}
 
       {options?.mode === "root_assigner" && (
         <div className="app-card ai-apply-target">

@@ -240,7 +240,9 @@ export function WorkspaceMembersPanel({
           onDismiss={() => setFeedback(null)}
         />
 
-        {list.loading && <ListLoading label="Đang tải thành viên…" />}
+        {list.loading && list.items.length === 0 && (
+          <ListLoading label="Đang tải thành viên…" />
+        )}
         {Boolean(list.error) && (
           <div role="alert">
             <p>{list.error instanceof Error ? list.error.message : "Không thể tải thành viên."}</p>
