@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { PageHeader } from "../../app/PageHeader";
-import { FloatingNotification } from "../../shared/ui";
+import { FloatingNotification, SkeletonPreview } from "../../shared/ui";
 import { createDraft } from "../document-filling/api";
 import { DraftFieldInput } from "../document-filling/components/DraftFieldInput";
 import { PresetPreview } from "../presets/PresetPreview";
@@ -507,7 +507,7 @@ export function TemplateImportPage() {
             />
           </div>
         ) : (
-          <p className="doc-status-note">Đang tải bản xem trước…</p>
+          <SkeletonPreview label="Đang tải bản xem trước…" />
         )}
       </div>
     );

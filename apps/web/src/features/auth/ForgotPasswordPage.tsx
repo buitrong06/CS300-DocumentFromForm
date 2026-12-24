@@ -43,84 +43,55 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthLayout>
-      <form
-        className="app-card"
-        style={{ width: "100%", maxWidth: 420 }}
-        onSubmit={onSubmit}
-        noValidate
-      >
-          <h1 className="app-heading" style={{ fontSize: 26 }}>
-            Quên mật khẩu
-          </h1>
-          <p className="app-subheading" style={{ marginBottom: 24 }}>
-            Nhập email tài khoản của bạn để nhận liên kết đặt lại mật khẩu.
-          </p>
+      <form className="app-card auth-card" onSubmit={onSubmit} noValidate>
+        <h1 className="app-heading">Quên mật khẩu</h1>
+        <p className="app-subheading">
+          Nhập email tài khoản của bạn để nhận liên kết đặt lại mật khẩu.
+        </p>
 
-          {submitError && (
-            <div
-              role="alert"
-              style={{
-                padding: "10px 12px",
-                borderRadius: 8,
-                background: "#fef2f2",
-                border: "1px solid #fecaca",
-                color: "#b91c1c",
-                fontSize: 13,
-                marginBottom: 16,
-              }}
-            >
-              {submitError}
-            </div>
-          )}
-
-          {sentToEmail && (
-            <div
-              role="status"
-              style={{
-                padding: "10px 12px",
-                borderRadius: 8,
-                background: "#ecfdf5",
-                border: "1px solid #a7f3d0",
-                color: "#065f46",
-                fontSize: 13,
-                marginBottom: 16,
-              }}
-            >
-              Nếu tài khoản <strong>{sentToEmail}</strong> tồn tại trong hệ thống, liên kết đặt lại
-              mật khẩu đã được gửi. Vui lòng kiểm tra hộp thư (kể cả mục Spam).
-            </div>
-          )}
-
-          <div className="app-field-group">
-            <label className="app-field-label" htmlFor="reset-email">
-              Email
-            </label>
-            <input
-              id="reset-email"
-              className="app-input"
-              type="email"
-              autoComplete="email"
-              placeholder="ban@donvi.gov.vn"
-              {...register("email")}
-            />
-            {errors.email && (
-              <p style={{ color: "#b91c1c", fontSize: 12.5, marginTop: 4 }}>
-                {errors.email.message}
-              </p>
-            )}
+        {submitError && (
+          <div className="auth-alert" role="alert">
+            {submitError}
           </div>
+        )}
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 24 }}>
-            <button type="submit" className="app-btn app-btn-primary" disabled={isSubmitting}>
-              {isSubmitting ? "Đang gửi yêu cầu…" : "Gửi liên kết đặt lại mật khẩu"}
-            </button>
+        {sentToEmail && (
+          <div className="auth-success" role="status">
+            Nếu tài khoản <strong>{sentToEmail}</strong> tồn tại trong hệ thống, liên kết đặt lại
+            mật khẩu đã được gửi. Vui lòng kiểm tra hộp thư (kể cả mục Spam).
           </div>
+        )}
 
-          <p style={{ fontSize: 13.5, color: "#475569", marginTop: 20, textAlign: "center" }}>
-            <Link to="/login" style={{ color: "#2563eb", fontWeight: 600 }}>
-              Quay lại đăng nhập
-            </Link>
+        <div className="app-field-group">
+          <label className="app-field-label" htmlFor="reset-email">
+            Email
+          </label>
+          <input
+            id="reset-email"
+            className="app-input"
+            type="email"
+            autoComplete="email"
+            placeholder="ban@donvi.gov.vn"
+            aria-invalid={errors.email ? true : undefined}
+            aria-describedby={errors.email ? "reset-email-error" : undefined}
+            {...register("email")}
+          />
+          <p className="auth-field-error" id="reset-email-error">
+            {errors.email?.message ?? ""}
           </p>
+        </div>
+
+        <div className="auth-actions">
+          <button type="submit" className="app-btn app-btn-primary" disabled={isSubmitting}>
+            {isSubmitting ? "Đang gửi yêu cầu…" : "Gửi liên kết đặt lại mật khẩu"}
+          </button>
+        </div>
+
+        <p className="auth-footer">
+          <Link className="auth-link" to="/login">
+            Quay lại đăng nhập
+          </Link>
+        </p>
       </form>
     </AuthLayout>
   );

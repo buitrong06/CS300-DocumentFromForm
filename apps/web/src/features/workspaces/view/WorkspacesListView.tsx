@@ -4,6 +4,7 @@ import type { WorkspaceRole } from "../../../shared/api/contracts";
 import { roleLabel } from "../components/labels";
 import { WorkspaceRow, type WorkspaceRowView } from "../components/WorkspaceRow";
 import { ListPager } from "../../tasks/twoColumnList";
+import { SkeletonList } from "../../../shared/ui";
 
 export interface WorkspacesListViewProps {
   /** Rows to render; the demo badge, if any, rides along in `trailing`. */
@@ -158,7 +159,9 @@ export function WorkspacesListView({
           </select>
         </div>
 
-        {loading && <p role="status">Đang tải không gian làm việc…</p>}
+        {loading && items.length === 0 && (
+          <SkeletonList rows={5} label="Đang tải không gian làm việc…" />
+        )}
         {Boolean(error) && (
           <div role="alert">
             <p>{error}</p>

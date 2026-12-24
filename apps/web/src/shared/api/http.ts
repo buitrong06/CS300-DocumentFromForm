@@ -5,6 +5,9 @@ export const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:8000"
 
 const DEV_PERSONA_STORAGE_KEY = "docfill.dev_persona_uid";
 
+let devPersonaRevision = 0;
+const devPersonaListeners = new Set<() => void>();
+
 export type AuthTokenProvider = () => Promise<string | null>;
 export type UnauthorizedHandler = () => void;
 
@@ -30,14 +33,29 @@ export function getDevPersonaUid(): string | null {
 export function setDevPersonaUid(uid: string | null): void {
   try {
     if (typeof window === "undefined") return;
+    const previous = window.localStorage.getItem(DEV_PERSONA_STORAGE_KEY);
     if (!uid) {
       window.localStorage.removeItem(DEV_PERSONA_STORAGE_KEY);
     } else {
       window.localStorage.setItem(DEV_PERSONA_STORAGE_KEY, uid);
     }
+    if (previous === uid || (!previous && !uid)) return;
   } catch {
     // Ignore storage errors in restricted contexts.
   }
+  devPersonaRevision += 1;
+  devPersonaListeners.forEach((listener) => listener());
+}
+
+export function getDevPersonaRevision(): number {
+  return devPersonaRevision;
+}
+
+export function subscribeDevPersona(listener: () => void): () => void {
+  devPersonaListeners.add(listener);
+  return () => {
+    devPersonaListeners.delete(listener);
+  };
 }
 
 async function withAuthHeaders(init?: RequestInit): Promise<RequestInit | undefined> {

@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Page } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
+import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
 
 /** Columns a page is laid out in. */
 export const COLUMN_SIZE = 2;
@@ -65,6 +66,7 @@ export interface PrefetchList<T> {
  * to be walked in order) and cancelled when the loader identity changes.
  */
 export function usePrefetchList<T>(load: LoadPage<T>): PrefetchList<T> {
+  const personaRevision = useDevPersonaRevision();
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<Buffer<T>>({ ...EMPTY });
   const [pageIndex, setPageIndex] = useState(0);
@@ -140,30 +142,42 @@ export function usePrefetchList<T>(load: LoadPage<T>): PrefetchList<T> {
   // A new loader (workspace or filter) restarts the feed from page one. The
   // buffer is reset while rendering (React's "adjust state when a prop changes"
   // pattern), so the effect below only starts the fetch.
-  const [feedKey, setFeedKey] = useState({ load, revision });
-  const restarting = feedKey.load !== load || feedKey.revision !== revision;
+  const [feedKey, setFeedKey] = useState({ load, revision, personaRevision });
+  const loadChanged = feedKey.load !== load;
+  const restarting =
+    loadChanged || feedKey.revision !== revision || feedKey.personaRevision !== personaRevision;
+  const previousLoadRef = useRef(load);
   if (restarting) {
-    setFeedKey({ load, revision });
-    setState({ ...EMPTY });
-    setPageIndex(0);
+    setFeedKey({ load, revision, personaRevision });
+    if (loadChanged) {
+      setState({ ...EMPTY });
+      setPageIndex(0);
+    }
   }
 
   useEffect(() => {
+    const loaderChanged = previousLoadRef.current !== load;
+    previousLoadRef.current = load;
     runRef.current += 1;
     controllerRef.current?.abort();
     controllerRef.current = null;
     fillingRef.current = false;
     erroredRef.current = false;
     cursorRef.current = null;
-    pageIndexRef.current = 0;
-    bufferRef.current = { ...EMPTY };
+    if (loaderChanged) {
+      pageIndexRef.current = 0;
+      bufferRef.current = { ...EMPTY };
+    } else {
+      // Keep the currently painted rows, but restart the cursor chain.
+      bufferRef.current = { items: [], exhausted: false, loading: true, error: null };
+    }
     fill();
     return () => {
       controllerRef.current?.abort();
       controllerRef.current = null;
       fillingRef.current = false;
     };
-  }, [fill, revision]);
+  }, [fill, load, revision, personaRevision]);
 
   const goTo = useCallback((next: number) => {
     if (next < 0) return;
@@ -175,7 +189,10 @@ export function usePrefetchList<T>(load: LoadPage<T>): PrefetchList<T> {
 
   const { items: loaded, exhausted, loading: fetching, error } = state;
   // The previous feed's rows must not flash for one render after a filter change.
-  const items = useMemo(() => (restarting ? [] : loaded), [restarting, loaded]);
+  const items = useMemo(
+    () => (loadChanged && restarting ? [] : loaded),
+    [loadChanged, restarting, loaded],
+  );
   const start = pageIndex * PAGE_ITEMS;
   const end = start + PAGE_ITEMS;
   const pageReady = items.length >= end;

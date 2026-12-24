@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { AuthLayout } from "./AuthLayout";
 import { PopupCancelledError } from "./errors";
+import { GoogleMark } from "./GoogleMark";
 import { useAuth } from "./useAuth";
 import { loginSchema, zodFormResolver, type LoginFormValues } from "./validation";
 
@@ -85,140 +86,107 @@ export function LoginPage() {
 
   return (
     <AuthLayout>
-      <form
-        className="app-card"
-        style={{ width: "100%", maxWidth: 420 }}
-        onSubmit={onSubmit}
-        noValidate
-      >
-          <h1 className="app-heading" style={{ fontSize: 26 }}>
-            Đăng nhập
-          </h1>
-          <p className="app-subheading" style={{ marginBottom: 24 }}>
-            Đăng nhập để làm việc trong workspace của bạn.
+      <form className="app-card auth-card" onSubmit={onSubmit} noValidate>
+        <h1 className="app-heading">Đăng nhập</h1>
+        <p className="app-subheading">Đăng nhập để làm việc trong workspace của bạn.</p>
+
+        {mode === "dev" && (
+          <div className="auth-dev-note" role="status">
+            Chế độ phát triển — có thể vào workspace ngay.
+            <details>
+              <summary>Chi tiết môi trường local</summary>
+              <code>VITE_AUTH_MODE=dev</code>
+              {" · "}
+              chuyển sang <code>VITE_AUTH_MODE=firebase</code> để đăng nhập thật.
+            </details>
+          </div>
+        )}
+
+        {activeError && (
+          <div className="auth-alert" role="alert">
+            {activeError}
+          </div>
+        )}
+
+        <div className="app-field-group">
+          <label className="app-field-label" htmlFor="login-email">
+            Email
+          </label>
+          <input
+            id="login-email"
+            className="app-input"
+            type="email"
+            autoComplete="email"
+            placeholder="ban@donvi.gov.vn"
+            aria-invalid={errors.email ? true : undefined}
+            aria-describedby={errors.email ? "login-email-error" : undefined}
+            {...register("email")}
+          />
+          <p className="auth-field-error" id="login-email-error">
+            {errors.email?.message ?? ""}
           </p>
+        </div>
+
+        <div className="app-field-group">
+          <div className="auth-password-row">
+            <label className="app-field-label" htmlFor="login-pw">
+              Mật khẩu
+            </label>
+            <Link className="auth-link auth-link-quiet" to="/forgot-password">
+              Quên mật khẩu?
+            </Link>
+          </div>
+          <input
+            id="login-pw"
+            className="app-input"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Tối thiểu 6 ký tự"
+            aria-invalid={errors.password ? true : undefined}
+            aria-describedby={errors.password ? "login-pw-error" : undefined}
+            {...register("password")}
+          />
+          <p className="auth-field-error" id="login-pw-error">
+            {errors.password?.message ?? ""}
+          </p>
+        </div>
+
+        <div className="auth-actions">
+          <button type="submit" className="app-btn app-btn-primary" disabled={isFormLocked}>
+            {isSubmitting ? "Đang đăng nhập…" : "Đăng nhập"}
+          </button>
+
+          <div className="auth-divider" role="separator">
+            hoặc
+          </div>
+
+          <button
+            type="button"
+            className="app-btn app-btn-secondary"
+            disabled={isFormLocked}
+            onClick={() => void handleGoogleSignIn()}
+          >
+            <GoogleMark />
+            {isGoogleSubmitting ? "Tiếp tục với Google (mở lại)" : "Tiếp tục với Google"}
+          </button>
 
           {mode === "dev" && (
-            <div
-              role="status"
-              style={{
-                padding: "10px 12px",
-                borderRadius: 8,
-                background: "#eef2ff",
-                color: "#3730a3",
-                fontSize: 13,
-                marginBottom: 16,
-              }}
-            >
-              Đang chạy chế độ phát triển (<code>VITE_AUTH_MODE=dev</code>). Bạn có thể vào thẳng
-              workspace hoặc chuyển sang <code>VITE_AUTH_MODE=firebase</code> để đăng nhập thật.
-            </div>
-          )}
-
-          {activeError && (
-            <div
-              role="alert"
-              style={{
-                padding: "10px 12px",
-                borderRadius: 8,
-                background: "#fef2f2",
-                border: "1px solid #fecaca",
-                color: "#b91c1c",
-                fontSize: 13,
-                marginBottom: 16,
-              }}
-            >
-              {activeError}
-            </div>
-          )}
-
-          <div className="app-field-group">
-            <label className="app-field-label" htmlFor="login-email">
-              Email
-            </label>
-            <input
-              id="login-email"
-              className="app-input"
-              type="email"
-              autoComplete="email"
-              placeholder="ban@donvi.gov.vn"
-              {...register("email")}
-            />
-            {errors.email && (
-              <p style={{ color: "#b91c1c", fontSize: 12.5, marginTop: 4 }}>
-                {errors.email.message}
-              </p>
-            )}
-          </div>
-
-          <div className="app-field-group">
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "baseline",
-              }}
-            >
-              <label className="app-field-label" htmlFor="login-pw">
-                Mật khẩu
-              </label>
-              <Link
-                to="/forgot-password"
-                style={{ fontSize: 12.5, color: "#4f38c7", fontWeight: 500 }}
-              >
-                Quên mật khẩu?
-              </Link>
-            </div>
-            <input
-              id="login-pw"
-              className="app-input"
-              type="password"
-              autoComplete="current-password"
-              placeholder="Tối thiểu 6 ký tự"
-              {...register("password")}
-            />
-            {errors.password && (
-              <p style={{ color: "#b91c1c", fontSize: 12.5, marginTop: 4 }}>
-                {errors.password.message}
-              </p>
-            )}
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 24 }}>
-            <button
-              type="submit"
-              className="app-btn app-btn-primary"
-              disabled={isFormLocked}
-            >
-              {isSubmitting ? "Đang đăng nhập…" : "Đăng nhập"}
-            </button>
-
             <button
               type="button"
-              className="app-btn app-btn-secondary"
-              disabled={isFormLocked}
-              onClick={() => void handleGoogleSignIn()}
+              className="app-btn app-btn-ghost"
+              onClick={() => navigate(redirectTarget, { replace: true })}
             >
-              {isGoogleSubmitting ? "Tiếp tục với Google (mở lại)" : "Tiếp tục với Google"}
+              Vào nhanh chế độ Dev
             </button>
+          )}
+        </div>
 
-            {mode === "dev" && (
-              <button
-                type="button"
-                className="app-btn app-btn-secondary"
-                onClick={() => navigate(redirectTarget, { replace: true })}
-              >
-                Vào nhanh chế độ Dev
-              </button>
-            )}
-          </div>
-
-          <p style={{ fontSize: 13.5, color: "#475569", marginTop: 20, textAlign: "center" }}>
-            Chưa có tài khoản?{" "}
-            <Link to="/signup" style={{ color: "#4f38c7", fontWeight: 600 }}>
-              Đăng ký ngay
-            </Link>
-          </p>
+        <p className="auth-footer">
+          Chưa có tài khoản?{" "}
+          <Link className="auth-link" to="/signup">
+            Đăng ký ngay
+          </Link>
+        </p>
       </form>
     </AuthLayout>
   );

@@ -351,4 +351,17 @@ describe("LibraryPage", () => {
     await renderLibrary();
     expect(view.element("#lib-personal-heading").textContent).toContain("Bản nháp cá nhân (1)");
   });
+
+  it("shows a skeleton status while the library is loading", async () => {
+    vi.mocked(listTemplates).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(listDrafts).mockReturnValue(new Promise(() => undefined));
+    await view.render(
+      <MemoryRouter>
+        <LibraryPage />
+      </MemoryRouter>,
+    );
+    const status = view.element('[role="status"]');
+    expect(status.getAttribute("aria-label") ?? status.textContent).toContain("Đang tải");
+    expect(view.container.querySelector(".ui-skeleton-list")).not.toBeNull();
+  });
 });

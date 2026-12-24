@@ -26,6 +26,17 @@ describe("application shell", () => {
     expect(editHtml).toContain("is-editor-route");
   });
 
+  it("does not flash LP initials before the signed-in user resolves", () => {
+    const html = renderToString(
+      <MemoryRouter initialEntries={["/app/overview"]}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain("app-avatar");
+    expect(html).not.toContain(">LP<");
+  });
+
   it("links the profile to the live Workspace list", () => {
     const html = renderToString(
       <MemoryRouter initialEntries={["/app/profile"]}>
@@ -44,6 +55,14 @@ describe("application shell", () => {
     );
     expect(loginHtml).toContain("Đăng nhập");
     expect(loginHtml).toContain('href="/signup"');
+    expect(loginHtml).toContain("auth-brand-bar");
+    expect(loginHtml).toContain("auth-card");
+    expect(loginHtml).toContain("auth-enter");
+    expect(loginHtml).toContain("auth-form-crossfade");
+    expect(loginHtml).toContain("DocFill");
+    expect(loginHtml).toContain("Document: Fill and Deliver");
+    expect(loginHtml).not.toContain("#4f38c7");
+    expect(loginHtml).not.toContain("EXTRACT FIELD");
 
     const signUpHtml = renderToString(
       <MemoryRouter initialEntries={["/signup"]}>

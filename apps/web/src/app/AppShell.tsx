@@ -7,6 +7,7 @@ import { OverviewScreen } from "./screens/OverviewScreen";
 import { AssignTaskScreen } from "./screens/AssignTaskScreen";
 import { ProfileScreen } from "./screens/AccountScreens";
 import { useAuth, userInitials } from "../features/auth/useAuth";
+import { SkeletonList } from "../shared/ui";
 
 const TemplateImportPage = lazy(async () => {
   const module = await import("../features/template-authoring/TemplateImportPage");
@@ -144,7 +145,7 @@ export function AppShell() {
   const { user } = useAuth();
   const [profileOpen, setProfileOpen] = useState(false);
   const meta = resolvePageMeta(pathname);
-  const avatarInitials = userInitials(user?.display_name);
+  const avatarInitials = user ? userInitials(user.display_name) : "";
   const avatarTitle = user?.display_name ? `${user.display_name} - Hồ sơ cá nhân` : "Hồ sơ cá nhân";
   const editorRoute = pageOwnsHeader(pathname);
   const fixedEditorViewport = editorRoute && !matchPath("/app/forms/new", pathname);
@@ -165,7 +166,7 @@ export function AppShell() {
     <div className={`app-shell${fixedEditorViewport ? " is-editor-route" : ""}`} lang="vi">
       <Sidebar />
 
-      <main className="app-main">
+      <main className="app-main app-main-enter">
         {!editorRoute && (
           <PageHeader
             title={meta.title}
@@ -181,7 +182,7 @@ export function AppShell() {
                   title={avatarTitle}
                   onClick={() => setProfileOpen((open) => !open)}
                 >
-                  <span className="app-avatar">{avatarInitials}</span>
+                  <span className={`app-avatar${user ? "" : " is-placeholder"}`}>{avatarInitials}</span>
                   {user?.display_name && <span className="app-avatar-name">{user.display_name}</span>}
                 </button>
               </>
@@ -212,42 +213,44 @@ export function AppShell() {
         )}
 
         <div className={`app-page-body${wideGrid ? " is-wide-grid" : ""}`}>
-          <Suspense fallback={<p role="status">Đang tải…</p>}>
-            <Routes>
-              <Route index element={<OverviewScreen />} />
-              <Route path="overview" element={<OverviewScreen />} />
-              <Route path="forms" element={<LibraryPage />} />
-              <Route path="forms/new" element={<TemplatePage />} />
-              <Route path="forms/extract" element={<Navigate to="/app/forms/new" replace />} />
-              <Route path="forms/config" element={<Navigate to="/app/forms" replace />} />
-              <Route path="forms/checklist" element={<Navigate to="/app/forms" replace />} />
-              <Route path="forms/finalize" element={<Navigate to="/app/forms" replace />} />
-              <Route path="forms/:templateId" element={<TemplatePage />} />
-              <Route path="drafts/:draftId" element={<DraftPage />} />
-              <Route path="workspaces" element={<WorkspacesPage />} />
-              <Route path="workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
-              <Route path="workspaces/:workspaceId/tasks/new" element={<WorkspaceTaskForm />} />
-              <Route path="tasks" element={<MyTasksPage />} />
-              <Route path="tasks/assign" element={<AssignTaskScreen />} />
-              <Route path="tasks/fill" element={<Navigate to="/app/tasks" replace />} />
-              <Route path="tasks/check" element={<Navigate to="/app/tasks" replace />} />
-              <Route path="tasks/export" element={<Navigate to="/app/tasks" replace />} />
-              <Route
-                path="tasks/:taskId/submissions/:submissionId"
-                element={<SubmissionDetailPage />}
-              />
-              <Route path="tasks/:taskId" element={<TaskPage />} />
-              <Route path="presets" element={<PresetsPage />} />
-              <Route path="presets/import" element={<PresetImportPage />} />
-              <Route path="presets/:presetId" element={<PresetDetailPage />} />
-              {/* The group screen now lives inside each Workspace: keep old bookmarks working. */}
-              <Route path="team" element={<Navigate to="/app/workspaces" replace />} />
-              <Route path="inbox" element={<InboxPage />} />
-              <Route path="workspace" element={<Navigate to="/app/workspaces" replace />} />
-              <Route path="profile" element={<ProfileScreen />} />
-              <Route path="*" element={<Navigate to="/app/overview" replace />} />
-            </Routes>
-          </Suspense>
+          <div key={pathname} className="app-page-enter">
+            <Suspense fallback={<SkeletonList rows={5} label="Đang tải…" />}>
+              <Routes>
+                <Route index element={<OverviewScreen />} />
+                <Route path="overview" element={<OverviewScreen />} />
+                <Route path="forms" element={<LibraryPage />} />
+                <Route path="forms/new" element={<TemplatePage />} />
+                <Route path="forms/extract" element={<Navigate to="/app/forms/new" replace />} />
+                <Route path="forms/config" element={<Navigate to="/app/forms" replace />} />
+                <Route path="forms/checklist" element={<Navigate to="/app/forms" replace />} />
+                <Route path="forms/finalize" element={<Navigate to="/app/forms" replace />} />
+                <Route path="forms/:templateId" element={<TemplatePage />} />
+                <Route path="drafts/:draftId" element={<DraftPage />} />
+                <Route path="workspaces" element={<WorkspacesPage />} />
+                <Route path="workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
+                <Route path="workspaces/:workspaceId/tasks/new" element={<WorkspaceTaskForm />} />
+                <Route path="tasks" element={<MyTasksPage />} />
+                <Route path="tasks/assign" element={<AssignTaskScreen />} />
+                <Route path="tasks/fill" element={<Navigate to="/app/tasks" replace />} />
+                <Route path="tasks/check" element={<Navigate to="/app/tasks" replace />} />
+                <Route path="tasks/export" element={<Navigate to="/app/tasks" replace />} />
+                <Route
+                  path="tasks/:taskId/submissions/:submissionId"
+                  element={<SubmissionDetailPage />}
+                />
+                <Route path="tasks/:taskId" element={<TaskPage />} />
+                <Route path="presets" element={<PresetsPage />} />
+                <Route path="presets/import" element={<PresetImportPage />} />
+                <Route path="presets/:presetId" element={<PresetDetailPage />} />
+                {/* The group screen now lives inside each Workspace: keep old bookmarks working. */}
+                <Route path="team" element={<Navigate to="/app/workspaces" replace />} />
+                <Route path="inbox" element={<InboxPage />} />
+                <Route path="workspace" element={<Navigate to="/app/workspaces" replace />} />
+                <Route path="profile" element={<ProfileScreen />} />
+                <Route path="*" element={<Navigate to="/app/overview" replace />} />
+              </Routes>
+            </Suspense>
+          </div>
         </div>
       </main>
     </div>

@@ -45,4 +45,11 @@
   --radius-md: 6px;
   --radius-lg: 8px;
   --shadow-paper: 0 2px 10px rgb(0 0 0 / 12%);
+
+  /* Motion */
+  --motion-fast: 150ms;
+  --motion-base: 180ms;
+  --motion-slow: 220ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --focus-ring: 0 0 0 3px rgb(15 108 189 / 18%);
 }

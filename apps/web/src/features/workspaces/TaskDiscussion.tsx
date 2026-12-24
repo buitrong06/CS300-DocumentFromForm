@@ -10,6 +10,7 @@ import { TaskDiscussionMock } from "./TaskDiscussion.mock";
 import { WorkspaceSignIn } from "./WorkspaceSignIn";
 import { createTaskComment, listMentionOptions, listTaskComments, type MentionOption } from "./api";
 import { commentSegments, insertMention, mentionsAfterEdit } from "./commentMentions";
+import { SkeletonList } from "../../shared/ui";
 import { usePagedList } from "./usePagedList";
 import "./TaskDiscussion.css";
 
@@ -261,7 +262,9 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
 
   return (
     <div className="dsc-shell">
-      {list.loading && <div className="tsk-empty-card" role="status">Đang tải thảo luận…</div>}
+      {list.loading && !list.page && (
+        <SkeletonList rows={4} label="Đang tải thảo luận…" />
+      )}
       {Boolean(list.error) && (
         <div className="dsc-alert-card" role="alert">
           <p>{list.error instanceof Error ? list.error.message : "Không thể tải thảo luận."}</p>
@@ -460,7 +463,9 @@ function MentionPicker({ taskId, assignmentId, onChoose }: {
           />
         </label>
       </div>
-      {list.loading && <p className="dsc-scope-note" role="status">Đang tải gợi ý…</p>}
+      {list.loading && !list.page && (
+        <SkeletonList rows={3} label="Đang tải gợi ý…" />
+      )}
       {Boolean(list.error) && (
         <p className="dsc-feedback is-error" role="alert">
           Không thể tải gợi ý.{" "}

@@ -10,6 +10,8 @@ import { WorkspaceSignIn } from "./WorkspaceSignIn";
 import { WorkspaceMembersMock } from "./WorkspaceMembers.mock";
 import { WorkspaceOverview, type OverviewMemberPanel } from "./components/WorkspaceOverview";
 import { getWorkspace, getWorkspaceDemo } from "./api";
+import { SkeletonDetail } from "../../shared/ui";
+import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
 import { WorkspaceDetailView } from "./view/WorkspaceDetailView";
 import { WorkspaceMembersPanel } from "./view/WorkspaceMembersPanel";
 import { toWorkspace } from "./view/adapters";
@@ -26,6 +28,7 @@ export function WorkspaceDetailPage() {
 
 function WorkspaceDetail({ id }: { id: EntityId }) {
   const demoMode = useDemoMode();
+  const personaRevision = useDevPersonaRevision();
   const [searchParams] = useSearchParams();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
@@ -51,7 +54,7 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
       },
     );
     return () => request.abort();
-  }, [id, demoMode, revision]);
+  }, [id, demoMode, revision, personaRevision]);
 
   // The member count in the header needs the list on every tab; the mock-only
   // controls of the demo members tab render from the same `/mock` feed.
@@ -79,7 +82,7 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
             </button>
           </div>
         ) : (
-          <p role="status">Đang tải không gian làm việc…</p>
+          <SkeletonDetail label="Đang tải không gian làm việc…" />
         )}
       </section>
     );

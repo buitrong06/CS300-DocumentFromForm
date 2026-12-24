@@ -484,20 +484,20 @@
   justify-content: center;
   width: 100%;
   aspect-ratio: 210 / 297;
-  border: 1.5px dashed #b9c4e6;
+  border: 1.5px dashed var(--brand-border);
   border-radius: 10px;
-  background: #f8f9fd;
+  background: var(--bg-surface-subtle);
   transition:
-    border-color 0.14s ease,
-    background 0.14s ease,
-    box-shadow 0.14s ease;
+    border-color var(--motion-fast) var(--ease-standard),
+    background var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
 }
 
 .lib-add-entry:hover .lib-add-preview,
 .lib-add-entry:focus-visible .lib-add-preview {
   border-color: var(--brand-primary);
-  background: #f3efff;
-  box-shadow: 0 6px 18px rgb(79 56 199 / 14%);
+  background: var(--brand-tint);
+  box-shadow: 0 6px 18px rgb(15 108 189 / 14%);
 }
 
 .lib-add-entry:focus-visible {
@@ -632,7 +632,7 @@
 }
 
 .lib-sort-button:hover {
-  border-color: #b9c4e6;
+  border-color: var(--brand-border);
   color: var(--text-primary);
 }
 
@@ -654,4 +654,10 @@
 .lib-sort-direction svg {
   width: 14px;
   height: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-entry-preview-skeleton {
+    animation: none;
+  }
 }

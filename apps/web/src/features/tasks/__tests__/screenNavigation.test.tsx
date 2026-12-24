@@ -18,6 +18,7 @@ describe("back to the fixed parent", () => {
     );
 
     expect(html).toContain("Đang tải chi tiết công việc…");
+    expect(html).toContain("ui-skeleton-detail");
     expect(html).toContain('class="app-back"');
     expect(html).toContain('href="/app/tasks"');
     expect(html).toContain("Việc của tôi");
@@ -33,6 +34,7 @@ describe("back to the fixed parent", () => {
     );
 
     expect(html).toContain("Đang tải Bản nháp…");
+    expect(html).toContain("ui-skeleton-preview");
     expect(html).toContain('href="/app/tasks"');
     expect(html).toContain("Việc của tôi");
   });

@@ -6,7 +6,9 @@ import { ApiError } from "../../shared/api/http";
 import { listActiveWorkspaceMembers } from "../workspaces/api";
 import { createSubtask, getSubtaskOptions } from "./api";
 import type { FieldScopeChoice, SubtaskOptionsResponse } from "./types";
+import { DateTimeConfirmField } from "../tasks/DateTimeConfirmField";
 import { previewSubtaskWarnings } from "./warnings";
+import { SkeletonForm, SkeletonList } from "../../shared/ui";
 
 export interface CreateSubtaskFormProps {
   parentAssignmentId: EntityId;
@@ -166,7 +168,7 @@ export function CreateSubtaskForm({
   }
 
   if (loadingOptions) {
-    return <p>Đang tải tùy chọn giao việc con…</p>;
+    return <SkeletonForm label="Đang tải tùy chọn giao việc con…" fields={5} />;
   }
 
   if (optionsError || !options) {
@@ -242,20 +244,20 @@ export function CreateSubtaskForm({
         />
       </label>
 
-      <label className="app-field-group">
+      <div className="app-field-group">
         <span>Hạn hoàn thành (tùy chọn)</span>
-        <input
-          className="app-input"
-          type="datetime-local"
+        <DateTimeConfirmField
+          id="subtask-due-input"
+          label="Hạn hoàn thành (tùy chọn)"
           value={dueAt}
-          onChange={(e) => setDueAt(e.target.value)}
+          onChange={setDueAt}
         />
-      </label>
+      </div>
 
       <fieldset className="app-recipient-list">
         <legend>Người nhận việc</legend>
         {loadingMembers ? (
-          <p>Đang tải danh sách thành viên…</p>
+          <SkeletonList rows={3} label="Đang tải danh sách thành viên…" />
         ) : membersError ? (
           <p role="alert">{membersError}</p>
         ) : members.length === 0 ? (

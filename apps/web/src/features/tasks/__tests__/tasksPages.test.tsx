@@ -51,6 +51,7 @@ describe("TV2 tasks pages", () => {
     );
 
     expect(html).toContain("Đang tải dữ liệu giao việc");
+    expect(html).toContain("ui-skeleton-form");
   });
 
   it("renders TaskDetailPage loading or invalid state cleanly", () => {
@@ -62,6 +63,7 @@ describe("TV2 tasks pages", () => {
       </MemoryRouter>,
     );
     expect(loadingHtml).toContain("Đang tải chi tiết công việc");
+    expect(loadingHtml).toContain("ui-skeleton-detail");
 
     const invalidHtml = renderToString(
       <MemoryRouter initialEntries={["/app/tasks/abc"]}>
