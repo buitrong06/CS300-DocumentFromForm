@@ -456,11 +456,11 @@ unruled:
       check_at: draft
       criterion: Mỗi căn cứ ghi đầy đủ tên loại, số, ký hiệu, cơ quan ban hành, ngày ban hành và trích yếu; riêng Luật, Pháp lệnh không ghi số, ký hiệu, cơ quan ban hành.
     - id: vien_dan_lan_dau
-      applies_to: [noi_dung]
+      applies_to: [noi_dung, noi_dung_de_xuat]
       check_at: draft
       criterion: Lần đầu viện dẫn văn bản phải ghi đầy đủ tên loại, số ký hiệu, thời gian, cơ quan ban hành, trích yếu; các lần sau chỉ ghi tên loại và số ký hiệu. Riêng Luật, Pháp lệnh chỉ ghi tên loại và tên Luật, Pháp lệnh (không ghi số, ký hiệu, cơ quan ban hành).
     - id: chi_dan_phu_luc
-      applies_to: [noi_dung]
+      applies_to: [noi_dung, noi_dung_de_xuat]
       check_at: draft
       criterion: Văn bản có phụ lục kèm theo thì trong nội dung phải có chỉ dẫn về phụ lục đó.
     - id: chuc_vu_chinh_thuc
@@ -480,7 +480,7 @@ unruled:
       check_at: template
       criterion: Chữ viết tắt tên cơ quan, đơn vị trong ký hiệu bảo đảm ngắn gọn, dễ hiểu.
     - id: viet_hoa
-      applies_to: [noi_dung, trich_yeu, kinh_gui, noi_nhan_item]
+      applies_to: [noi_dung, noi_dung_de_xuat, trich_yeu, trich_yeu_cong_van, kinh_gui, noi_nhan, noi_nhan_item]
       check_at: draft
       criterion: Viết hoa đúng quy tắc của Phụ lục II (vì phép đặt câu, tên người, tên địa lý, tên cơ quan tổ chức, các trường hợp khác).
 
