@@ -789,7 +789,10 @@ export function TemplateImportPage() {
    * Biểu mẫu library. If the save fails the page stays put and shows the error.
    */
   async function saveAndBackToLibrary(): Promise<void> {
-    if (!template) return;
+    if (!template) {
+      navigate("/app/forms");
+      return;
+    }
     if (template.status === "draft") {
       if (template.source_type === "preset") {
         if (unsavedComposition && !(await applyComposition())) return;

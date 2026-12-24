@@ -30,6 +30,7 @@ dev = [
     "pytest>=8.3.0",
     "types-pyyaml>=6.0.12",
     "lxml-stubs>=0.5.1",
+    "locust>=2.30.0",
 ]
 
 [tool.setuptools.packages.find]

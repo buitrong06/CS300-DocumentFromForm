@@ -123,6 +123,24 @@ describe("TemplateImportPage", () => {
     expect(html).toContain("{{tu_khoa}}");
   });
 
+  it("returns to the library when the back button is clicked on a new template", async () => {
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/new"]}>
+        <Routes>
+          <Route path="/app/forms/new" element={<TemplateImportPage />} />
+          <Route path="/app/forms" element={<div>Thư viện biểu mẫu</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await click(view.element<HTMLButtonElement>(".doc-save-back"));
+
+    expect(view.container.textContent).toContain("Thư viện biểu mẫu");
+  });
+
   it("opens the preset tab with the preset selected in the library", async () => {
     vi.mocked(getPresetDetail).mockResolvedValue(presetDetailFixture);
     vi.mocked(getPresetDetail).mockResolvedValue(presetDetailFixture);

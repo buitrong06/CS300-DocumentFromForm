@@ -1,0 +1,608 @@
+{
+  "label": "pa05",
+  "scenario": "matrix",
+  "duration_s": 15.0,
+  "host": "http://127.0.0.1:8099",
+  "started_at": "2026-12-23T14:09:56.607446+00:00",
+  "complete": true,
+  "overall": "PASS",
+  "results": [
+    {
+      "scenario": "autosave",
+      "users": 5,
+      "level": "baseline",
+      "user_offset": 0,
+      "duration_s": 15.0,
+      "total_requests": 905,
+      "total_failures": 0,
+      "error_rate": 0.0,
+      "routes": {
+        "/api/drafts/[id]": {
+          "method": "GET",
+          "requests": 453,
+          "failures": 0,
+          "p95_s": 0.028,
+          "avg_s": 0.0164
+        },
+        "/api/drafts/[id] (autosave)": {
+          "method": "PUT",
+          "requests": 452,
+          "failures": 0,
+          "p95_s": 0.039,
+          "avg_s": 0.0252
+        }
+      },
+      "errors": [],
+      "integrity": {},
+      "verdict": {
+        "pass": true,
+        "checks": [
+          {
+            "check": "requests_made",
+            "actual": 905.0,
+            "limit": 1.0,
+            "pass": true
+          },
+          {
+            "check": "error_rate",
+            "actual": 0.0,
+            "limit": 0.0,
+            "pass": true
+          },
+          {
+            "check": "autosave_p95_s",
+            "actual": 0.039,
+            "limit": 1.0,
+            "pass": true
+          }
+        ]
+      },
+      "utilisation": {
+        "cpu_pct": 21.42,
+        "mem_pct": 38.55
+      }
+    },
+    {
+      "scenario": "autosave",
+      "users": 50,
+      "level": "high",
+      "user_offset": 5,
+      "duration_s": 15.0,
+      "total_requests": 1316,
+      "total_failures": 0,
+      "error_rate": 0.0,
+      "routes": {
+        "/api/drafts/[id]": {
+          "method": "GET",
+          "requests": 670,
+          "failures": 0,
+          "p95_s": 0.73,
+          "avg_s": 0.4022
+        },
+        "/api/drafts/[id] (autosave)": {
+          "method": "PUT",
+          "requests": 646,
+          "failures": 0,
+          "p95_s": 0.75,
+          "avg_s": 0.4471
+        }
+      },
+      "errors": [],
+      "integrity": {},
+      "verdict": {
+        "pass": true,
+        "checks": [
+          {
+            "check": "requests_made",
+            "actual": 1316.0,
+            "limit": 1.0,
+            "pass": true
+          },
+          {
+            "check": "error_rate",
+            "actual": 0.0,
+            "limit": 0.01,
+            "pass": true
+          },
+          {
+            "check": "autosave_p95_s",
+            "actual": 0.75,
+            "limit": 2.0,
+            "pass": true
+          }
+        ]
+      },
+      "utilisation": {
+        "cpu_pct": 25.07,
+        "mem_pct": 39.33
+      }
+    },
+    {
+      "scenario": "export",
+      "users": 5,
+      "level": "baseline",
+      "user_offset": 0,
+      "duration_s": 15.0,
+      "total_requests": 145,
+      "total_failures": 0,
+      "error_rate": 0.0,
+      "routes": {
+        "/api/drafts/[id]": {
+          "method": "GET",
+          "requests": 50,
+          "failures": 0,
+          "p95_s": 0.041,
+          "avg_s": 0.019
+        },
+        "/api/drafts/[id] (save before export)": {
+          "method": "PUT",
+          "requests": 50,
+          "failures": 0,
+          "p95_s": 0.055,
+          "avg_s": 0.0272
+        },
+        "/api/drafts/[id]/exports (pdf 10-page)": {
+          "method": "POST",
+          "requests": 14,
+          "failures": 0,
+          "p95_s": 1.987,
+          "avg_s": 1.3313
+        },
+        "/api/drafts/[id]/exports (pdf 1-page)": {
+          "method": "POST",
+          "requests": 31,
+          "failures": 0,
+          "p95_s": 1.6,
+          "avg_s": 1.1308
+        }
+      },
+      "errors": [],
+      "integrity": {
+        "max_concurrent_conversions": 2,
+        "cross_mixed_drafts": 0
+      },
+      "verdict": {
+        "pass": true,
+        "checks": [
+          {
+            "check": "requests_made",
+            "actual": 145.0,
+            "limit": 1.0,
+            "pass": true
+          },
+          {
+            "check": "error_rate",
+            "actual": 0.0,
+            "limit": 0.0,
+            "pass": true
+          },
+          {
+            "check": "export_1-page_p95_s",
+            "actual": 1.6,
+            "limit": 5.0,
+            "pass": true
+          },
+          {
+            "check": "export_10-page_p95_s",
+            "actual": 1.987,
+            "limit": 12.0,
+            "pass": true
+          },
+          {
+            "check": "cross_mixed_drafts",
+            "actual": 0,
+            "limit": 0,
+            "pass": true
+          }
+        ]
+      },
+      "utilisation": {
+        "cpu_pct": 27.83,
+        "mem_pct": 40.33
+      }
+    },
+    {
+      "scenario": "export",
+      "users": 50,
+      "level": "high",
+      "user_offset": 5,
+      "duration_s": 15.0,
+      "total_requests": 209,
+      "total_failures": 0,
+      "error_rate": 0.0,
+      "routes": {
+        "/api/drafts/[id]": {
+          "method": "GET",
+          "requests": 86,
+          "failures": 0,
+          "p95_s": 2.0,
+          "avg_s": 0.547
+        },
+        "/api/drafts/[id] (save before export)": {
+          "method": "PUT",
+          "requests": 84,
+          "failures": 0,
+          "p95_s": 1.8,
+          "avg_s": 0.4861
+        },
+        "/api/drafts/[id]/exports (pdf 1-page)": {
+          "method": "POST",
+          "requests": 28,
+          "failures": 0,
+          "p95_s": 11.0,
+          "avg_s": 7.508
+        },
+        "/api/drafts/[id]/exports (pdf 10-page)": {
+          "method": "POST",
+          "requests": 11,
+          "failures": 0,
+          "p95_s": 10.0,
+          "avg_s": 6.1685
+        }
+      },
+      "errors": [],
+      "integrity": {
+        "max_concurrent_conversions": 2,
+        "cross_mixed_drafts": 0
+      },
+      "verdict": {
+        "pass": true,
+        "checks": [
+          {
+            "check": "requests_made",
+            "actual": 209.0,
+            "limit": 1.0,
+            "pass": true
+          },
+          {
+            "check": "error_rate",
+            "actual": 0.0,
+            "limit": 0.02,
+            "pass": true
+          },
+          {
+            "check": "export_1-page_p95_s",
+            "actual": 11.0,
+            "limit": 15.0,
+            "pass": true
+          },
+          {
+            "check": "export_10-page_p95_s",
+            "actual": 10.0,
+            "limit": Infinity,
+            "pass": true
+          },
+          {
+            "check": "cross_mixed_drafts",
+            "actual": 0,
+            "limit": 0,
+            "pass": true
+          }
+        ]
+      },
+      "utilisation": {
+        "cpu_pct": 32.99,
+        "mem_pct": 41.66
+      }
+    },
+    {
+      "scenario": "submit",
+      "users": 5,
+      "level": "baseline",
+      "user_offset": 0,
+      "duration_s": 15.0,
+      "total_requests": 15,
+      "total_failures": 0,
+      "error_rate": 0.0,
+      "routes": {
+        "/api/drafts/[id]": {
+          "method": "GET",
+          "requests": 5,
+          "failures": 0,
+          "p95_s": 0.062,
+          "avg_s": 0.0483
+        },
+        "/api/drafts/[id] (fill before submit)": {
+          "method": "PUT",
+          "requests": 5,
+          "failures": 0,
+          "p95_s": 0.1091,
+          "avg_s": 0.0775
+        },
+        "/api/submissions (submit)": {
+          "method": "POST",
+          "requests": 5,
+          "failures": 0,
+          "p95_s": 0.084,
+          "avg_s": 0.0714
+        }
+      },
+      "errors": [],
+      "integrity": {
+        "expected_submissions": 5,
+        "submissions_created": 5,
+        "duplicate_submissions": 0,
+        "missing_submissions": 0,
+        "wrong_latest_pointer": 0,
+        "draft_not_editable": 0,
+        "drafts_readable": 3
+      },
+      "verdict": {
+        "pass": true,
+        "checks": [
+          {
+            "check": "requests_made",
+            "actual": 15.0,
+            "limit": 1.0,
+            "pass": true
+          },
+          {
+            "check": "error_rate",
+            "actual": 0.0,
+            "limit": 0.0,
+            "pass": true
+          },
+          {
+            "check": "submit_p95_s",
+            "actual": 0.084,
+            "limit": 2.0,
+            "pass": true
+          },
+          {
+            "check": "duplicate_submissions",
+            "actual": 0,
+            "limit": 0,
+            "pass": true
+          },
+          {
+            "check": "missing_submissions",
+            "actual": 0,
+            "limit": 0,
+            "pass": true
+          },
+          {
+            "check": "wrong_latest_pointer",
+            "actual": 0,
+            "limit": 0,
+            "pass": true
+          },
+          {
+            "check": "draft_not_editable",
+            "actual": 0,
+            "limit": 0,
+            "pass": true
+          }
+        ]
+      },
+      "utilisation": {
+        "cpu_pct": 31.3,
+        "mem_pct": 41.03
+      }
+    },
+    {
+      "scenario": "submit",
+      "users": 50,
+      "level": "high",
+      "user_offset": 5,
+      "duration_s": 15.0,
+      "total_requests": 150,
+      "total_failures": 0,
+      "error_rate": 0.0,
+      "routes": {
+        "/api/drafts/[id]": {
+          "method": "GET",
+          "requests": 50,
+          "failures": 0,
+          "p95_s": 0.12,
+          "avg_s": 0.0773
+        },
+        "/api/drafts/[id] (fill before submit)": {
+          "method": "PUT",
+          "requests": 50,
+          "failures": 0,
+          "p95_s": 0.12,
+          "avg_s": 0.1058
+        },
+        "/api/submissions (submit)": {
+          "method": "POST",
+          "requests": 50,
+          "failures": 0,
+          "p95_s": 0.12,
+          "avg_s": 0.0949
+        }
+      },
+      "errors": [],
+      "integrity": {
+        "expected_submissions": 50,
+        "submissions_created": 50,
+        "duplicate_submissions": 0,
+        "missing_submissions": 0,
+        "wrong_latest_pointer": 0,
+        "draft_not_editable": 0,
+        "drafts_readable": 3
+      },
+      "verdict": {
+        "pass": true,
+        "checks": [
+          {
+            "check": "requests_made",
+            "actual": 150.0,
+            "limit": 1.0,
+            "pass": true
+          },
+          {
+            "check": "error_rate",
+            "actual": 0.0,
+            "limit": 0.01,
+            "pass": true
+          },
+          {
+            "check": "submit_p95_s",
+            "actual": 0.12,
+            "limit": 3.0,
+            "pass": true
+          },
+          {
+            "check": "duplicate_submissions",
+            "actual": 0,
+            "limit": 0,
+            "pass": true
+          },
+          {
+            "check": "missing_submissions",
+            "actual": 0,
+            "limit": 0,
+            "pass": true
+          },
+          {
+            "check": "wrong_latest_pointer",
+            "actual": 0,
+            "limit": 0,
+            "pass": true
+          },
+          {
+            "check": "draft_not_editable",
+            "actual": 0,
+            "limit": 0,
+            "pass": true
+          }
+        ]
+      },
+      "utilisation": {
+        "cpu_pct": 29.05,
+        "mem_pct": 40.45
+      }
+    },
+    {
+      "scenario": "comment",
+      "users": 5,
+      "level": "baseline",
+      "user_offset": 0,
+      "duration_s": 15.0,
+      "total_requests": 403,
+      "total_failures": 0,
+      "error_rate": 0.0,
+      "routes": {
+        "/api/tasks/[id]/comments (post)": {
+          "method": "POST",
+          "requests": 403,
+          "failures": 0,
+          "p95_s": 0.021,
+          "avg_s": 0.0157
+        }
+      },
+      "errors": [],
+      "integrity": {
+        "comment_order_matches_timestamp": true,
+        "tasks_checked": 5,
+        "tasks_expected": 5
+      },
+      "verdict": {
+        "pass": true,
+        "checks": [
+          {
+            "check": "requests_made",
+            "actual": 403.0,
+            "limit": 1.0,
+            "pass": true
+          },
+          {
+            "check": "error_rate",
+            "actual": 0.0,
+            "limit": 0.01,
+            "pass": true
+          },
+          {
+            "check": "comment_p95_max_s",
+            "actual": 0.021,
+            "limit": 5.0,
+            "pass": true
+          },
+          {
+            "check": "comment_order",
+            "actual": 1,
+            "limit": 1,
+            "pass": true
+          },
+          {
+            "check": "comment_tasks_checked",
+            "actual": 5.0,
+            "limit": 1.0,
+            "pass": true
+          }
+        ]
+      },
+      "utilisation": {
+        "cpu_pct": 25.29,
+        "mem_pct": 40.84
+      }
+    },
+    {
+      "scenario": "comment",
+      "users": 50,
+      "level": "high",
+      "user_offset": 5,
+      "duration_s": 15.0,
+      "total_requests": 1810,
+      "total_failures": 0,
+      "error_rate": 0.0,
+      "routes": {
+        "/api/tasks/[id]/comments (post)": {
+          "method": "POST",
+          "requests": 1810,
+          "failures": 0,
+          "p95_s": 0.3,
+          "avg_s": 0.1818
+        }
+      },
+      "errors": [],
+      "integrity": {
+        "comment_order_matches_timestamp": true,
+        "tasks_checked": 50,
+        "tasks_expected": 50
+      },
+      "verdict": {
+        "pass": true,
+        "checks": [
+          {
+            "check": "requests_made",
+            "actual": 1810.0,
+            "limit": 1.0,
+            "pass": true
+          },
+          {
+            "check": "error_rate",
+            "actual": 0.0,
+            "limit": 0.01,
+            "pass": true
+          },
+          {
+            "check": "comment_p95_max_s",
+            "actual": 0.3,
+            "limit": 5.0,
+            "pass": true
+          },
+          {
+            "check": "comment_order",
+            "actual": 1,
+            "limit": 1,
+            "pass": true
+          },
+          {
+            "check": "comment_tasks_checked",
+            "actual": 50.0,
+            "limit": 1.0,
+            "pass": true
+          }
+        ]
+      },
+      "utilisation": {
+        "cpu_pct": 32.85,
+        "mem_pct": 41.45
+      }
+    }
+  ],
+  "schema": "perf_pa05",
+  "manifest_users": 55,
+  "finished_at": "2026-12-23T14:12:13.247194+00:00"
+}
