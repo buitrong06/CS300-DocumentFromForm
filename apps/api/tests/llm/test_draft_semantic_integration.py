@@ -33,6 +33,7 @@ from app.modules.drafts.service import (
 from app.modules.llm.config_loader import LLMConfigRegistry
 from app.modules.llm.dependencies import get_semantic_service
 from app.modules.llm.schemas import (
+    SEMANTIC_CHECK_RESULT_VERSION,
     GuardBatchResult,
     ProviderVerifyResult,
     RawSemanticAssessment,
@@ -298,13 +299,23 @@ def test_run_draft_semantic_check_respects_scope_tx_cache_and_staleness(
     assert second.cached is True
     assert len(verifier.calls) == 1
 
+    # A pre-upgrade result can have the same Draft version but outdated findings.
+    draft.last_check_result.pop("result_version")
+    legacy = drafts_service.parse_semantic_check(cast(DocumentDraft, draft))
+    assert legacy is not None and legacy.is_stale
+    refreshed = run_draft_semantic_check(
+        cast(Session, fake_db), 1, 7, SemanticCheckRequest(), svc
+    )
+    assert refreshed is not None and not refreshed.cached
+    assert len(verifier.calls) == 2
+
     # force=True bypasses cache.
     forced = run_draft_semantic_check(
         cast(Session, fake_db), 1, 7, SemanticCheckRequest(force=True), svc
     )
     assert forced is not None
     assert forced.cached is False
-    assert len(verifier.calls) == 2
+    assert len(verifier.calls) == 3
 
     # Concurrent draft version bump marks result stale and avoids overwriting cache.
     previous_cached = draft.last_check_result
@@ -349,6 +360,7 @@ def test_merge_cached_semantic_findings_keeps_gate_deterministic() -> None:
             version=2,
             last_check_result={
                 "draft_version": 2,
+                "result_version": SEMANTIC_CHECK_RESULT_VERSION,
                 "findings": [
                     {
                         "field_key": "noi_dung",
@@ -391,6 +403,10 @@ def test_merge_cached_semantic_findings_keeps_gate_deterministic() -> None:
         editable_field_keys={"noi_dung"},
     )
     assert unchanged == base
+
+    assert draft.last_check_result is not None
+    draft.last_check_result.pop("result_version")
+    assert _merge_cached_semantic_findings(base, draft, editable_field_keys={"noi_dung"}) == base
 
 
 def test_semantic_check_router_uses_dependency_override(

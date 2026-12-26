@@ -28,7 +28,7 @@ from app.modules.drafts.schemas import (
     SemanticCheckRequest,
     SemanticCheckView,
 )
-from app.modules.llm.schemas import SemanticCriterionTask
+from app.modules.llm.schemas import SEMANTIC_CHECK_RESULT_VERSION, SemanticCriterionTask
 from app.modules.llm.service import SemanticVerificationService
 from app.modules.tasks.scope import TaskFieldScopeSet, resolve_task_field_scope
 from app.modules.templates.lifecycle import (
@@ -471,12 +471,17 @@ def parse_semantic_check(
     raw = draft.last_check_result
     if not isinstance(raw, dict):
         return None
+    payload = dict(raw)
+    result_version = payload.pop("result_version", None)
     try:
         view = SemanticCheckView.model_validate(
             {
-                **raw,
+                **payload,
                 "cached": True,
-                "is_stale": raw.get("draft_version") != draft.version,
+                "is_stale": (
+                    result_version != SEMANTIC_CHECK_RESULT_VERSION
+                    or raw.get("draft_version") != draft.version
+                ),
             }
         )
     except Exception:
@@ -583,7 +588,7 @@ def run_draft_semantic_check(
             cached = parse_semantic_check(draft, allowed_field_keys=editable_keys)
             if (
                 cached is not None
-                and cached.draft_version == expected_version
+                and not cached.is_stale
                 and cached.cache_key == cache_key
             ):
                 return cached
@@ -599,6 +604,7 @@ def run_draft_semantic_check(
         and finding.field_key in editable_keys
     ]
     stored_payload: dict[str, Any] = {
+        "result_version": SEMANTIC_CHECK_RESULT_VERSION,
         "draft_version": expected_version,
         "cache_key": result.cache_key,
         "provider": result.provider,
@@ -611,8 +617,8 @@ def run_draft_semantic_check(
     }
 
     is_stale = False
-    if is_full_check:
-        # Short DB tx #2: persist only if draft version did not advance.
+    if is_full_check and not result.has_incomplete_assessments:
+        # Short DB tx #2: persist only complete checks if draft version did not advance.
         with db.begin():
             fresh = db.scalar(
                 select(DocumentDraft)

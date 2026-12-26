@@ -137,6 +137,7 @@ def test_pipeline_short_circuits_local_and_isolates_decision_flagged_fields(tmp_
             value="Kế hoạch dành cho đối tượng là sinh viên toàn trường.",
         ),
     ]
+    tasks.append(tasks[0].model_copy(update={"criterion_id": "c2"}))
 
     result = service.verify(tasks)
 
@@ -152,7 +153,9 @@ def test_pipeline_short_circuits_local_and_isolates_decision_flagged_fields(tmp_
 
     status_by_code = {f.code: f.status for f in result.findings}
     assert status_by_code["guard.inappropriate_term.tier1_terms"] is FindingStatus.WARNING
-    assert status_by_code["semantic.tier1_terms.c1"] is FindingStatus.UNCERTAIN
+    assert [f.code for f in result.findings if f.field_key == "tier1_terms"] == [
+        "guard.inappropriate_term.tier1_terms"
+    ]
     assert status_by_code["semantic.tier2_flagged.c1"] is FindingStatus.UNCERTAIN
     assert status_by_code["semantic.clean_field.c1"] is FindingStatus.PASSED
 
@@ -170,6 +173,35 @@ def test_pipeline_short_circuits_local_and_isolates_decision_flagged_fields(tmp_
         ),
     )
     assert validation.gate.final_export_allowed is True
+
+
+def test_non_vietnamese_characters_produce_one_advisory_for_multiple_criteria() -> None:
+    guard = RecordingGuard()
+    verifier = RecordingVerifier()
+    service = SemanticVerificationService(
+        registry=LLMConfigRegistry(), verifier=verifier, injection_guard=guard
+    )
+    tasks = [
+        SemanticCriterionTask(
+            field_key="trich_yeu",
+            label="Trích yếu",
+            criterion_id=criterion_id,
+            criterion="Rà soát nội dung hành chính.",
+            value="Kế hoạch hoạt động có ký tự 漢.",
+        )
+        for criterion_id in ("trich_yeu_khai_quat", "viet_hoa")
+    ]
+
+    result = service.verify(tasks)
+
+    assert guard.seen_fields == []
+    assert verifier.calls == []
+    assert len(result.findings) == 1
+    finding = result.findings[0]
+    assert finding.code == "guard.non_vn_en.trich_yeu"
+    assert finding.status is FindingStatus.WARNING
+    assert "Chưa kiểm tra ngữ nghĩa cho trường này." in finding.message
+    assert finding.evidence_quote is not None and "漢" in finding.evidence_quote
 
 
 def test_guard_failure_with_uncertain_fail_mode_skips_verifier() -> None:
@@ -287,7 +319,10 @@ def test_injection_guard_provider_disables_guard_and_warms_up_when_enabled(
         llm_injection_guard_provider="gemini_decision",
         gemini_api_key="secret",
     )
-    SemanticVerificationService.from_settings(enabled_settings)
+    SemanticVerificationService.from_settings(enabled_settings, warmup=False)
+    assert guard.seen_fields == []
+
+    SemanticVerificationService.from_settings(enabled_settings, warmup=True)
     assert guard.seen_fields == [{"_warmup": "ok"}]
 
     guard.seen_fields.clear()
@@ -296,5 +331,93 @@ def test_injection_guard_provider_disables_guard_and_warms_up_when_enabled(
         llm_injection_guard_provider="disabled",
         gemini_api_key="secret",
     )
-    SemanticVerificationService.from_settings(skipped_settings)
+    SemanticVerificationService.from_settings(skipped_settings, warmup=True)
     assert guard.seen_fields == []
+
+
+def test_verifier_retries_missing_items_once_and_flags_incomplete_when_still_omitted() -> None:
+    class PartialVerifier:
+        def __init__(self, *, recover_on_retry: bool) -> None:
+            self.recover_on_retry = recover_on_retry
+            self.calls: list[list[tuple[str, str]]] = []
+
+        @property
+        def provider(self) -> str:
+            return "gemini"
+
+        @property
+        def model(self) -> str:
+            return "gemini-3.5-flash-lite"
+
+        def verify(
+            self,
+            prompt: RenderedPrompt,
+            tasks: list[SemanticCriterionTask],
+        ) -> ProviderVerifyResult:
+            del prompt
+            self.calls.append([(t.field_key, t.criterion_id) for t in tasks])
+            if len(self.calls) == 1:
+                kept = tasks[:1]
+            elif self.recover_on_retry:
+                kept = tasks
+            else:
+                kept = []
+            return ProviderVerifyResult(
+                assessments=[
+                    RawSemanticAssessment(
+                        field_key=t.field_key,
+                        criterion_id=t.criterion_id,
+                        verdict="passed",
+                        confidence=0.95,
+                        message="Đạt tiêu chí.",
+                        evidence_quote=t.value,
+                    )
+                    for t in kept
+                ],
+                provider=self.provider,
+                model=self.model,
+            )
+
+    tasks = [
+        SemanticCriterionTask(
+            field_key="trich_yeu",
+            label="Trích yếu",
+            criterion_id="trich_yeu_khai_quat",
+            criterion="Ngắn gọn.",
+            value="Về việc tổ chức hội nghị.",
+        ),
+        SemanticCriterionTask(
+            field_key="ho_ten",
+            label="Họ tên",
+            criterion_id="ho_ten_khong_hoc_ham",
+            criterion="Không ghi học hàm.",
+            value="Nguyễn Văn An",
+        ),
+    ]
+
+    recovering = PartialVerifier(recover_on_retry=True)
+    svc_ok = SemanticVerificationService(
+        registry=LLMConfigRegistry(),
+        verifier=recovering,
+        injection_guard=NullInjectionGuard(),
+    )
+    res_ok = svc_ok.verify(tasks)
+    assert recovering.calls == [
+        [("trich_yeu", "trich_yeu_khai_quat"), ("ho_ten", "ho_ten_khong_hoc_ham")],
+        [("ho_ten", "ho_ten_khong_hoc_ham")],
+    ]
+    assert res_ok.has_incomplete_assessments is False
+    assert all(f.status is FindingStatus.PASSED for f in res_ok.findings)
+
+    dropping = PartialVerifier(recover_on_retry=False)
+    svc_partial = SemanticVerificationService(
+        registry=LLMConfigRegistry(),
+        verifier=dropping,
+        injection_guard=NullInjectionGuard(),
+    )
+    res_partial = svc_partial.verify(tasks)
+    assert len(dropping.calls) == 2
+    assert res_partial.has_incomplete_assessments is True
+    by_code = {f.code: f.status for f in res_partial.findings}
+    assert by_code["semantic.trich_yeu.trich_yeu_khai_quat"] is FindingStatus.PASSED
+    assert by_code["semantic.ho_ten.ho_ten_khong_hoc_ham"] is FindingStatus.UNCERTAIN

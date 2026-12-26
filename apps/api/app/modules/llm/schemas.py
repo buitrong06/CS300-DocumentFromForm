@@ -6,6 +6,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Version stored with cached Draft findings so outdated assessments can be refreshed on demand.
+SEMANTIC_CHECK_RESULT_VERSION = 2
+
 Verdict = Literal["passed", "warning", "uncertain"]
 LLMProviderName = Literal["disabled", "gemini", "ollama"]
 GuardProviderName = Literal["disabled", "gemini_decision"]

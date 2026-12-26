@@ -462,7 +462,7 @@ unruled:
     - id: chi_dan_phu_luc
       applies_to: [noi_dung, noi_dung_de_xuat]
       check_at: draft
-      criterion: Văn bản có phụ lục kèm theo thì trong nội dung phải có chỉ dẫn về phụ lục đó.
+      criterion: Nếu nội dung đề cập phụ lục kèm theo, chỉ dẫn cần nêu tên, số, ký hiệu hoặc mô tả đủ để nhận diện phụ lục. Chỉ đánh giá chỉ dẫn trong văn bản.
     - id: chuc_vu_chinh_thuc
       applies_to: [chuc_vu]
       check_at: template

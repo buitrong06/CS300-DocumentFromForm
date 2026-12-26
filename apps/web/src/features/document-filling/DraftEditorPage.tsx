@@ -418,19 +418,15 @@ export function DraftEditorPage() {
     semanticCheck !== null &&
     (semanticCheck.is_stale ||
       semanticCheck.draft_version !== editor.draft.version ||
-      saveState === "unsaved");
-  const semanticAdvisoryCount =
-    semanticCheck?.findings.filter(
-      (finding) => finding.status === "warning" || finding.status === "uncertain",
-    ).length ?? 0;
-  const displayFindings = semanticCheck
-    ? [
-        ...editor.validation.findings.filter(
-          (finding) => finding.kind !== "semantic_criterion",
-        ),
-        ...semanticCheck.findings,
-      ]
-    : editor.validation.findings;
+      saveState !== "saved");
+  const semanticFindings = semanticIsStale ? [] : (semanticCheck?.findings ?? []);
+  const semanticAdvisoryCount = semanticFindings.filter(
+    (finding) => finding.status === "warning" || finding.status === "uncertain",
+  ).length;
+  const displayFindings = [
+    ...editor.validation.findings.filter((finding) => finding.kind !== "semantic_criterion"),
+    ...semanticFindings,
+  ];
 
   const resolvedBackTo =
     backState?.backTo ??

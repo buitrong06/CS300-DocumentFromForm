@@ -10,6 +10,7 @@ import { apiDownload } from "../../../shared/api/http";
 import { getDraft, requestPreview, runSemanticCheck } from "../api";
 import { DraftFieldInput } from "../components/DraftFieldInput";
 import { DraftEditorPage } from "../DraftEditorPage";
+import type { SemanticCheckResult } from "../types";
 
 vi.mock("../api", () => ({
   getDraft: vi.fn(),
@@ -326,18 +327,18 @@ describe("DraftEditorPage", () => {
           bindings: [],
           choice_options: [],
           automatic_rules: [],
-          semantic_criteria: [{ id: "c1", description: "Phải nêu rõ thời gian." }],
+          semantic_criteria: [{ id: "chi_dan_phu_luc", description: "Chỉ dẫn nêu rõ số phụ lục." }],
         }}
-        value="Tổ chức ngày 15/11/2026"
+        value="Dự toán chi tiết tại Phụ lục I."
         findings={[
           {
             field_key: "noi_dung",
             kind: "semantic_criterion",
             status: "passed",
-            code: "semantic.noi_dung.c1",
-            message: "Đã nêu rõ thời gian.",
-            criterion: "Phải nêu rõ thời gian.",
-            evidence_quote: "ngày 15/11/2026",
+            code: "semantic.noi_dung.chi_dan_phu_luc",
+            message: "Đã nêu rõ phụ lục được viện dẫn.",
+            criterion: "Chỉ dẫn nêu rõ tên hoặc số phụ lục.",
+            evidence_quote: "Phụ lục I",
           },
           {
             field_key: "noi_dung",
@@ -345,7 +346,7 @@ describe("DraftEditorPage", () => {
             status: "uncertain",
             code: "semantic.noi_dung.c2",
             message: "Cần tự rà soát lại.",
-            criterion: null,
+            criterion: "Nêu rõ mục đích hoạt động.",
             evidence_quote: null,
           },
         ]}
@@ -354,17 +355,47 @@ describe("DraftEditorPage", () => {
     );
 
     expect(html).toContain("doc-field-passed");
+    expect(html).toContain("<strong>Chỉ dẫn phụ lục</strong>");
+    expect(html).toContain("<strong>Nêu rõ mục đích hoạt động.</strong>");
     expect(html).toContain("Đạt");
-    expect(html).toContain("ngày 15/11/2026");
+    expect(html).toContain("<q class=\"doc-finding-quote\">Phụ lục I</q>");
     expect(html).toContain("doc-field-uncertain");
     expect(html).toContain("Chưa chắc chắn");
   });
 
-  it("runs on-demand AI semantic check without blocking final export", async () => {
+  it.each([
+    { state: "before the first AI check", staleCheck: false },
+    { state: "with a stale AI check", staleCheck: true },
+  ])("shows only current AI results $state without blocking final export", async ({ staleCheck }) => {
     const origCreate = URL.createObjectURL;
     const origRevoke = URL.revokeObjectURL;
     URL.createObjectURL = vi.fn(() => "blob:http://localhost/pdf-ai");
     URL.revokeObjectURL = vi.fn();
+    vi.useFakeTimers();
+
+    const result: SemanticCheckResult = {
+      draft_version: 1,
+      cache_key: "hash-1",
+      provider: "gemini",
+      model: "gemini-3.5-flash-lite",
+      guard_provider: "gemini_decision",
+      prompt_version: "1.1.0",
+      checked_at: "2026-12-19T00:00:01Z",
+      findings: [
+        {
+          field_key: "noi_dung",
+          kind: "semantic_criterion",
+          status: "warning",
+          code: "semantic.noi_dung.c1",
+          message: "Thiếu thời gian tổ chức.",
+          criterion: "Phải nêu rõ thời gian.",
+          evidence_quote: "Đề xuất hội thảo.",
+        },
+      ],
+      diagnostics: [],
+      cached: false,
+      is_stale: false,
+    };
 
     vi.mocked(getDraft).mockResolvedValue({
       draft: {
@@ -406,6 +437,15 @@ describe("DraftEditorPage", () => {
             criterion: "Phải nêu rõ thời gian.",
             evidence_quote: null,
           },
+          {
+            field_key: "noi_dung",
+            kind: "automatic_rule",
+            status: "warning",
+            code: "rule.noi_dung.example",
+            message: "Lưu ý định dạng.",
+            criterion: null,
+            evidence_quote: null,
+          },
         ],
         gate: {
           final_export_allowed: true,
@@ -416,7 +456,7 @@ describe("DraftEditorPage", () => {
       },
       required_complete: 0,
       required_total: 0,
-      semantic_check: null,
+      semantic_check: staleCheck ? { ...result, is_stale: true, cached: true } : null,
     });
     vi.mocked(requestPreview).mockResolvedValue({
       id: 1,
@@ -435,29 +475,7 @@ describe("DraftEditorPage", () => {
       filename: "preview.pdf",
       headers: new Headers(),
     });
-    vi.mocked(runSemanticCheck).mockResolvedValue({
-      draft_version: 1,
-      cache_key: "hash-1",
-      provider: "gemini",
-      model: "gemini-3.5-flash-lite",
-      guard_provider: "gemini_decision",
-      prompt_version: "1.0",
-      checked_at: "2026-12-19T00:00:01Z",
-      findings: [
-        {
-          field_key: "noi_dung",
-          kind: "semantic_criterion",
-          status: "warning",
-          code: "semantic.noi_dung.c1",
-          message: "Thiếu thời gian tổ chức.",
-          criterion: "Phải nêu rõ thời gian.",
-          evidence_quote: "Đề xuất hội thảo.",
-        },
-      ],
-      diagnostics: [],
-      cached: false,
-      is_stale: false,
-    });
+    vi.mocked(runSemanticCheck).mockResolvedValue(result);
 
     const container = document.createElement("div");
     document.body.append(container);
@@ -473,8 +491,15 @@ describe("DraftEditorPage", () => {
         );
       });
       await act(async () => {
-        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(0);
       });
+
+      expect(runSemanticCheck).not.toHaveBeenCalled();
+      expect(container.textContent).not.toContain("Chưa chắc chắn");
+      expect(container.textContent).not.toContain("Chưa chạy kiểm tra ngữ nghĩa AI");
+      expect(container.textContent).not.toContain("Thiếu thời gian tổ chức.");
+      expect(container.textContent).toContain("Lưu ý định dạng.");
+      if (staleCheck) expect(container.textContent).toContain("AI: cần kiểm tra lại");
 
       const aiButton = Array.from(container.querySelectorAll("button")).find((btn) =>
         btn.textContent?.includes("Kiểm tra ngữ nghĩa (AI)"),
@@ -504,6 +529,7 @@ describe("DraftEditorPage", () => {
       );
       expect(finalDocxBtn?.disabled).toBe(false);
     } finally {
+      vi.useRealTimers();
       await act(async () => {
         root.unmount();
       });

@@ -32,6 +32,25 @@ def test_loads_default_yaml_configs() -> None:
     assert isinstance(terms_cfg.terms, list)
 
 
+def test_default_prompt_distinguishes_appendix_references_from_attachment_existence() -> None:
+    task = _sample_task("Danh sách chi tiết có đính kèm ở file riêng.").model_copy(
+        update={
+            "criterion_id": "chi_dan_phu_luc",
+            "criterion": "Văn bản có phụ lục kèm theo thì phải có chỉ dẫn về phụ lục đó.",
+        }
+    )
+    prompt = LLMConfigRegistry().render_semantic_prompt(
+        provider="gemini", tasks=[task], sanitized_values={}
+    )
+
+    instruction = prompt.system_instruction
+    assert "Không đưa ra kết luận về sự tồn tại hoặc nội dung của tệp đính kèm" in instruction
+    assert '"có đính kèm ở file riêng", trả về "warning"' in instruction
+    assert "tên, số, ký hiệu hoặc mô tả đủ để nhận diện phụ lục" in instruction
+    assert "không bỏ sót mục nào" in instruction
+    assert "Có đúng 1 mục trong danh sách <DATA>" in prompt.user_prompt
+
+
 def test_renders_safely_with_markers_braces_and_dollars() -> None:
     registry = LLMConfigRegistry()
     task = _sample_task()

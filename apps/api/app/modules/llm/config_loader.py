@@ -179,7 +179,10 @@ class LLMConfigRegistry:
             for task in tasks
         ]
         items_json = json.dumps(items_payload, ensure_ascii=False, indent=2)
-        user_prompt = Template(cfg.user_template).safe_substitute(items_json=items_json).strip()
+        user_prompt = Template(cfg.user_template).safe_substitute(
+            items_json=items_json,
+            item_count=len(tasks),
+        ).strip()
         return RenderedPrompt(
             id=cfg.id,
             version=cfg.version,

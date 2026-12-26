@@ -23,6 +23,7 @@ from app.modules.llm.schemas import (
     SemanticCriterionTask,
 )
 
+
 class SemanticVerificationResult(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -38,6 +39,7 @@ class SemanticVerificationResult(BaseModel):
     terms_config_version: str
     cache_key: str
     diagnostics: list[str] = Field(default_factory=list)
+    has_incomplete_assessments: bool = False
 
 
 def compute_check_cache_key(
@@ -87,16 +89,6 @@ class SemanticVerificationService:
         self._verifier = verifier
         self._guard = injection_guard
 
-    # def timer(func):
-    #     @wraps(func)
-    #     def wrapper(*args, **kwargs):
-    #         start = time.perf_counter()
-    #         result = func(*args, **kwargs)
-    #         elapsed = time.perf_counter() - start
-    #         print(f"{func.__name__} chạy hết: {elapsed:.6f}s")
-    #         return result
-    #     return wrapper
-
     @classmethod
     def from_settings(
         cls,
@@ -126,7 +118,6 @@ class SemanticVerificationService:
             injection_guard=guard,
         )
 
-    # @timer
     def _run_local_guard(
         self,
         tasks: list[SemanticCriterionTask],
@@ -135,7 +126,6 @@ class SemanticVerificationService:
     ) -> tuple[
         dict[str, LocalGuardFieldResult],
         list[ValidationFinding],
-        dict[str, str],
         dict[str, str],
     ]:
         """Tier 1: deterministic sanitization, EN/VN allowlist, blocked phrases, and terms."""
@@ -146,31 +136,30 @@ class SemanticVerificationService:
         local_results: dict[str, LocalGuardFieldResult] = {}
         guard_findings: list[ValidationFinding] = []
         fields_for_tier2: dict[str, str] = {}
-        blocked_field_keys: dict[str, str] = {}
-
         for field_key, raw_value in field_values.items():
             local = evaluate_field_local(field_key, raw_value, guard_cfg, terms_cfg)
             local_results[field_key] = local
             for issue in local.issues:
-                if issue.kind in {"non_vn_en", "inappropriate_term"}:
+                is_warning = issue.kind in {"non_vn_en", "inappropriate_term"}
+                if is_warning or issue.skip_llm:
+                    message = issue.message
+                    if issue.skip_llm:
+                        message += " Chưa kiểm tra ngữ nghĩa cho trường này."
                     guard_findings.append(
                         ValidationFinding(
                             field_key=field_key,
                             kind=FindingKind.SEMANTIC_CRITERION,
-                            status=FindingStatus.WARNING,
+                            status=FindingStatus.WARNING if is_warning else FindingStatus.UNCERTAIN,
                             code=issue.code,
-                            message=issue.message,
+                            message=message,
                             evidence_quote=issue.evidence_quote,
                         )
                     )
-            if local.skip_llm:
-                blocked_field_keys[field_key] = local.issues[0].message
-            else:
+            if not local.skip_llm:
                 fields_for_tier2[field_key] = local.sanitized_text
 
-        return local_results, guard_findings, fields_for_tier2, blocked_field_keys
-    
-    # @timer
+        return local_results, guard_findings, fields_for_tier2
+
     def _run_injection_guard(
         self,
         fields_for_tier2: dict[str, str],
@@ -217,7 +206,35 @@ class SemanticVerificationService:
                 )
         return injection_verdicts, blocked, diagnostics
 
-    # @timer
+    def _invoke_verifier_batches(
+        self,
+        tasks: list[SemanticCriterionTask],
+        sanitized_map: dict[str, str],
+        max_items_per_batch: int,
+        raw_assessments: dict[tuple[str, str], RawSemanticAssessment],
+        diagnostics: list[str],
+    ) -> bool:
+        failed = False
+        for start in range(0, len(tasks), max_items_per_batch):
+            batch = tasks[start : start + max_items_per_batch]
+            rendered = self._registry.render_semantic_prompt(
+                provider=self._verifier.provider,
+                tasks=batch,
+                sanitized_values=sanitized_map,
+            )
+            try:
+                batch_result = self._verifier.verify(rendered, batch)
+            except Exception as exc:
+                diagnostics.append(f"Unexpected semantic verifier error: {exc}")
+                failed = True
+                continue
+            diagnostics.extend(batch_result.diagnostics)
+            if batch_result.failed:
+                failed = True
+            for assessment in batch_result.assessments:
+                raw_assessments[(assessment.field_key, assessment.criterion_id)] = assessment
+        return failed
+
     def _run_verifier(
         self,
         clean_tasks: list[SemanticCriterionTask],
@@ -232,30 +249,33 @@ class SemanticVerificationService:
 
         raw_assessments: dict[tuple[str, str], RawSemanticAssessment] = {}
         diagnostics: list[str] = []
-        verifier_failed = False
+        verifier_failed = self._invoke_verifier_batches(
+            clean_tasks,
+            sanitized_map,
+            max_items_per_batch,
+            raw_assessments,
+            diagnostics,
+        )
 
-        for start in range(0, len(clean_tasks), max_items_per_batch):
-            batch = clean_tasks[start : start + max_items_per_batch]
-            rendered = self._registry.render_semantic_prompt(
-                provider=self._verifier.provider,
-                tasks=batch,
-                sanitized_values=sanitized_map,
-            )
-            try:
-                batch_result = self._verifier.verify(rendered, batch)
-            except Exception as exc:
-                diagnostics.append(f"Unexpected semantic verifier error: {exc}")
-                verifier_failed = True
-                continue
-            diagnostics.extend(batch_result.diagnostics)
-            if batch_result.failed:
-                verifier_failed = True
-            for assessment in batch_result.assessments:
-                raw_assessments[(assessment.field_key, assessment.criterion_id)] = assessment
+        # Retry once for any tasks omitted by the provider on a non-failed call.
+        if not verifier_failed:
+            missing = [
+                task
+                for task in clean_tasks
+                if (task.field_key, task.criterion_id) not in raw_assessments
+            ]
+            if missing:
+                retry_failed = self._invoke_verifier_batches(
+                    missing,
+                    sanitized_map,
+                    max_items_per_batch,
+                    raw_assessments,
+                    diagnostics,
+                )
+                verifier_failed = verifier_failed or retry_failed
 
         return raw_assessments, verifier_failed, diagnostics
 
-    # @timer
     def _build_findings(
         self,
         tasks: list[SemanticCriterionTask],
@@ -314,7 +334,6 @@ class SemanticVerificationService:
             terms_config_version=terms_cfg.version,
         )
 
-    # @timer
     def verify(self, tasks: list[SemanticCriterionTask]) -> SemanticVerificationResult:
         prompt_cfg = self._registry.get_semantic_prompt()
         guard_cfg = self._registry.get_injection_guard()
@@ -332,30 +351,36 @@ class SemanticVerificationService:
                 cache_key=cache_key,
             )
 
-        local_results, guard_findings, fields_for_tier2, blocked_field_keys = (
+        local_results, guard_findings, fields_for_tier2 = (
             self._run_local_guard(tasks, guard_cfg, terms_cfg)
         )
         injection_verdicts, guard_blocked, guard_diagnostics = self._run_injection_guard(
             fields_for_tier2,
             guard_cfg.decision_guard,
         )
-        blocked_field_keys.update(guard_blocked)
-
-        clean_tasks = [task for task in tasks if task.field_key not in blocked_field_keys]
-        sanitized_map = {key: res.sanitized_text for key, res in local_results.items()}
+        eligible_tasks = [task for task in tasks if task.field_key in fields_for_tier2]
+        clean_tasks = [task for task in eligible_tasks if task.field_key not in guard_blocked]
         raw_assessments, verifier_failed, verifier_diagnostics = self._run_verifier(
             clean_tasks,
-            sanitized_map,
+            fields_for_tier2,
             prompt_cfg.defaults.max_items_per_batch,
         )
 
         findings = self._build_findings(
-            tasks,
+            eligible_tasks,
             guard_findings,
-            blocked_field_keys,
+            guard_blocked,
             raw_assessments,
             verifier_failed=verifier_failed,
             confidence_threshold=prompt_cfg.defaults.confidence_threshold,
+        )
+
+        has_incomplete_assessments = self._verifier.provider != "disabled" and (
+            verifier_failed
+            or any(
+                (task.field_key, task.criterion_id) not in raw_assessments
+                for task in clean_tasks
+            )
         )
 
         return SemanticVerificationResult(
@@ -371,4 +396,5 @@ class SemanticVerificationService:
             terms_config_version=terms_cfg.version,
             cache_key=cache_key,
             diagnostics=[*guard_diagnostics, *verifier_diagnostics],
+            has_incomplete_assessments=has_incomplete_assessments,
         )

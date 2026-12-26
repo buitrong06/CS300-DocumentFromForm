@@ -33,6 +33,7 @@ from app.core.models import (
     User,
     WorkspaceMember,
 )
+from app.modules.llm.schemas import SEMANTIC_CHECK_RESULT_VERSION
 from app.modules.notifications.events import (
     emit_submission_created,
     emit_submission_reviewed,
@@ -60,7 +61,11 @@ def _merge_cached_semantic_findings(
 ) -> ValidationResult:
     """Attach same-version cached advisory AI findings without calling an LLM."""
     raw = draft.last_check_result
-    if not isinstance(raw, dict) or raw.get("draft_version") != draft.version:
+    if (
+        not isinstance(raw, dict)
+        or raw.get("result_version") != SEMANTIC_CHECK_RESULT_VERSION
+        or raw.get("draft_version") != draft.version
+    ):
         return validation
     raw_findings = raw.get("findings")
     if not isinstance(raw_findings, list) or not raw_findings:
