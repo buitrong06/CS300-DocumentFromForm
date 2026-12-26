@@ -21,15 +21,7 @@ from app.core.models import (
     User,
     WorkspaceMember,
 )
-from tests.fixtures.workspace_workflow import (
-    WorkflowScenario,
-    auth_headers,
-    workflow_client,
-    workflow_scenario,
-    workflow_sessions,
-)
-
-__all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
+from tests.fixtures.workspace_workflow import WorkflowScenario, auth_headers
 
 PROPOSAL_TEXT = "Trình lãnh đạo xem xét phê duyệt kinh phí."
 INITIAL_BUDGET = "10000000"

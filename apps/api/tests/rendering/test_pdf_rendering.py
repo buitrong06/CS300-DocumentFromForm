@@ -1,21 +1,12 @@
 from __future__ import annotations
 
-from io import BytesIO
 from urllib.parse import quote
 
-from docx import Document
 from fastapi.testclient import TestClient
 
 from app.modules.templates.schemas import CandidateStatus
 from app.modules.templates.store import DOCX_MEDIA_TYPE
-
-
-def renderable_docx_with_marker() -> bytes:
-    document = Document()
-    document.add_paragraph("Ngày ký: {{ngày ký}}")
-    stream = BytesIO()
-    document.save(stream)
-    return stream.getvalue()
+from tests.fixtures.docx import renderable_docx_with_marker
 
 
 def published_template_and_draft(client: TestClient) -> tuple[int, int, str]:

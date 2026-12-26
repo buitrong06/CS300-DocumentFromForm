@@ -1,4 +1,4 @@
-"""Preset/template form-filling cases split out of ``tests/pa04/test_drafts_and_exports.py``.
+"""Preset/template form-filling cases split out of ``tests/drafts/test_drafts_and_exports.py``.
 
 Personal-draft rename/delete and missing-source render errors stay in that file.
 """
@@ -7,19 +7,11 @@ from io import BytesIO
 from urllib.parse import quote
 from zipfile import ZipFile
 
-from docx import Document
 from fastapi.testclient import TestClient
 
 from app.modules.templates.schemas import CandidateStatus
 from app.modules.templates.store import DOCX_MEDIA_TYPE
-
-
-def renderable_docx_with_marker() -> bytes:
-    document = Document()
-    document.add_paragraph("Ngày ký: {{ngày ký}}")
-    output = BytesIO()
-    document.save(output)
-    return output.getvalue()
+from tests.fixtures.docx import renderable_docx_with_marker
 
 
 def published_template(client: TestClient) -> tuple[int, str]:

@@ -22,15 +22,7 @@ from app.core.models import (
     User,
     WorkspaceMember,
 )
-from tests.fixtures.workspace_workflow import (
-    WorkflowScenario,
-    auth_headers,
-    workflow_client,
-    workflow_scenario,
-    workflow_sessions,
-)
-
-__all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
+from tests.fixtures.workspace_workflow import WorkflowScenario, auth_headers
 
 Sessions = sessionmaker[Session]
 

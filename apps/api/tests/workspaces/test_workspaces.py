@@ -11,15 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.models import User, Workspace, WorkspaceMember
 from app.modules.workspaces.policy import require_can_assign
-from tests.fixtures.workspace_workflow import (
-    WorkflowScenario,
-    auth_headers,
-    workflow_client,
-    workflow_scenario,
-    workflow_sessions,
-)
-
-__all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
+from tests.fixtures.workspace_workflow import WorkflowScenario, auth_headers
 
 
 def test_uc_b01_create_workspace_and_page_authorized_memberships(

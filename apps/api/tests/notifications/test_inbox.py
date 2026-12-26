@@ -22,15 +22,7 @@ from app.modules.notifications.events import (
     emit_task_cancelled,
     emit_task_comment_created,
 )
-from tests.fixtures.workspace_workflow import (
-    WorkflowScenario,
-    auth_headers,
-    workflow_client,
-    workflow_scenario,
-    workflow_sessions,
-)
-
-__all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
+from tests.fixtures.workspace_workflow import WorkflowScenario, auth_headers
 
 Sessions = sessionmaker[Session]
 

@@ -15,15 +15,7 @@ from app.core.models import (
     WorkspaceMember,
 )
 from app.modules.tasks.scope import resolve_task_field_scope
-from tests.fixtures.workspace_workflow import (
-    WorkflowScenario,
-    auth_headers,
-    workflow_client,
-    workflow_scenario,
-    workflow_sessions,
-)
-
-__all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
+from tests.fixtures.workspace_workflow import WorkflowScenario, auth_headers
 
 
 def test_resolve_task_field_scope_root_and_nested_subtasks(

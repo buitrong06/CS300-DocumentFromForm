@@ -27,15 +27,7 @@ from app.modules.templates.lifecycle import build_supported_preset_docx
 from app.modules.templates.schemas import CandidateStatus
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
 from app.shared.pagination import encode_cursor
-from tests.fixtures.workspace_workflow import (
-    WorkflowScenario,
-    auth_headers,
-    workflow_client,
-    workflow_scenario,
-    workflow_sessions,
-)
-
-__all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
+from tests.fixtures.workspace_workflow import WorkflowScenario, auth_headers
 
 
 def _seed_renderable_template(

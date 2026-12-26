@@ -28,15 +28,7 @@ from app.modules.notifications.events import (
 )
 from app.shared.errors import FieldError, raise_api_error
 from app.shared.pagination import build_page, decode_cursor, encode_cursor
-from tests.fixtures.workspace_workflow import (
-    WorkflowScenario,
-    auth_headers,
-    workflow_client,
-    workflow_scenario,
-    workflow_sessions,
-)
-
-__all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
+from tests.fixtures.workspace_workflow import WorkflowScenario, auth_headers
 
 
 def test_raise_api_error_emits_structured_detail() -> None:

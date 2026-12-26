@@ -21,13 +21,7 @@ from app.modules.submissions.queries import (
     get_visible_submission,
     list_approved_apply_sources,
 )
-from tests.fixtures.workspace_workflow import (
-    WorkflowScenario,
-    workflow_scenario,
-    workflow_sessions,
-)
-
-__all__ = ["workflow_scenario", "workflow_sessions"]
+from tests.fixtures.workspace_workflow import WorkflowScenario
 
 
 def _seed_approved_submission(

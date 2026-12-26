@@ -2,12 +2,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.contracts.workspace_workflow import FieldAccessItem, TaskCapabilities
 from app.core.models import (
     ActivityEvent,
     DocumentDraft,
@@ -15,100 +13,11 @@ from app.core.models import (
     Task,
     TaskAssignment,
     TaskComment,
-    TaskFieldScope,
-    TemplateField,
     User,
-    WorkspaceMember,
 )
-from app.modules.tasks import comments_service
-from app.modules.tasks.access import TaskAccess
-from app.modules.tasks.scope import TaskFieldScopeSet
-from tests.fixtures.workspace_workflow import (
-    WorkflowScenario,
-    auth_headers,
-    workflow_client,
-    workflow_scenario,
-    workflow_sessions,
-)
-
-__all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
+from tests.fixtures.workspace_workflow import WorkflowScenario, auth_headers
 
 
-@pytest.fixture
-def task_collaborators(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Use the handoff interfaces until the TV2 and TV4 implementations are merged."""
-
-    def task_access(db: Session, user_id: int, task_id: int) -> TaskAccess | None:
-        task = db.get(Task, task_id)
-        if task is None:
-            return None
-        member = db.scalar(
-            select(WorkspaceMember).where(
-                WorkspaceMember.workspace_id == task.workspace_id,
-                WorkspaceMember.user_id == user_id,
-            )
-        )
-        if member is None:
-            return None
-        own = db.scalar(
-            select(TaskAssignment).where(
-                TaskAssignment.task_id == task.id,
-                TaskAssignment.assignee_id == user_id,
-            )
-        )
-        assigner = task.assigner_id == user_id
-        admin = member.role == "admin"
-        if not (assigner or admin or own is not None):
-            return None
-        participant = assigner or own is not None
-        return TaskAccess(
-            task,
-            member,
-            assigner,
-            admin,
-            own,
-            TaskCapabilities(
-                can_cancel=assigner or admin,
-                can_view_progress=assigner or admin,
-                can_view_submissions=participant,
-                can_create_subtask=own is not None,
-                can_apply=participant,
-                can_view_discussion=participant,
-                can_comment=participant and task.status == "active",
-            ),
-        )
-
-    def task_scope(db: Session, task_id: int, template_id: int) -> TaskFieldScopeSet:
-        rows = db.execute(
-            select(TaskFieldScope, TemplateField)
-            .join(
-                TemplateField,
-                TemplateField.id == TaskFieldScope.template_field_id,
-            )
-            .where(TaskFieldScope.task_id == task_id, TemplateField.template_id == template_id)
-        )
-        items = tuple(
-            FieldAccessItem(
-                template_field_id=field.id,
-                field_key=field.field_key,
-                access_mode="editable" if scope.access_mode == "editable" else "readonly",
-            )
-            for scope, field in rows
-        )
-        return TaskFieldScopeSet(
-            True,
-            frozenset(item.template_field_id for item in items if item.access_mode == "editable"),
-            frozenset(item.field_key for item in items if item.access_mode == "editable"),
-            frozenset(item.template_field_id for item in items if item.access_mode == "readonly"),
-            frozenset(item.field_key for item in items if item.access_mode == "readonly"),
-            items,
-        )
-
-    monkeypatch.setattr(comments_service, "get_task_access", task_access)
-    monkeypatch.setattr(comments_service, "resolve_task_field_scope", task_scope)
-
-
-@pytest.mark.usefixtures("task_collaborators")
 def test_uc_b07_removing_member_revokes_discussion_but_preserves_task_history(
     workflow_client: TestClient,
     workflow_scenario: WorkflowScenario,
@@ -159,7 +68,6 @@ def test_uc_b07_removing_member_revokes_discussion_but_preserves_task_history(
         assert submission.field_values_snapshot == scenario.sub_approved.field_values_snapshot
 
 
-@pytest.mark.usefixtures("task_collaborators")
 def test_uc_b07_channel_history_isolation_unicode_and_events(
     workflow_client: TestClient,
     workflow_scenario: WorkflowScenario,
@@ -253,7 +161,6 @@ def test_uc_b07_channel_history_isolation_unicode_and_events(
         assert workflow_client.get(path, headers=auth_headers(person)).status_code == 404
 
 
-@pytest.mark.usefixtures("task_collaborators")
 def test_uc_b07_scoped_fields_private_submissions_and_read_only_cancellation(
     workflow_client: TestClient,
     workflow_scenario: WorkflowScenario,

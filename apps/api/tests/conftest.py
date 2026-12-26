@@ -15,6 +15,13 @@ from app.core.models import User
 from app.main import app
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.schemas import CurrentUser
+from tests.fixtures.workspace_workflow import (
+    workflow_client,
+    workflow_scenario,
+    workflow_sessions,
+)
+
+__all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
 
 
 @pytest.fixture
@@ -57,6 +64,7 @@ def client(
 
     def test_settings() -> Settings:
         return Settings(
+            _env_file=None,
             auth_dev_bypass=False,
             storage_local_dir=str(tmp_path / "storage"),
             libreoffice_binary="libreoffice",
