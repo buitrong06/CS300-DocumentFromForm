@@ -37,11 +37,14 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
   );
   const [text, setText] = useState(() => initialText(field, initialMode, selectedIds));
   const [textEdited, setTextEdited] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
+  // Remembers which current value was confirmed, so a reload that changes it asks again.
+  const [confirmedValue, setConfirmedValue] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const mustConfirm = needsOverwriteConfirmation(field);
+  const currentValue = JSON.stringify(field.current_value);
+  const confirmed = confirmedValue === currentValue;
   const incoming = incomingValue(field, mode, selectedIds, text);
 
   function changeMode(next: ApplyMode) {
@@ -49,7 +52,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
     setMode(next);
     setSelectedIds(ids);
     if (next !== "direct" && !textEdited) setText(combinedDraftText(field.contributions, ids));
-    setConfirmed(false);
+    setConfirmedValue(null);
   }
 
   function toggleSource(submissionId: number, checked: boolean) {
@@ -58,7 +61,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
       : selectedIds.filter((id) => id !== submissionId);
     setSelectedIds(ids);
     if (!textEdited) setText(combinedDraftText(field.contributions, ids));
-    setConfirmed(false);
+    setConfirmedValue(null);
   }
 
   async function submit() {
@@ -66,7 +69,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
     setNotice(null);
     try {
       const result = await applyField(buildApplyRequest({ field, target, mode, selectedIds, text }));
-      setConfirmed(false);
+      setConfirmedValue(null);
       setNotice({
         kind: "success",
         text: `Đã áp dụng vào bản nháp (phiên bản ${result.draft_version}).`,
@@ -77,7 +80,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
       setNotice({ kind: failure.kind === "conflict" ? "conflict" : "error", text: failure.message });
       // The target moved: reload it and force a fresh confirmation against the new value.
       if (failure.kind === "conflict") {
-        setConfirmed(false);
+        setConfirmedValue(null);
         onChanged();
       }
     } finally {
@@ -128,11 +131,14 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
               name={`${groupId}-source`}
               checked={selectedIds.includes(item.submission_id)}
               disabled={busy}
-              onChange={(event) =>
-                mode === "direct"
-                  ? setSelectedIds([item.submission_id])
-                  : toggleSource(item.submission_id, event.target.checked)
-              }
+              onChange={(event) => {
+                if (mode !== "direct") {
+                  toggleSource(item.submission_id, event.target.checked);
+                  return;
+                }
+                setSelectedIds([item.submission_id]);
+                setConfirmedValue(null);
+              }}
             />
             <span>
               <strong>{item.public_code}</strong> — {displayValue(item.value) || "(trống)"}
@@ -151,7 +157,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
             onChange={(event) => {
               setText(event.target.value);
               setTextEdited(true);
-              setConfirmed(false);
+              setConfirmedValue(null);
             }}
           />
         </label>
@@ -163,7 +169,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
             type="checkbox"
             checked={confirmed}
             disabled={busy}
-            onChange={(event) => setConfirmed(event.target.checked)}
+            onChange={(event) => setConfirmedValue(event.target.checked ? currentValue : null)}
           />{" "}
           Tôi xác nhận ghi đè giá trị hiện tại bằng giá trị mới.
         </label>

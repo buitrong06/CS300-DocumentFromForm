@@ -82,7 +82,8 @@ export function DraftEditorPage() {
   const [semanticError, setSemanticError] = useState<string | null>(null);
   const editorRef = useRef<DraftEditor | null>(null);
   const valuesRef = useRef<Record<string, string>>({});
-  const saveInFlight = useRef(false);
+  const saveInFlight = useRef<Promise<unknown> | null>(null);
+  const saveStateRef = useRef<SaveState>("loading");
   const dirtyRef = useRef(false);
   const failedSaves = useRef(0);
   const [retryDelay, setRetryDelay] = useState<number | null>(null);
@@ -147,14 +148,15 @@ export function DraftEditorPage() {
             .map((item) => [item.field_key, rawSnapshot[item.field_key] ?? ""]),
         )
       : rawSnapshot;
-    saveInFlight.current = true;
     setRetryDelay(null);
     setSaveState("saving");
+    const request = saveDraft(current.draft.id, {
+      expected_version: current.draft.version,
+      field_values: snapshot,
+    });
+    saveInFlight.current = request;
     try {
-      const saved = await saveDraft(current.draft.id, {
-        expected_version: current.draft.version,
-        field_values: snapshot,
-      });
+      const saved = await request;
       assignEditor(saved);
       failedSaves.current = 0;
       if (!hasUnsavedDraftEdits(valuesRef.current, rawSnapshot)) {
@@ -177,7 +179,7 @@ export function DraftEditorPage() {
       setMessage(errorMessage(error));
       return null;
     } finally {
-      saveInFlight.current = false;
+      saveInFlight.current = null;
     }
   }, [assignEditor, assignValues]);
 
@@ -210,6 +212,23 @@ export function DraftEditorPage() {
     const timer = window.setTimeout(() => void saveCurrent(), retryDelay);
     return () => window.clearTimeout(timer);
   }, [retryDelay, saveCurrent, saveState]);
+
+  useEffect(() => {
+    saveStateRef.current = saveState;
+  }, [saveState]);
+
+  // In-app navigation unmounts the page before the autosave timer fires: save what is left.
+  // A conflict still needs the filler's decision, so it is never saved here.
+  useEffect(
+    () => () => {
+      const flush = () => {
+        if (dirtyRef.current && saveStateRef.current !== "conflict") void saveCurrent();
+      };
+      if (saveInFlight.current) void saveInFlight.current.then(flush, () => {});
+      else flush();
+    },
+    [saveCurrent],
+  );
 
   const focusDraftField = useCallback((fieldKey: string) => {
     const targetField = editorRef.current?.fields.find((item) => item.field_key === fieldKey);
@@ -316,7 +335,7 @@ export function DraftEditorPage() {
   }, [preview, previewExpanded]);
 
   async function refreshPreviewNow(): Promise<void> {
-    if (dirtyRef.current && (await saveCurrent()) === null) return;
+    if (dirtyRef.current && saveState !== "conflict" && (await saveCurrent()) === null) return;
     immediatePreviewRef.current = true;
     setPreviewAttempt((attempt) => attempt + 1);
   }
@@ -326,7 +345,8 @@ export function DraftEditorPage() {
       if (!isRealEdit(valuesRef.current, fieldKey, value)) return;
       dirtyRef.current = true;
       assignValues({ ...valuesRef.current, [fieldKey]: value });
-      setSaveState("unsaved");
+      // After a conflict only an explicit save may overwrite the newer version.
+      setSaveState((state) => (state === "conflict" ? state : "unsaved"));
     },
     [assignValues],
   );
@@ -508,6 +528,7 @@ export function DraftEditorPage() {
                   return version;
                 }}
                 onSubmitted={() => void loadDraft()}
+                onReloadRequired={() => void loadDraft(dirtyRef.current)}
               />
             )}
           </div>

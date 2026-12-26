@@ -112,7 +112,7 @@ export function SubmitAssignmentAction({
                       ))}
                   </ul>
                 ) : null}
-                {failure.needsReload ? <p>Vui lòng tải lại bản nháp rồi thử nộp lại.</p> : null}
+                {failure.needsReload ? <p>Bản nháp đang được tải lại. Hãy xem lại nội dung trước khi nộp lại.</p> : null}
               </div>
             ) : null}
 

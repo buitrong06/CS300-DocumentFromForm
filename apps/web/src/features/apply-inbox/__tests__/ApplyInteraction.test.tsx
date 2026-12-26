@@ -1,0 +1,184 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "../../../shared/api/http";
+import { applyField, getApplyOptions } from "../api";
+import { ApplyTab } from "../ApplyTab";
+import type { ApplyOptions } from "../types";
+
+vi.mock("../api", () => ({ applyField: vi.fn(), getApplyOptions: vi.fn() }));
+
+const TARGETS = [
+  { id: 1, title: "Nháp một", version: 1 },
+  { id: 2, title: "Nháp hai", version: 1 },
+];
+
+function options(
+  targetId: number | null | undefined,
+  { current = `Giá trị của nháp ${targetId}`, fields = ["Kinh phí"] } = {},
+): ApplyOptions {
+  return {
+    mode: "root_assigner",
+    template_id: 1,
+    target_draft: targetId ? { id: targetId, template_id: 1, version: 1 } : null,
+    targets: TARGETS,
+    fields: targetId
+      ? fields.map((label, index) => ({
+          template_field_id: 7 + index,
+          field_key: `field_${index}`,
+          label,
+          current_value: current,
+          contributions: [
+            { submission_id: 20, source_task_id: 5, public_code: "SUB-A", value: "Nguồn A" },
+            { submission_id: 21, source_task_id: 5, public_code: "SUB-B", value: "Nguồn B" },
+          ],
+        }))
+      : [],
+  };
+}
+
+const picker = () => screen.getByRole<HTMLSelectElement>("combobox");
+const card = (label = "Kinh phí") => within(screen.getByRole("article", { name: `Trường ${label}` }));
+const confirmBox = (label?: string) =>
+  card(label).getByRole<HTMLInputElement>("checkbox", { name: /xác nhận ghi đè/ });
+const applyButton = (label?: string) =>
+  card(label).getByRole<HTMLButtonElement>("button", { name: "Áp dụng vào bản nháp" });
+
+const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+async function openTab() {
+  render(
+    <MemoryRouter>
+      <ApplyTab taskId={3} />
+    </MemoryRouter>,
+  );
+  await wait();
+}
+
+async function pick(targetId: number) {
+  fireEvent.change(picker(), { target: { value: String(targetId) } });
+  await wait();
+}
+
+/** Two sources default to `combine`; most cases here copy one source verbatim. */
+function chooseDirect(label?: string) {
+  fireEvent.click(card(label).getByRole("radio", { name: "Lấy nguyên giá trị" }));
+}
+
+describe("UC-B06 Apply writes only what the user confirmed", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(getApplyOptions).mockImplementation(async (_taskId, params) =>
+      options(params?.targetDraftId),
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.resetAllMocks();
+  });
+
+  it("ignores a slow response for a target that is no longer selected", async () => {
+    const delays: Record<number, number> = { 1: 500, 2: 100 };
+    vi.mocked(getApplyOptions).mockImplementation(async (_taskId, params) => {
+      const id = params?.targetDraftId;
+      if (id) await new Promise((resolve) => setTimeout(resolve, delays[id]));
+      return options(id);
+    });
+    vi.mocked(applyField).mockReturnValue(new Promise(() => {}));
+    await openTab();
+
+    await pick(1);
+    await pick(2);
+    await wait(1_000);
+
+    expect(picker().value).toBe("2");
+    expect(card().getByTestId("current-value").textContent).toBe("Giá trị của nháp 2");
+    fireEvent.click(confirmBox());
+    fireEvent.click(applyButton());
+    expect(vi.mocked(applyField).mock.calls[0]?.[0].parent_draft_id).toBe(2);
+  });
+
+  it("hides the previous target's fields while the new target is loading", async () => {
+    await openTab();
+    await pick(1);
+    vi.mocked(getApplyOptions).mockReturnValue(new Promise(() => {}));
+
+    await pick(2);
+
+    expect(picker().value).toBe("2");
+    expect(screen.queryByRole("button", { name: "Áp dụng vào bản nháp" })).toBeNull();
+  });
+
+  it("shows the selected target when an Apply on the previous one finishes late", async () => {
+    vi.mocked(applyField).mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return { draft_id: 1, draft_version: 2, field_key: "field_0", value_after: "x", apply_log_id: 1 };
+    });
+    await openTab();
+    await pick(1);
+    fireEvent.click(confirmBox());
+    fireEvent.click(applyButton());
+
+    await pick(2);
+    await wait(1_000);
+
+    expect(picker().value).toBe("2");
+    expect(card().getByTestId("current-value").textContent).toBe("Giá trị của nháp 2");
+  });
+
+  it("asks for a new confirmation after switching to another target", async () => {
+    await openTab();
+    await pick(1);
+    fireEvent.click(confirmBox());
+    expect(applyButton().disabled).toBe(false);
+
+    await pick(2);
+
+    expect(confirmBox().checked).toBe(false);
+    expect(applyButton().disabled).toBe(true);
+  });
+
+  it("asks for a new confirmation after choosing another source in direct mode", async () => {
+    await openTab();
+    await pick(1);
+    chooseDirect();
+    fireEvent.click(confirmBox());
+    expect(applyButton().disabled).toBe(false);
+
+    fireEvent.click(card().getByRole("radio", { name: /SUB-B/ }));
+
+    expect(card().getByTestId("incoming-value").textContent).toBe("Nguồn B");
+    expect(confirmBox().checked).toBe(false);
+    expect(applyButton().disabled).toBe(true);
+  });
+
+  it("asks again on every field whose current value changed after a version conflict", async () => {
+    const fields = ["Kinh phí", "Địa điểm"];
+    vi.mocked(getApplyOptions).mockImplementation(async (_taskId, params) =>
+      options(params?.targetDraftId, { fields }),
+    );
+    vi.mocked(applyField).mockRejectedValue(
+      new ApiError("Draft changed", 409, { code: "DRAFT_VERSION_CONFLICT" }),
+    );
+    await openTab();
+    await pick(1);
+    fireEvent.click(confirmBox("Kinh phí"));
+    fireEvent.click(confirmBox("Địa điểm"));
+    vi.mocked(getApplyOptions).mockImplementation(async (_taskId, params) =>
+      options(params?.targetDraftId, { fields, current: "Người khác vừa sửa" }),
+    );
+
+    fireEvent.click(applyButton("Kinh phí"));
+    await wait();
+
+    expect(card("Địa điểm").getByTestId("current-value").textContent).toBe("Người khác vừa sửa");
+    expect(confirmBox("Kinh phí").checked).toBe(false);
+    expect(confirmBox("Địa điểm").checked).toBe(false);
+    expect(applyButton("Địa điểm").disabled).toBe(true);
+  });
+});
