@@ -1,10 +1,3 @@
-"""Fixtures for form, preset, and template tests.
-
-Mirrors ``tests/submissions/`` and ``tests/apply_inbox/``: a feature package with
-its own database schema and API client, separate from the PA04 infrastructure
-bucket. Fixture names match the ones those tests already use.
-"""
-
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -26,7 +19,7 @@ from app.modules.auth.schemas import CurrentUser
 
 @pytest.fixture
 def postgres_sessions() -> Iterator[sessionmaker[Session]]:
-    schema = f"form_test_{uuid4().hex}"
+    schema = f"api_test_{uuid4().hex}"
     engine = create_engine(
         get_settings().database_url,
         connect_args={"options": f"-csearch_path={schema}", "connect_timeout": 3},
@@ -46,7 +39,7 @@ def postgres_sessions() -> Iterator[sessionmaker[Session]]:
 def owner(postgres_sessions: sessionmaker[Session]) -> User:
     uid = str(uuid4())
     with postgres_sessions.begin() as db:
-        user = User(firebase_uid=uid, email=f"{uid}@example.test", display_name="Form Owner")
+        user = User(firebase_uid=uid, email=f"{uid}@example.test", display_name="Test Owner")
         db.add(user)
     return user
 
@@ -68,9 +61,7 @@ def client(
             storage_local_dir=str(tmp_path / "storage"),
             libreoffice_binary="libreoffice",
             render_timeout_seconds=60,
-            render_work_dir=str(
-                Path(__file__).resolve().parents[4] / "tmp" / f"pytest-render-{uuid4().hex}"
-            ),
+            render_work_dir=str(tmp_path / "render"),
         )
 
     identity = CurrentUser(
@@ -85,4 +76,3 @@ def client(
     monkeypatch.setitem(overrides, get_current_user, lambda: identity)
     with TestClient(app) as http:
         yield http
-    app.dependency_overrides.clear()

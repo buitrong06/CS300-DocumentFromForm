@@ -445,4 +445,3 @@ def workflow_client(
     monkeypatch.setitem(overrides, get_settings, test_settings)
     with TestClient(app) as http:
         yield http
-    app.dependency_overrides.clear()

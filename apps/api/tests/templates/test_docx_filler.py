@@ -4,7 +4,7 @@ from zipfile import ZipFile
 from app.modules.templates.schemas import CandidateStatus, FieldType, FillRequest
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
 from app.modules.templates.services.docx_filler import DocxFiller
-from tests.templates.test_docx_analyzer import docx_with_body
+from tests.fixtures.docx import docx_with_body
 
 
 def word_document_text(payload: bytes) -> str:

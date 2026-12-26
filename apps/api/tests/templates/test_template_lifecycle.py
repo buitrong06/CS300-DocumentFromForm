@@ -15,7 +15,7 @@ from app.core.models import DocumentDraft, DocumentTemplate, FormattingPreset, T
 from app.modules.templates.lifecycle import build_supported_preset_docx
 from app.modules.templates.schemas import CandidateStatus
 from app.modules.templates.store import DOCX_MEDIA_TYPE
-from tests.templates.test_docx_analyzer import docx_with_body
+from tests.fixtures.docx import docx_with_body
 
 
 def upload_template(client: TestClient) -> dict[str, Any]:

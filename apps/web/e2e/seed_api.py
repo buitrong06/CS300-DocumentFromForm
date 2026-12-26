@@ -6,16 +6,13 @@ Run from `apps/api` (Playwright's `webServer` does this):
 It DROPS and recreates every table in `E2E_DATABASE_URL`, so the database name must end with
 `e2e`. It seeds the canonical Group B scenario (tests/fixtures/workspace_workflow.py), one extra
 approved Root-Task Submission, 10 notification-worthy events and 30 shared comments, then serves
-the app with dev auth. While TV4's `resolve_task_field_scope` is unimplemented it installs the
-same contract-accurate double used by `tests/apply_inbox/conftest.py`.
+the app with dev auth.
 """
 
 from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Callable
-from typing import cast
 
 sys.path.insert(0, os.getcwd())
 
@@ -37,13 +34,10 @@ from app.core.db import Base
 from app.core.models import Submission, SubmissionReview
 from app.main import app
 from app.modules.notifications.events import emit_task_comment_created
-from app.modules.submissions import apply_service
-from app.modules.tasks import scope as scope_module
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
-from tests.apply_inbox.conftest import _field_scope_double, _is_unimplemented
-from tests.apply_inbox.test_inbox import seed_all_event_types
 from tests.fixtures.workspace_workflow import seed_workflow_scenario
+from tests.notifications.test_inbox import seed_all_event_types
 
 
 def seed(sessions: sessionmaker[Session]) -> None:
@@ -93,12 +87,6 @@ def main() -> None:
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     seed(sessionmaker(engine, autoflush=False, expire_on_commit=False))
-
-    if _is_unimplemented(
-        cast(Callable[..., object], scope_module.resolve_task_field_scope)
-    ):
-        scope_module.resolve_task_field_scope = _field_scope_double
-        apply_service.resolve_task_field_scope = _field_scope_double
 
     port = int(os.environ.get("E2E_API_PORT", "8000"))
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

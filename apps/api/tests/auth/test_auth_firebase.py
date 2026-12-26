@@ -186,7 +186,6 @@ def test_firebase_sync_provisions_idempotently_and_unlocks_auth_me(
         with auth_sessions() as db:
             count = db.scalar(select(func.count()).select_from(User))
             assert count == 1
-    app.dependency_overrides.clear()
 
 
 def test_firebase_sync_rejects_email_conflict_and_inactive_account(
@@ -250,4 +249,3 @@ def test_firebase_sync_rejects_email_conflict_and_inactive_account(
             headers={"Authorization": "Bearer bad"},
         )
         assert bad_token_res.status_code == 401
-    app.dependency_overrides.clear()

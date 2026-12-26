@@ -148,18 +148,15 @@ def test_cached_pdf_draft_export_reads_storage_and_db_once(
     monkeypatch.setitem(overrides, get_db, lambda: db)
     monkeypatch.setitem(overrides, get_current_user_id, lambda: 1)
     monkeypatch.setitem(overrides, get_settings, lambda: Settings(storage_local_dir=str(tmp_path)))
-    try:
-        with TestClient(app) as http:
-            resp = http.post(
-                "/api/drafts/5/exports",
-                json={"expected_version": 2, "format": "pdf", "purpose": "final_export"},
-            )
-        assert resp.status_code == 200
-        assert resp.content == TEXT_PDF
-        assert read_calls == 1
-        assert db.begin_calls == 1
-    finally:
-        app.dependency_overrides.clear()
+    with TestClient(app) as http:
+        resp = http.post(
+            "/api/drafts/5/exports",
+            json={"expected_version": 2, "format": "pdf", "purpose": "final_export"},
+        )
+    assert resp.status_code == 200
+    assert resp.content == TEXT_PDF
+    assert read_calls == 1
+    assert db.begin_calls == 1
 
     # Keep direct ExportRequest import exercised while confirming export_draft keeps prefetched.
     buf: list[bytes] = []

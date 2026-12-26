@@ -18,7 +18,7 @@ from app.main import app
 from app.modules.templates.schemas import CandidateStatus
 from app.modules.templates.store import DOCX_MEDIA_TYPE
 from app.shared.storage import R2ObjectStore
-from tests.pa04.test_drafts_and_exports import renderable_docx_with_marker
+from tests.fixtures.docx import renderable_docx_with_marker
 
 
 class InMemoryS3Client:

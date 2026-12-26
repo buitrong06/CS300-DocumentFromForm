@@ -110,7 +110,6 @@ def test_auth_me_defaults_and_switches_dev_persona(
             "display_name": "Member A",
             "auth_mode": "dev_bypass",
         }
-    app.dependency_overrides.clear()
 
 
 def test_auth_me_rejects_inactive_user_and_malformed_token(
@@ -130,7 +129,6 @@ def test_auth_me_rejects_inactive_user_and_malformed_token(
             headers={"Authorization": "Bearer bad-token"},
         )
         assert malformed_res.status_code == 401
-    app.dependency_overrides.clear()
 
 
 def test_dev_personas_lists_active_users_and_hides_outside_development(
@@ -144,16 +142,13 @@ def test_dev_personas_lists_active_users_and_hides_outside_development(
         uids = [item["firebase_uid"] for item in res.json()]
         assert uids == ["dev-user-001", "dev-user-002"]
         assert "inactive-user" not in uids
-    app.dependency_overrides.clear()
 
     with _client_for(auth_sessions, monkeypatch, auth_dev_bypass=False) as client:
         hidden_res = client.get("/api/auth/dev-personas")
         assert hidden_res.status_code == 404
-    app.dependency_overrides.clear()
 
     with _client_for(
         auth_sessions, monkeypatch, auth_dev_bypass=True, app_env="test"
     ) as client:
         hidden_env = client.get("/api/auth/dev-personas")
         assert hidden_env.status_code == 404
-    app.dependency_overrides.clear()

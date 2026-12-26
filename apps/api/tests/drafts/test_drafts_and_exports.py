@@ -1,22 +1,13 @@
-from io import BytesIO
 from pathlib import Path
 from urllib.parse import quote
 
-from docx import Document
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.models import DocumentDraft, User
 from app.modules.templates.schemas import CandidateStatus
 from app.modules.templates.store import DOCX_MEDIA_TYPE
-
-
-def renderable_docx_with_marker() -> bytes:
-    document = Document()
-    document.add_paragraph("Ngày ký: {{ngày ký}}")
-    output = BytesIO()
-    document.save(output)
-    return output.getvalue()
+from tests.fixtures.docx import renderable_docx_with_marker
 
 
 def published_template(client: TestClient) -> tuple[int, str]:
