@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.contracts.validation import ValidationResult
+from app.contracts.validation import ValidationFinding, ValidationResult
 from app.contracts.workspace_workflow import AssignmentEditorContext
 from app.modules.templates.lifecycle import TemplateFieldView
 
@@ -61,6 +61,29 @@ class DraftSummary(BaseModel):
     updated_at: datetime
 
 
+class SemanticCheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    field_keys: list[str] | None = None
+    force: bool = False
+
+
+class SemanticCheckView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    draft_version: int = Field(ge=1)
+    cache_key: str
+    provider: str
+    model: str
+    guard_provider: str
+    prompt_version: str
+    checked_at: datetime
+    findings: list[ValidationFinding] = Field(default_factory=list)
+    diagnostics: list[str] = Field(default_factory=list)
+    cached: bool = False
+    is_stale: bool = False
+
+
 class DraftEditorView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -71,3 +94,4 @@ class DraftEditorView(BaseModel):
     required_complete: int
     required_total: int
     assignment_context: AssignmentEditorContext | None = None
+    semantic_check: SemanticCheckView | None = None

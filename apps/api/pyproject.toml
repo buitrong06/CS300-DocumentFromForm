@@ -24,6 +24,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+llm = [
+    "google-genai>=3.8.0",
+]
 dev = [
     "ruff>=0.8.0",
     "mypy>=1.13.0",

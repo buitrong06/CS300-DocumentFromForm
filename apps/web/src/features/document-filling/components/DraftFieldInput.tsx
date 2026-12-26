@@ -2,6 +2,23 @@ import { acceptsNumberTyping, numberInputError } from "../numberInput";
 import type { DraftField, ValidationFinding } from "../types";
 import { RichTextField } from "./RichTextField";
 
+const semanticCriterionTitles = new Map([
+  ["trich_yeu_khai_quat", "Trích yếu khái quát nội dung"],
+  ["can_cu_day_du", "Thông tin căn cứ"],
+  ["vien_dan_lan_dau", "Viện dẫn lần đầu"],
+  ["chi_dan_phu_luc", "Chỉ dẫn phụ lục"],
+  ["ho_ten_khong_hoc_ham", "Họ tên người ký"],
+  ["viet_hoa", "Quy tắc viết hoa"],
+]);
+
+function semanticFindingTitle(finding: ValidationFinding): string | null {
+  if (finding.kind !== "semantic_criterion") return null;
+  if (finding.code.startsWith("guard.")) return "Kiểm tra đầu vào";
+  const prefix = `semantic.${finding.field_key}.`;
+  if (!finding.code.startsWith(prefix)) return finding.criterion;
+  return semanticCriterionTitles.get(finding.code.slice(prefix.length)) ?? finding.criterion;
+}
+
 function currencyFor(field: DraftField): string | null {
   if (field.field_type !== "amount_of_money") return null;
   const rule = field.automatic_rules.find((item) => item.rule_type === "currency");
@@ -40,9 +57,8 @@ export function DraftFieldInput({
 }) {
   const fieldId = `field-${field.id}`;
   const errors = findings.filter((finding) => finding.status === "failed");
-  const warnings = findings.filter(
-    (finding) => finding.status === "warning" || finding.status === "uncertain",
-  );
+  const advisory = findings.filter((finding) => finding.status !== "failed");
+  const hasAdvisory = advisory.length > 0;
   const helpId = field.instructions ? `${fieldId}-help` : undefined;
   const errorId = `${fieldId}-error`;
   const warnId = `${fieldId}-warn`;
@@ -51,7 +67,7 @@ export function DraftFieldInput({
   const typingError = isNumeric ? numberInputError(value) : null;
   const hasErrors = Boolean(typingError) || errors.length > 0;
   const describedBy =
-    [helpId, hasErrors ? errorId : undefined, warnings.length > 0 ? warnId : undefined]
+    [helpId, hasErrors ? errorId : undefined, hasAdvisory ? warnId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
   const moneyPreview =
@@ -126,13 +142,37 @@ export function DraftFieldInput({
           ))}
         </div>
       )}
-      {warnings.length > 0 && (
+      {hasAdvisory && (
         <div id={warnId} className="doc-field-warnings" aria-live="polite">
-          {warnings.map((finding) => (
-            <small className="doc-field-warning" key={finding.code}>
-              {finding.message}
-            </small>
-          ))}
+          {advisory.map((finding) => {
+            const title = semanticFindingTitle(finding);
+            const tone =
+              finding.status === "passed"
+                ? "doc-field-passed"
+                : finding.status === "uncertain"
+                  ? "doc-field-uncertain"
+                  : "doc-field-warning";
+            const badge =
+              finding.status === "passed"
+                ? "Đạt"
+                : finding.status === "uncertain"
+                  ? "Chưa chắc chắn"
+                  : "Cần xem lại";
+            return (
+              <small
+                className={tone}
+                key={`${finding.code}:${finding.status}`}
+                title={finding.criterion !== title ? (finding.criterion ?? undefined) : undefined}
+              >
+                <span className="doc-finding-badge">{badge}</span>
+                {title && <strong>{title}</strong>}
+                {finding.message}
+                {finding.evidence_quote && (
+                  <q className="doc-finding-quote">{finding.evidence_quote}</q>
+                )}
+              </small>
+            );
+          })}
         </div>
       )}
     </Wrapper>

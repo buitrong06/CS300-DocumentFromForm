@@ -567,6 +567,10 @@
     padding: 8px 24px;
     margin: -12px -24px 12px;
   }
+
+  .app-page-body > .app-page-header {
+    margin: -24px -32px 10px;
+  }
 }
 
 /* ============================================================

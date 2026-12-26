@@ -7,7 +7,7 @@ import { apiDownload, ApiError } from "../../shared/api/http";
 import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
 import { SkeletonForm, SkeletonPreview } from "../../shared/ui";
 import { SubmitAssignmentAction } from "../submissions/SubmitAssignmentAction";
-import { exportDraft, getDraft, requestPreview, saveDraft } from "./api";
+import { exportDraft, getDraft, requestPreview, runSemanticCheck, saveDraft } from "./api";
 import { DraftFieldInput } from "./components/DraftFieldInput";
 import {
   canExportPersistedDraft,
@@ -18,7 +18,7 @@ import {
   saveRetryDelayMs,
   type DraftSaveState,
 } from "./state";
-import type { DraftEditor, RenderSnapshot } from "./types";
+import type { DraftEditor, RenderSnapshot, SemanticCheckResult } from "./types";
 
 type SaveState = DraftSaveState;
 
@@ -77,6 +77,9 @@ export function DraftEditorPage() {
   const [previewExpanded, setPreviewExpanded] = useState(true);
   const [exportCollapsed, setExportCollapsed] = useState(true);
   const [exporting, setExporting] = useState<string | null>(null);
+  const [semanticCheck, setSemanticCheck] = useState<SemanticCheckResult | null>(null);
+  const [semanticChecking, setSemanticChecking] = useState(false);
+  const [semanticError, setSemanticError] = useState<string | null>(null);
   const editorRef = useRef<DraftEditor | null>(null);
   const valuesRef = useRef<Record<string, string>>({});
   const saveInFlight = useRef(false);
@@ -93,6 +96,9 @@ export function DraftEditorPage() {
   const assignEditor = useCallback((next: DraftEditor) => {
     editorRef.current = next;
     setEditor(next);
+    if (next.semantic_check !== undefined) {
+      setSemanticCheck(next.semantic_check ?? null);
+    }
   }, []);
 
   const assignValues = useCallback((next: Record<string, string>) => {
@@ -344,6 +350,23 @@ export function DraftEditorPage() {
     }
   }
 
+  async function triggerSemanticCheck(): Promise<void> {
+    if (!editor || semanticChecking || saveState !== "saved") return;
+    setSemanticChecking(true);
+    setSemanticError(null);
+    try {
+      const checked = await runSemanticCheck(editor.draft.id, { force: false });
+      setSemanticCheck(checked);
+      if (checked.is_stale) {
+        setMessage("Bản nháp vừa thay đổi trong khi kiểm tra AI; vui lòng chạy lại để cập nhật.");
+      }
+    } catch (error) {
+      setSemanticError(errorMessage(error));
+    } finally {
+      setSemanticChecking(false);
+    }
+  }
+
   if (!editor) {
     const stillLoading = saveState === "loading" && !message;
     return (
@@ -388,6 +411,22 @@ export function DraftEditorPage() {
       .filter((item) => item.access_mode === "readonly")
       .map((item) => item.field_key),
   );
+  const hasSemanticCriteria = editor.fields.some(
+    (field) => !readonlyKeys.has(field.field_key) && field.semantic_criteria.length > 0,
+  );
+  const semanticIsStale =
+    semanticCheck !== null &&
+    (semanticCheck.is_stale ||
+      semanticCheck.draft_version !== editor.draft.version ||
+      saveState !== "saved");
+  const semanticFindings = semanticIsStale ? [] : (semanticCheck?.findings ?? []);
+  const semanticAdvisoryCount = semanticFindings.filter(
+    (finding) => finding.status === "warning" || finding.status === "uncertain",
+  ).length;
+  const displayFindings = [
+    ...editor.validation.findings.filter((finding) => finding.kind !== "semantic_criterion"),
+    ...semanticFindings,
+  ];
 
   const resolvedBackTo =
     backState?.backTo ??
@@ -530,7 +569,7 @@ export function DraftEditorPage() {
                 key={field.id}
                 field={field}
                 value={values[field.field_key] ?? ""}
-                findings={editor.validation.findings.filter((finding) => finding.field_key === field.field_key)}
+                findings={displayFindings.filter((finding) => finding.field_key === field.field_key)}
                 disabled={readonlyKeys.has(field.field_key)}
                 highlighted={activeFieldKey === field.field_key}
                 onChange={(value) => updateValue(field.field_key, value)}
@@ -622,8 +661,40 @@ export function DraftEditorPage() {
                 Cần xử lý {failedFindings.length || editor.validation.gate.blocking_codes.length} lỗi
               </span>
             )}
+            {semanticCheck && (
+              <span
+                className={`doc-gate-pill ${semanticIsStale ? "is-waiting" : "is-advisory"}`}
+                title="Cảnh báo AI chỉ mang tính tham khảo, không chặn xuất bản hoặc nộp bài."
+              >
+                {semanticIsStale
+                  ? "AI: cần kiểm tra lại"
+                  : semanticAdvisoryCount > 0
+                    ? `AI: ${semanticAdvisoryCount} lưu ý`
+                    : "AI: đã kiểm tra"}
+              </span>
+            )}
+            {semanticError && (
+              <span className="doc-gate-pill is-blocked" role="alert">
+                Lỗi AI: {semanticError}
+              </span>
+            )}
           </div>
           <div className="doc-export-actions">
+            <button
+              type="button"
+              className="doc-secondary"
+              disabled={!hasSemanticCriteria || semanticChecking || saveState !== "saved"}
+              title={
+                !hasSemanticCriteria
+                  ? "Mẫu biểu này chưa có tiêu chí ngữ nghĩa AI (check_at: draft) cho các trường được sửa."
+                  : saveState !== "saved"
+                    ? "Hãy lưu bản nháp trước khi kiểm tra ngữ nghĩa AI."
+                    : "Chạy kiểm tra ngữ nghĩa AI (chỉ tham khảo, không chặn xuất bản cuối)."
+              }
+              onClick={() => void triggerSemanticCheck()}
+            >
+              {semanticChecking ? "Đang kiểm tra AI…" : "Kiểm tra ngữ nghĩa (AI)"}
+            </button>
             {!exportCollapsed && (
               <>
                 <button
