@@ -238,11 +238,17 @@ def create_submission(
             )
 
         # Strict lock ordering: Task -> TaskAssignment -> DocumentDraft
-        task = db.scalar(select(Task).where(Task.id == access.task.id).with_for_update())
+        task = db.scalar(
+            select(Task)
+            .where(Task.id == access.task.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         assignment = db.scalar(
             select(TaskAssignment)
             .where(TaskAssignment.id == access.assignment.id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if task is None or assignment is None:
             raise_api_error(
@@ -251,7 +257,10 @@ def create_submission(
                 "Assignment not found.",
             )
         draft = db.scalar(
-            select(DocumentDraft).where(DocumentDraft.id == assignment.draft_id).with_for_update()
+            select(DocumentDraft)
+            .where(DocumentDraft.id == assignment.draft_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if draft is None or assignment.assignee_id != user_id:
             raise_api_error(

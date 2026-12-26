@@ -537,3 +537,74 @@ def test_subtask_submit_validates_and_snapshots_editable_fields_only(
     # Snapshot strictly contains ONLY editable field keys (excludes readonly & hidden/unscoped)
     assert sub["field_values_snapshot"] == {"kinh_phi_du_kien": "18000000"}
     assert sub["verification_summary"]["checked_field_keys"] == ["kinh_phi_du_kien"]
+
+
+def test_submit_refreshes_locked_assignment_status_when_changed_concurrently(
+    workflow_sessions: sessionmaker[Session],
+    workflow_scenario: WorkflowScenario,
+    monkeypatch: Any,
+) -> None:
+    import pytest
+    from fastapi import HTTPException
+
+    from app.contracts.submissions import SubmissionCreateRequest
+    from app.modules.submissions import service as submissions_service
+    from app.modules.tasks.access import get_assignment_access as real_access
+    assignment_id = workflow_scenario.assignment_b.id
+    draft_id = workflow_scenario.draft_b.id
+    _update_draft_fields(
+        workflow_sessions,
+        draft_id,
+        {
+            "ten_chuong_trinh": "Chiến dịch MHX 2026",
+            "kinh_phi_du_kien": "10000000",
+            "de_xuat_lanh_dao": PROPOSAL_TEXT,
+        },
+        version=1,
+    )
+
+    task_id = workflow_scenario.root_task.id
+    for target_model, new_status, expected_code in (
+        ("assignment", "approved", "ASSIGNMENT_ALREADY_APPROVED"),
+        ("assignment", "cancelled", "ASSIGNMENT_CANCELLED"),
+        ("task", "cancelled", "ASSIGNMENT_CANCELLED"),
+    ):
+        with workflow_sessions.begin() as db:
+            row = db.get(TaskAssignment, assignment_id)
+            task_row = db.get(Task, task_id)
+            assert row is not None and task_row is not None
+            row.status = "in_progress"
+            task_row.status = "active"
+
+        def access_then_transition(
+            db: Session,
+            user_id: int,
+            target_id: int,
+            model_kind: str = target_model,
+            target_status: str = new_status,
+        ) -> Any:
+            access = real_access(db, user_id, target_id)
+            # Commit status change from a separate session after pre-lock read.
+            with workflow_sessions.begin() as other_db:
+                if model_kind == "task":
+                    target_task = other_db.get(Task, task_id)
+                    assert target_task is not None
+                    target_task.status = target_status
+                else:
+                    target = other_db.get(TaskAssignment, target_id)
+                    assert target is not None
+                    target.status = target_status
+            return access
+
+        monkeypatch.setattr(submissions_service, "get_assignment_access", access_then_transition)
+        with workflow_sessions() as db, pytest.raises(HTTPException) as exc_info:
+            submissions_service.create_submission(
+                db,
+                workflow_scenario.assignee_b.id,
+                SubmissionCreateRequest(
+                    assignment_id=assignment_id,
+                    expected_draft_version=1,
+                ),
+            )
+        assert exc_info.value.status_code == 409
+        assert exc_info.value.detail["code"] == expected_code  # type: ignore[index]

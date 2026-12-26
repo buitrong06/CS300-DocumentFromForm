@@ -329,12 +329,16 @@ def create_subtask(
 
         # Lock parent hierarchy in strict order: Task -> Assignment -> Draft.
         parent_task = db.scalar(
-            select(Task).where(Task.id == access.task.id).with_for_update()
+            select(Task)
+            .where(Task.id == access.task.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         parent_assignment = db.scalar(
             select(TaskAssignment)
             .where(TaskAssignment.id == parent_assignment_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if parent_task is None or parent_assignment is None:
             raise_api_error(404, "ASSIGNMENT_NOT_FOUND", "Không tìm thấy phân công.")
@@ -342,6 +346,7 @@ def create_subtask(
             select(DocumentDraft)
             .where(DocumentDraft.id == parent_assignment.draft_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if parent_draft is None:
             raise_api_error(404, "DRAFT_NOT_FOUND", "Không tìm thấy bản nháp gốc.")

@@ -1,8 +1,10 @@
 from io import BytesIO
+from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote
 from zipfile import ZipFile
 
+import pytest
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
@@ -409,3 +411,44 @@ def test_deleting_a_template_archives_it_and_hides_it_from_the_library(
     # Idempotent and owner-scoped
     assert client.delete(f"/api/templates/{template['id']}").status_code == 204
     assert client.delete("/api/templates/999999").status_code == 404
+
+
+def test_publish_template_refreshes_locked_state_when_fields_cleared_concurrently(
+    client: TestClient,
+    owner: User,
+    postgres_sessions: sessionmaker[Session],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.templates import lifecycle
+
+    template = upload_template(client)
+    template_id = int(template["id"])
+    reviewed = client.put(
+        f"/api/templates/{template_id}/field-review",
+        json=accepted_review(template["review"]),
+    )
+    assert reviewed.status_code == 200, reviewed.text
+
+    real_validate_fillability = lifecycle._validate_docx_fillability
+
+    def clear_fields_then_validate(*args: Any, **kwargs: Any) -> None:
+        real_validate_fillability(*args, **kwargs)
+        # Simulate another session rejecting all candidates between tx #1 and tx #2.
+        with postgres_sessions.begin() as other_db:
+            row = other_db.get(DocumentTemplate, template_id)
+            assert row is not None and row.extraction_state is not None
+            updated = dict(row.extraction_state)
+            updated["candidates"] = [
+                {**c, "status": "rejected"} for c in updated.get("candidates", [])
+            ]
+            row.extraction_state = updated
+
+    monkeypatch.setattr(lifecycle, "_validate_docx_fillability", clear_fields_then_validate)
+    with postgres_sessions() as db, pytest.raises(lifecycle.TemplatePublishError):
+        lifecycle.publish_template(db, owner.id, template_id, storage=tmp_path / "storage")
+
+    with postgres_sessions() as db:
+        saved = db.get(DocumentTemplate, template_id)
+        assert saved is not None
+        assert saved.status == "draft"

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -327,3 +328,67 @@ def test_create_subtask_validation_auth_and_sibling_assignment_isolation(
     )
     assert ok_res.status_code == 201
     assert ok_res.json()["warnings"] == []
+
+
+def test_create_subtask_refreshes_locked_parent_when_cancelled_after_access_check(
+    workflow_sessions: sessionmaker[Session],
+    workflow_scenario: WorkflowScenario,
+    monkeypatch: Any,
+) -> None:
+    import pytest
+    from fastapi import HTTPException
+
+    from app.modules.tasks import subtasks_service
+
+    real_parent_access = subtasks_service._require_parent_access
+    parent_id = workflow_scenario.parent_assignment_a.id
+    parent_task_id = workflow_scenario.root_task.id
+
+    for model_kind in ("assignment", "task"):
+        with workflow_sessions.begin() as db:
+            parent_row = db.get(TaskAssignment, parent_id)
+            task_row = db.get(Task, parent_task_id)
+            assert parent_row is not None and task_row is not None
+            parent_row.status = "in_progress"
+            task_row.status = "active"
+
+        def parent_access_then_cancel(
+            db: Session,
+            user_id: int,
+            target_parent_id: int,
+            *,
+            require_assignee: bool = False,
+            cancel_kind: str = model_kind,
+        ) -> Any:
+            access = real_parent_access(
+                db, user_id, target_parent_id, require_assignee=require_assignee
+            )
+            # Cancel on another session after the pre-lock read populates the identity map.
+            with workflow_sessions.begin() as other_db:
+                if cancel_kind == "task":
+                    task = other_db.get(Task, parent_task_id)
+                    assert task is not None
+                    task.status = "cancelled"
+                else:
+                    parent = other_db.get(TaskAssignment, target_parent_id)
+                    assert parent is not None
+                    parent.status = "cancelled"
+            return access
+
+        monkeypatch.setattr(subtasks_service, "_require_parent_access", parent_access_then_cancel)
+        request = subtasks_service.CreateSubtaskRequest(
+            workspace_id=workflow_scenario.ws_internal.id,
+            title="Việc con đua hủy",
+            assignee_ids=[workflow_scenario.subtask_assignee.id],
+            editable_template_field_ids=[workflow_scenario.field_editable.id],
+            readonly_template_field_ids=[],
+        )
+        with workflow_sessions() as db, pytest.raises(HTTPException) as exc_info:
+            subtasks_service.create_subtask(
+                db,
+                user_id=workflow_scenario.assignee_a.id,
+                parent_assignment_id=parent_id,
+                request=request,
+            )
+        assert exc_info.value.status_code == 409
+        assert exc_info.value.detail["code"] == "PARENT_ASSIGNMENT_CANCELLED"  # type: ignore[index]

@@ -286,3 +286,60 @@ def test_fills_rich_text_into_empty_or_tab_only_paragraph_without_text_runs() ->
     xml = word_document_text(output)
     assert xml.count("Nội dung cell") == 2
 
+
+def test_strip_word_comments_handles_xml_comments_across_parts() -> None:
+    base = docx_with_body("<w:p><w:r><w:t>{{Nội dung}}</w:t></w:r></w:p>")
+    content_types = (
+        '<?xml version="1.0"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        "<!-- content types comment -->"
+        '<Default Extension="rels" '
+        'ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/word/document.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.'
+        'wordprocessingml.document.main+xml"/>'
+        "</Types>"
+    )
+    rels = (
+        '<?xml version="1.0"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        "<!-- rels comment -->"
+        "</Relationships>"
+    )
+    header = (
+        '<?xml version="1.0"?>'
+        '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<!-- header comment --><w:p/></w:hdr>"
+    )
+    numbering = (
+        '<?xml version="1.0"?>'
+        '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<!-- numbering comment --></w:numbering>"
+    )
+    settings = (
+        '<?xml version="1.0"?>'
+        '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<!-- settings comment --></w:settings>"
+    )
+
+    stream = BytesIO()
+    with ZipFile(BytesIO(base), "r") as reader, ZipFile(stream, "w") as writer:
+        for name in reader.namelist():
+            payload = content_types if name == "[Content_Types].xml" else reader.read(name)
+            writer.writestr(name, payload)
+        writer.writestr("word/_rels/document.xml.rels", rels)
+        writer.writestr("word/header1.xml", header)
+        writer.writestr("word/numbering.xml", numbering)
+        writer.writestr("word/settings.xml", settings)
+    source = stream.getvalue()
+
+    generation = DocxAnalyzer().analyze(source, "nd30-comments.docx")
+    accepted = generation.candidates[0].model_copy(update={"status": CandidateStatus.ACCEPTED})
+    generation.candidates = [accepted]
+
+    filled = DocxFiller().fill(
+        source, generation, FillRequest(values={accepted.id: "Đã điền thành công"})
+    )
+    assert "Đã điền thành công" in word_document_text(filled)
+

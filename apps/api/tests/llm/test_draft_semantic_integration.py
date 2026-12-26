@@ -447,3 +447,60 @@ def test_semantic_check_router_uses_dependency_override(
         app.dependency_overrides.pop(get_semantic_service, None)
         app.dependency_overrides.pop(get_current_user_id, None)
         app.dependency_overrides.pop(get_db, None)
+
+
+def test_run_draft_semantic_check_detects_stale_draft_on_postgres(
+    workflow_sessions: Any,
+    workflow_scenario: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    draft_id = workflow_scenario.assigner_personal_draft.id
+    with workflow_sessions.begin() as db:
+        field = db.get(TemplateField, workflow_scenario.field_hidden.id)
+        assert field is not None
+        field.semantic_criteria = [{"id": "c1", "description": "Rõ nội dung."}]
+        draft = db.get(DocumentDraft, draft_id)
+        assert draft is not None
+        draft.field_values = {
+            **draft.field_values,
+            workflow_scenario.field_hidden.field_key: "Đề xuất triển khai đúng tiến độ.",
+        }
+        draft.last_check_result = None
+
+    def bump_draft_version() -> None:
+        # Advance draft.version on a separate session while LLM runs.
+        with workflow_sessions.begin() as other_db:
+            other_draft = other_db.get(DocumentDraft, draft_id)
+            assert other_draft is not None
+            other_draft.version += 1
+
+    monkeypatch.setattr(
+        drafts_service,
+        "fields_for_template",
+        lambda db, _tid: [
+            field
+            for field in (db.get(TemplateField, workflow_scenario.field_hidden.id),)
+            if field is not None
+        ],
+    )
+    service = SemanticVerificationService(
+        registry=LLMConfigRegistry(),
+        verifier=RecordingVerifier(assert_cb=bump_draft_version),
+        injection_guard=FakeGuard(),
+    )
+
+    with workflow_sessions() as db:
+        result = run_draft_semantic_check(
+            db,
+            owner_id=workflow_scenario.assigner.id,
+            draft_id=draft_id,
+            payload=SemanticCheckRequest(force=True),
+            semantic_service=service,
+        )
+
+    assert result is not None
+    assert result.is_stale is True
+    with workflow_sessions() as db:
+        saved = db.get(DocumentDraft, draft_id)
+        assert saved is not None
+        assert saved.last_check_result is None

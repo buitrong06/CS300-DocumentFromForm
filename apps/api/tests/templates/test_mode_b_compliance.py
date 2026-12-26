@@ -10,6 +10,7 @@ from urllib.parse import quote
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import pytest
 from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -615,3 +616,42 @@ def test_preset_template_cannot_be_normalized(
     assert change.status_code == 409, change.text
     assert _source_ref(postgres_sessions, template_id) == before
     assert created.json()["compliance"] is None
+
+
+def test_normalize_rejects_template_published_before_lock(
+    client: TestClient,
+    owner: User,
+    postgres_sessions: sessionmaker[Session],
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.templates import mode_b_compliance
+
+    with postgres_sessions.begin() as db:
+        preset_id = _preset(db, owner, name="NĐ 30 Đua", core=PRESET_CORE)
+    created = _upload(client, sample_docx(), preset_id)
+    template_id = int(created["id"])
+    before = _source_ref(postgres_sessions, template_id)
+
+    real_normalize = mode_b_compliance.normalize_docx_page_and_font
+
+    def publish_then_normalize(*args: Any, **kwargs: Any) -> bytes:
+        result = real_normalize(*args, **kwargs)
+        # Simulate another session publishing between tx #1 and tx #2.
+        with postgres_sessions.begin() as other_db:
+            target = other_db.get(DocumentTemplate, template_id)
+            assert target is not None
+            target.status = "published"
+        return result
+
+    monkeypatch.setattr(mode_b_compliance, "normalize_docx_page_and_font", publish_then_normalize)
+    with (
+        postgres_sessions() as db,
+        pytest.raises(mode_b_compliance.ModeBComplianceError) as exc_info,
+    ):
+        mode_b_compliance.normalize_uploaded_page_font(
+            db, owner.id, tmp_path / "storage", template_id
+        )
+
+    assert exc_info.value.status_code == 409
+    assert _source_ref(postgres_sessions, template_id) == before

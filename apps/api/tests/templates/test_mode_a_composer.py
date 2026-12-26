@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from io import BytesIO
+from typing import Any
 from zipfile import ZipFile
 
 import pytest
@@ -10,7 +11,7 @@ from docx import Document
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.models import FormattingPreset, User
+from app.core.models import DocumentTemplate, FormattingPreset, User
 from app.core.seed import load_preset_example_yaml
 from app.modules.templates.composition import (
     BlockToggleSpec,
@@ -378,3 +379,63 @@ def test_body_money_field_defaults_to_vnd_unless_explicitly_changed_or_cleared()
     assert cleared.currency is None
     assert BodyFieldItem.model_validate(cleared.model_dump(mode="json")).currency is None
     assert usd.currency == "USD"
+
+
+def test_update_preset_composition_rejects_template_published_before_lock(
+    client: TestClient,
+    owner: User,
+    postgres_sessions: sessionmaker[Session],
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.models import FileArtifact
+    from app.modules.templates import lifecycle
+    from app.modules.templates.lifecycle import UpdatePresetCompositionRequest
+
+    preset_id = _save_preset(postgres_sessions, owner)
+    created = client.post(
+        "/api/templates/from-preset",
+        json={
+            "preset_id": preset_id,
+            "document_type_key": "phu_luc",
+            "name": "Phụ lục đua publish",
+            "org_constants": {},
+        },
+    )
+    assert created.status_code == 201, created.text
+    template_id = int(created.json()["id"])
+    with postgres_sessions() as db:
+        row = db.get(DocumentTemplate, template_id)
+        assert row is not None and row.source_artifact_id is not None
+        artifact = db.get(FileArtifact, row.source_artifact_id)
+        assert artifact is not None
+        original_key = artifact.storage_key
+
+    real_generate = lifecycle.generate_preset_source
+
+    def publish_then_generate(*args: Any, **kwargs: Any) -> Any:
+        result = real_generate(*args, **kwargs)
+        # Simulate another session publishing between tx #1 and tx #2.
+        with postgres_sessions.begin() as other_db:
+            target = other_db.get(DocumentTemplate, template_id)
+            assert target is not None
+            target.status = "published"
+        return result
+
+    monkeypatch.setattr(lifecycle, "generate_preset_source", publish_then_generate)
+    composition = _composition(
+        _section("bang", "DANH SÁCH", _field("ghi_chu", "Ghi chú", "short_text")),
+        heading="muc_la_ma",
+    )
+    request = UpdatePresetCompositionRequest(org_constants={}, composition=composition)
+    with postgres_sessions() as db, pytest.raises(TemplatePublishError, match="Published"):
+        lifecycle.update_preset_composition(
+            db, owner.id, tmp_path / "storage", template_id, request
+        )
+
+    with postgres_sessions() as db:
+        saved = db.get(DocumentTemplate, template_id)
+        assert saved is not None and saved.source_artifact_id is not None
+        saved_artifact = db.get(FileArtifact, saved.source_artifact_id)
+        assert saved_artifact is not None
+        assert saved_artifact.storage_key == original_key
