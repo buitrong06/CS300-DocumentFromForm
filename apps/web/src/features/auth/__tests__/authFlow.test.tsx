@@ -206,6 +206,38 @@ describe("AuthProvider, RequireAuth, LoginPage & SignUpPage", () => {
     });
   });
 
+  it("ends the Firebase session when the server refuses the account", async () => {
+    firebaseMocks.onAuthStateChanged.mockImplementation((_auth, cb: (u: FirebaseUser | null) => void) => {
+      cb(null);
+      return () => {};
+    });
+    firebaseMocks.signInWithEmailAndPassword.mockResolvedValue({ user: {} });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ detail: "An active account is required" }), { status: 403 }),
+    );
+    const fakeAuth = createFakeAuth(null);
+    render(
+      <AuthProvider modeOverride="firebase" firebaseAuthOverride={fakeAuth}>
+        <MemoryRouter initialEntries={["/login"]}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/app/overview" element={<ProtectedProbe />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "alice@example.com" } });
+    fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: "secret123" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Đăng nhập" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("bị khóa");
+    });
+    expect(firebaseMocks.signOut).toHaveBeenCalledExactlyOnceWith(fakeAuth);
+    expect(screen.queryByText(/Protected content/)).toBeNull();
+  });
+
   it("validates SignUpPage password confirmation and provisions account on valid submit", async () => {
     firebaseMocks.onAuthStateChanged.mockImplementation((_auth, cb: (u: FirebaseUser | null) => void) => {
       cb(null);

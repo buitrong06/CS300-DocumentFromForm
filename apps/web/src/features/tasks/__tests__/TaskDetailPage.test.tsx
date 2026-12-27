@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { fireEvent, within } from "@testing-library/react";
 import { act } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +10,14 @@ import { SubmissionsTab } from "../../submissions/SubmissionsTab";
 import { TaskDiscussion } from "../../workspaces/TaskDiscussion";
 import { click, createTestView } from "../../workspaces/__tests__/dom";
 import { TaskDetailPage } from "../TaskDetailPage";
-import { getTaskDetail, getTaskProgress, listWorkspaceMembersForTask } from "../api";
+import {
+  cancelAssignment,
+  cancelTask,
+  getTaskDetail,
+  getTaskProgress,
+  listWorkspaceMembersForTask,
+  reassignAssignment,
+} from "../api";
 
 const authUser = { id: 12 };
 
@@ -81,7 +89,7 @@ beforeEach(() => {
   vi.mocked(listWorkspaceMembersForTask).mockResolvedValue({ items: [], next_cursor: null });
 });
 
-async function openTask(tab: "discussion" | "submissions") {
+async function openTask(tab: "overview" | "discussion" | "submissions") {
   await view.render(
     <MemoryRouter initialEntries={[`/app/tasks/50?tab=${tab}`]}>
       <Routes><Route path="/app/tasks/:taskId" element={<TaskDetailPage />} /></Routes>
@@ -177,5 +185,79 @@ describe("TV2 Task detail tabs", () => {
 
     expect(view.container.textContent).not.toContain("Trao đổi riêng");
     expect(view.container.textContent).not.toContain("Kênh riêng");
+  });
+});
+
+describe("cancelling and reassigning", () => {
+  const dialog = () => within(view.element<HTMLElement>('[role="alertdialog"]'));
+  const confirm = (name: string) => click(dialog().getByRole("button", { name }));
+
+  it("cancels the whole Task only from the Task's own dialog", async () => {
+    await openTask("overview");
+    await click(view.button("Hủy công việc"));
+
+    await confirm("Hủy công việc");
+
+    expect(vi.mocked(cancelTask).mock.calls).toEqual([[50]]);
+    expect(cancelAssignment).not.toHaveBeenCalled();
+    expect(view.container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(getTaskDetail).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels one recipient's Assignment without cancelling the Task", async () => {
+    await openTask("overview");
+    await click(view.button("Hủy phân công"));
+
+    await confirm("Hủy phân công");
+
+    expect(vi.mocked(cancelAssignment).mock.calls).toEqual([[24]]);
+    expect(cancelTask).not.toHaveBeenCalled();
+    expect(getTaskProgress).toHaveBeenCalledTimes(2);
+  });
+
+  it("does nothing when the user keeps the work", async () => {
+    await openTask("overview");
+    await click(view.button("Hủy phân công"));
+
+    await confirm("Giữ lại");
+
+    expect(cancelAssignment).not.toHaveBeenCalled();
+    expect(cancelTask).not.toHaveBeenCalled();
+    expect(view.container.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it("reassigns the chosen Assignment to an active member and reloads", async () => {
+    const member = { role: "member", can_assign: false } as const;
+    vi.mocked(listWorkspaceMembersForTask).mockResolvedValue({
+      items: [
+        { ...member, user_id: 31, display_name: "Lan", is_active: true },
+        { ...member, user_id: 32, display_name: "Đã nghỉ", is_active: false },
+      ],
+      next_cursor: null,
+    });
+    await openTask("overview");
+    await click(view.button("Giao lại"));
+    const picker = view.element<HTMLSelectElement>('[aria-label="Chọn người nhận mới"]');
+    expect([...picker.options].map((option) => option.text)).toEqual(["Chọn thành viên", "Lan"]);
+    expect(view.button("Xác nhận giao lại").disabled).toBe(true);
+
+    fireEvent.change(picker, { target: { value: "31" } });
+    await click(view.button("Xác nhận giao lại"));
+
+    expect(vi.mocked(reassignAssignment).mock.calls).toEqual([[24, 31]]);
+    expect(getTaskProgress).toHaveBeenCalledTimes(2);
+    expect(view.container.querySelector(".tsk-reassign-box")).toBeNull();
+  });
+
+  it("keeps the dialog open and explains a refused cancellation", async () => {
+    vi.mocked(cancelTask).mockRejectedValue(new Error("Công việc đã bị hủy trước đó."));
+    await openTask("overview");
+    await click(view.button("Hủy công việc"));
+
+    await confirm("Hủy công việc");
+
+    expect(view.container.textContent).toContain("Công việc đã bị hủy trước đó.");
+    expect(dialog().getByRole<HTMLButtonElement>("button", { name: "Hủy công việc" }).disabled).toBe(false);
+    expect(getTaskDetail).toHaveBeenCalledTimes(1);
   });
 });
