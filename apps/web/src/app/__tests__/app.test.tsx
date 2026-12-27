@@ -2,7 +2,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
-import { AppRoutes } from "../App";
+import { AppRoutes } from "../routes";
 
 describe("application shell", () => {
   it("renders the shared sidebar for the form pages too", () => {

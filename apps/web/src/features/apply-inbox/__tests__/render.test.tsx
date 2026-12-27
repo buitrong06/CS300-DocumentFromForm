@@ -96,7 +96,7 @@ describe("InboxPage and ApplyTab shells", () => {
   });
 
   it("renders the Apply tab loading shell", () => {
-    const html = renderToString(<ApplyTab taskId={9} />);
+    const html = renderToString(<MemoryRouter><ApplyTab taskId={9} /></MemoryRouter>);
 
     expect(html).toContain("Tích hợp kết quả");
     expect(html).toContain("Đang tải");

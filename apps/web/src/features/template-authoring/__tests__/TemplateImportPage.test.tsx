@@ -121,6 +121,20 @@ describe("TemplateImportPage", () => {
     expect(html).toContain("Nguồn mẫu");
     expect(html).toContain("Cấu hình trường");
     expect(html).toContain("{{tu_khoa}}");
+    expect(html.replaceAll("<!-- -->", "")).toMatch(/href="\/app\/forms"[^>]*>← Thư viện tài liệu/);
+  });
+
+  it("returns from new Template creation to its Workspace Task form when launched there", () => {
+    const html = renderToString(
+      <MemoryRouter initialEntries={[{
+        pathname: "/app/forms/new",
+        state: { backTo: "/app/workspaces/7/tasks/new?templateId=4" },
+      }]}>
+        <TemplateImportPage />
+      </MemoryRouter>,
+    );
+
+    expect(html.replaceAll("<!-- -->", "")).toMatch(/href="\/app\/workspaces\/7\/tasks\/new\?templateId=4"[^>]*>← Giao việc mới/);
   });
 
   it("opens the preset tab with the preset selected in the library", async () => {

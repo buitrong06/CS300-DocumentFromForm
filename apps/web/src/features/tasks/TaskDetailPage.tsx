@@ -15,6 +15,7 @@ import type {
   WorkspaceMemberView,
 } from "../../shared/api/contracts";
 import { ApplyTab } from "../apply-inbox/ApplyTab";
+import { revisionSubmissionHref, submissionLinkState } from "../submissions/assignmentLinks";
 import { SubmissionsTab } from "../submissions/SubmissionsTab";
 import { SubtasksTab } from "../subtasks/SubtasksTab";
 import { TaskDiscussion } from "../workspaces/TaskDiscussion";
@@ -216,7 +217,11 @@ export function TaskDetailPage() {
     backTo: `/app/tasks/${detail.task.id}`,
     backLabel: detail.task.title,
     navSection: currentNavSection,
+    backState: location.state,
   };
+  const revisionHref = detail.capabilities.can_view_submissions && detail.my_assignment
+    ? revisionSubmissionHref(detail.my_assignment)
+    : null;
 
   const roleSummary = (() => {
     const roles: string[] = [];
@@ -279,7 +284,7 @@ export function TaskDetailPage() {
               className="tsk-step-btn"
               onClick={() => switchTab("submissions")}
             >
-              Xem &amp; Duyệt bài nộp
+              Xem bài nộp
             </button>
           )}
           {detail.capabilities.can_apply && (
@@ -412,6 +417,11 @@ export function TaskDetailPage() {
                     <span className="app-status app-status-red">Quá hạn</span>
                   )}
                 </div>
+                {revisionHref && (
+                  <Link className="app-btn app-btn-secondary app-btn-sm" to={revisionHref} state={submissionLinkState(taskReturnState)}>
+                    Xem yêu cầu sửa
+                  </Link>
+                )}
               </div>
               {detail.my_assignment.draft_id !== null &&
                 detail.task.status === "active" &&
@@ -498,7 +508,9 @@ export function TaskDetailPage() {
                                 to={`/app/tasks/${detail.task.id}/submissions/${item.latest_submission_id}`}
                                 state={location.state}
                               >
-                                Duyệt bài nộp
+                                {user?.id === detail.assigner_id && item.status === "submitted" && detail.task.status === "active"
+                                  ? "Duyệt bài nộp"
+                                  : "Xem bài nộp"}
                               </Link>
                             )}
                           {detail.capabilities.can_view_discussion &&

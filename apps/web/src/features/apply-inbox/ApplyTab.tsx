@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 
 import type { EntityId } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
+import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
 import { useDemoMode } from "../../app/demoMode";
+import { readNavBackState, type NavBackState } from "../../app/navigation";
 import { createDraft } from "../document-filling/api";
 import { ApplyTabMock } from "./ApplyTab.mock";
 import { getApplyOptions } from "./api";
@@ -26,34 +29,44 @@ function loadErrorMessage(cause: unknown): string {
 
 /** Owner: TV5 (UC-B06 manual Apply tab inside TaskDetailPage). Nothing is applied automatically. */
 export function ApplyTab({ taskId }: ApplyTabProps) {
-  if (useDemoMode()) return <ApplyTabMock taskId={taskId} />;
+  const demoMode = useDemoMode();
+  const personaRevision = useDevPersonaRevision();
+  if (demoMode) return <ApplyTabMock taskId={taskId} />;
 
-  return <ApplyTabReal taskId={taskId} />;
+  return <ApplyTabReal key={`${taskId}:${personaRevision}`} taskId={taskId} />;
 }
 
 function ApplyTabReal({ taskId }: ApplyTabProps) {
+  const location = useLocation();
+  const [search, setSearch] = useSearchParams();
+  const requestedTarget = Number(search.get("targetDraftId"));
+  const targetDraftId = Number.isSafeInteger(requestedTarget) && requestedTarget > 0 ? requestedTarget : null;
   const [options, setOptions] = useState<ApplyOptions | null>(null);
-  const [targetDraftId, setTargetDraftId] = useState<EntityId | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-
-  const load = useCallback(
-    async (target: EntityId | null) => {
-      setError(null);
-      try {
-        setOptions(await getApplyOptions(taskId, { targetDraftId: target }));
-      } catch (cause) {
-        setError(loadErrorMessage(cause));
-      }
-    },
-    [taskId],
-  );
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    // Load on mount / when the Task or chosen target changes.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load(targetDraftId);
-  }, [load, targetDraftId]);
+    let current = true;
+    async function load() {
+      setError(null);
+      try {
+        const loaded = await getApplyOptions(taskId, { targetDraftId });
+        if (current) setOptions(loaded);
+      } catch (cause) {
+        if (current) setError(loadErrorMessage(cause));
+      }
+    }
+    void load();
+    return () => { current = false; };
+  }, [reload, targetDraftId, taskId]);
+
+  function setTargetDraftId(target: EntityId | null) {
+    const next = new URLSearchParams(search);
+    if (target === null) next.delete("targetDraftId");
+    else next.set("targetDraftId", String(target));
+    setSearch(next, { replace: true, state: location.state });
+  }
 
   async function createPersonalDraft() {
     if (!options) return;
@@ -69,16 +82,29 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
     }
   }
 
-  const target = options?.target_draft ?? null;
+  const target = !error && options && (options.mode === "parent_assignee" || options.target_draft?.id === targetDraftId)
+    ? options.target_draft
+    : null;
+  const returnToApply: NavBackState = {
+    backTo: `${location.pathname}${location.search}${location.hash}`,
+    backLabel: "Về tích hợp kết quả",
+    navSection: readNavBackState(location.state)?.navSection ?? "tasks",
+    backState: location.state,
+  };
 
   return (
     <section className="ai-apply" aria-label="Tích hợp kết quả">
       <h2>Tích hợp kết quả</h2>
 
       {error && (
-        <p className="tsk-alert-notice" role="alert">
-          {error}
-        </p>
+        <div className="tsk-alert-notice" role="alert">
+          <p>{error}</p>
+          {targetDraftId !== null && (
+            <button type="button" className="app-btn app-btn-secondary app-btn-sm" onClick={() => setTargetDraftId(null)}>
+              Chọn lại bản nháp
+            </button>
+          )}
+        </div>
       )}
       {!options && !error && <SkeletonList rows={4} label="Đang tải…" />}
 
@@ -117,6 +143,14 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
         <p className="app-muted">Bản nháp đích: bản nháp của bạn cho công việc này (v{target.version}).</p>
       )}
 
+      {target && (
+        <div className="app-toolbar">
+          <Link className="app-btn app-btn-secondary app-btn-sm" to={`/app/drafts/${target.id}`} state={returnToApply}>
+            Mở bản nháp đích
+          </Link>
+        </div>
+      )}
+
       {options && !target && options.mode === "root_assigner" && (
         <p className="app-muted">Hãy chọn hoặc tạo một bản nháp cá nhân để xem các giá trị có thể áp dụng.</p>
       )}
@@ -132,7 +166,7 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
             key={field.template_field_id}
             field={field}
             target={target}
-            onChanged={() => void load(targetDraftId)}
+            onChanged={() => setReload((count) => count + 1)}
           />
         ))}
     </section>

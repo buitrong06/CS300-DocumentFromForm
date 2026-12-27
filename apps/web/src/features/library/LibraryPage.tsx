@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
 import { FloatingNotification, SkeletonList } from "../../shared/ui";
@@ -10,7 +10,7 @@ import type { TemplateSummary } from "../template-authoring/formGeneration";
 import { LibraryEntryItem, templateStatusLabel, templateStatusTone } from "./LibraryEntryItem";
 import { AddEntryButton, PersonalDocumentsBar } from "./PersonalDocumentsBar";
 import { SortControls } from "./SortControls";
-import { templatePreviewPath } from "./api";
+import { listPendingPersonalImports, templatePreviewPath } from "./api";
 import { DEFAULT_SORT, recordAccess, sortLibraryEntries } from "./librarySort";
 import "./library.css";
 
@@ -35,6 +35,13 @@ export function LibraryPage() {
   const [templateSort, setTemplateSort] = useState(DEFAULT_SORT);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
+  const [importReload, setImportReload] = useState(0);
+  const [personalImports, setPersonalImports] = useState<{
+    personaRevision: number;
+    revision: number;
+    items: TemplateSummary[];
+    failed: boolean;
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -51,6 +58,18 @@ export function LibraryPage() {
       active = false;
     };
   }, [personaRevision]);
+
+  useEffect(() => {
+    const request = new AbortController();
+    void listPendingPersonalImports(request.signal)
+      .then((items) => {
+        if (!request.signal.aborted) setPersonalImports({ personaRevision, revision: importReload, items, failed: false });
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setPersonalImports({ personaRevision, revision: importReload, items: [], failed: true });
+      });
+    return () => request.abort();
+  }, [importReload, personaRevision]);
 
   function startRename(kind: "draft" | "template", id: number, currentTitle: string) {
     setError(null);
@@ -169,6 +188,13 @@ export function LibraryPage() {
     renameTarget?.kind === "draft" ? busyDraftId === renameTarget.id : busyTemplateId === renameTarget?.id;
 
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase("vi");
+  const currentImports = personalImports?.personaRevision === personaRevision && personalImports.revision === importReload
+    ? personalImports
+    : null;
+  const pendingImports = useMemo(
+    () => currentImports?.items.filter((item) => item.name.toLocaleLowerCase("vi").includes(normalizedQuery)) ?? [],
+    [currentImports, normalizedQuery],
+  );
   const searchedTemplates = useMemo(() => {
     if (!templates) return null;
     if (!normalizedQuery) return templates;
@@ -247,7 +273,30 @@ export function LibraryPage() {
         onAddClick={openAddDocumentPicker}
         onRename={(draft) => startRename("draft", draft.id, draft.title)}
         onDelete={(draft) => void handleDeleteDraft(draft)}
-      />
+      >
+        {pendingImports.length > 0 ? (
+          <section className="app-stack" aria-labelledby="lib-pending-imports">
+            <h3 id="lib-pending-imports">Đang chuẩn bị</h3>
+            <ul className="app-row-list">
+              {pendingImports.map((item) => (
+                <li className="app-row-item" key={item.id}>
+                  <span>{item.name}</span>
+                  <Link className="app-btn app-btn-secondary app-btn-sm" to={`/app/forms/${item.id}`} aria-label={`Tiếp tục rà soát ${item.name}`}>
+                    Tiếp tục rà soát
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : currentImports?.failed ? (
+          <div className="app-toolbar" role="alert">
+            <span>Không thể tải tài liệu đang chuẩn bị.</span>
+            <button type="button" className="app-btn app-btn-secondary app-btn-sm" onClick={() => setImportReload((revision) => revision + 1)}>
+              Thử lại
+            </button>
+          </div>
+        ) : null}
+      </PersonalDocumentsBar>
 
       {renameTarget && (
         <form

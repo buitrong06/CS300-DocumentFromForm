@@ -1,4 +1,9 @@
-import { apiDownload } from "../../shared/api/http";
+import { apiDownload, apiJson } from "../../shared/api/http";
+import type { TemplateSummary } from "../template-authoring/formGeneration";
+
+export function listPendingPersonalImports(signal?: AbortSignal): Promise<TemplateSummary[]> {
+  return apiJson<TemplateSummary[]>("/api/templates/personal-imports", { signal });
+}
 
 /** First-page preview endpoints (see apps/api rendering previews). */
 export function templatePreviewPath(templateId: number, refresh = false): string {

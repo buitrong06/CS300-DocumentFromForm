@@ -1,5 +1,34 @@
 export type DraftSaveState = "loading" | "saved" | "unsaved" | "saving" | "error" | "conflict";
 
+export interface DraftFieldConflict {
+  fieldKey: string;
+  serverValue: string | undefined;
+}
+
+export function mergeDraftValues(
+  base: Record<string, string>,
+  local: Record<string, string>,
+  server: Record<string, string>,
+  editableKeys: string[],
+): { values: Record<string, string>; conflicts: DraftFieldConflict[] } {
+  const values = { ...server };
+  const conflicts: DraftFieldConflict[] = [];
+
+  for (const fieldKey of editableKeys) {
+    const baseValue = base[fieldKey] ?? "";
+    const localValue = local[fieldKey] ?? "";
+    const serverValue = server[fieldKey] ?? "";
+    if (localValue === baseValue || localValue === serverValue) continue;
+
+    values[fieldKey] = localValue;
+    if (serverValue !== baseValue) {
+      conflicts.push({ fieldKey, serverValue: server[fieldKey] });
+    }
+  }
+
+  return { values, conflicts };
+}
+
 export function hasUnsavedDraftEdits(
   localValues: Record<string, string>,
   persistedValues: Record<string, string>,

@@ -140,6 +140,20 @@ def list_templates(db: Session, owner_id: int) -> list[TemplateSummary]:
     ]
 
 
+def list_pending_personal_imports(db: Session, owner_id: int) -> list[TemplateSummary]:
+    """Return only the current owner's one-off DOCX imports awaiting their first Draft."""
+    templates = db.scalars(
+        select(DocumentTemplate)
+        .where(
+            DocumentTemplate.owner_id == owner_id,
+            DocumentTemplate.is_one_off.is_(True),
+            DocumentTemplate.status == "draft",
+        )
+        .order_by(DocumentTemplate.created_at.desc(), DocumentTemplate.id.desc())
+    ).all()
+    return [template_summary(template) for template in templates]
+
+
 def template_summary(
     template: DocumentTemplate, *, latest_draft_at: datetime | None = None
 ) -> TemplateSummary:

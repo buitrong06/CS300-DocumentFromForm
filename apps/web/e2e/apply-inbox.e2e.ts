@@ -126,6 +126,42 @@ test.describe("Apply — Parent Assignee", () => {
     await expect(card.getByRole("alert")).toContainText("phải là một số hợp lệ");
     expect(await scalar("select version from document_drafts where id = 1")).toBe("5");
   });
+
+  test("a stale editor keeps a remotely applied value in an untouched field after retrying", async () => {
+    const editor = await page.context().newPage();
+    try {
+      const source = new URL("/app/drafts/1", page.url());
+      await editor.goto(source.href);
+      const budget = editor.getByRole("textbox", { name: /Kinh phí dự kiến/ });
+      await expect(budget).toHaveValue("17500000");
+
+      await page.reload();
+      const card = moneyCard(page);
+      await card.getByLabel(/xác nhận ghi đè/).check();
+      await card.getByRole("button", { name: APPLY_BUTTON }).click();
+      await expect(card.getByRole("status")).toContainText("phiên bản 6");
+
+      const title = editor.getByRole("textbox", { name: /Tên chương trình/ });
+      await title.fill("Chiến dịch MHX đã chỉnh sửa");
+      await editor.getByRole("button", { name: "Lưu ngay" }).click();
+      await editor.getByRole("button", { name: "Tải phiên bản mới" }).click();
+      await expect(title).toHaveValue("Chiến dịch MHX đã chỉnh sửa");
+      await expect(budget).toHaveValue("15000000");
+      await editor.getByRole("button", { name: "Lưu thay đổi của tôi" }).click();
+      await expect(editor.getByText("Đã tự động lưu")).toBeVisible();
+      expect(await scalar("select field_values->>'ten_chuong_trinh' from document_drafts where id = 1"))
+        .toBe("Chiến dịch MHX đã chỉnh sửa");
+      expect(await scalar("select field_values->>'kinh_phi_du_kien' from document_drafts where id = 1"))
+        .toBe("15000000");
+      await page.getByRole("link", { name: "Mở bản nháp đích" }).click();
+      await expect(page).toHaveURL(/\/app\/drafts\/1$/);
+      await expect(page.getByRole("textbox", { name: /Kinh phí dự kiến/ })).toHaveValue("15000000");
+      await page.getByRole("link", { name: /Về tích hợp kết quả/ }).click();
+      await expect(page).toHaveURL(/\/app\/tasks\/1\?tab=apply$/);
+    } finally {
+      await editor.close();
+    }
+  });
 });
 
 test.describe("Apply — Root Assigner and outsiders", () => {
@@ -146,6 +182,12 @@ test.describe("Apply — Root Assigner and outsiders", () => {
     await expect(card.getByRole("status")).toBeVisible();
     expect(await scalar("select field_values->>'kinh_phi_du_kien' from document_drafts where id = 3")).toBe("11000000");
     expect(await scalar("select version from document_drafts where id = 3")).toBe("2");
+    await page.getByRole("link", { name: "Mở bản nháp đích" }).click();
+    await expect(page).toHaveURL(/\/app\/drafts\/3$/);
+    await expect(page.getByRole("textbox", { name: /Kinh phí dự kiến/ })).toHaveValue("11000000");
+    await page.getByRole("link", { name: /Về tích hợp kết quả/ }).click();
+    await expect(page).toHaveURL(/\/app\/tasks\/1\?tab=apply&targetDraftId=3$/);
+    await expect(picker).toHaveValue("3");
     await page.context().close();
   });
 
@@ -253,6 +295,9 @@ test.describe("Workflow regressions", () => {
           ? route.fulfill({ status: 503, json: { detail: "Synthetic save failure" } })
           : route.continue());
         await submit.click();
+        const confirmation = child.getByRole("dialog", { name: "Xác nhận nộp bài" });
+        await expect(confirmation).toContainText("Phạm vi nộp: Kinh phí dự kiến.");
+        await expect(confirmation).not.toContainText("Tên chương trình");
         await amount.fill("13000000", { force: true });
         await child.getByRole("button", { name: "Xác nhận nộp", exact: true }).click();
         await expect(child.getByRole("dialog").getByRole("alert")).toContainText("Không thể lưu bản nháp");
@@ -262,8 +307,33 @@ test.describe("Workflow regressions", () => {
         await child.getByRole("button", { name: "Thử lại", exact: true }).click();
         await expect(child.getByText(/Đã nộp bài thành công/)).toBeVisible();
         expect(submissionRequests).toBe(1);
-        await child.reload();
+        const draftUrl = child.url();
+        const submittedLink = child.getByRole("link", { name: "Xem bài nộp", exact: true });
+        const submittedPath = await submittedLink.getAttribute("href");
+        expect(submittedPath).toMatch(/\/app\/tasks\/\d+\/submissions\/\d+$/);
+        await submittedLink.click();
+        await expect(child).toHaveURL(new URL(submittedPath!, draftUrl).href);
+        await child.getByRole("link", { name: /Về bản nháp/ }).click();
+        await expect(child).toHaveURL(draftUrl);
         await expect(amount).toHaveValue("13000000");
+
+        await parent.goto(new URL(submittedPath!, parent.url()).href);
+        await parent.getByRole("textbox", { name: /Nhận xét/ }).fill("Kiểm tra lại số tiền trước khi nộp.");
+        await parent.getByRole("button", { name: "Yêu cầu chỉnh sửa", exact: true }).click();
+        await expect(parent.getByText("Kiểm tra lại số tiền trước khi nộp.")).toBeVisible();
+
+        await child.goto("/app/tasks?status=revision_needed");
+        const revisionRow = child.getByRole("row").filter({ hasText: "Kiểm thử nộp việc con" });
+        await revisionRow.getByRole("link", { name: "Xem yêu cầu sửa" }).click();
+        await expect(child.getByText("Kiểm tra lại số tiền trước khi nộp.")).toBeVisible();
+        await child.getByRole("link", { name: /Việc của tôi/ }).filter({ hasText: "←" }).click();
+        await expect(child).toHaveURL(/\/app\/tasks\?status=revision_needed$/);
+        await revisionRow.getByRole("link", { name: "Mở bản nháp" }).click();
+        const taskContext = child.getByRole("region", { name: "Thông tin công việc" });
+        await expect(taskContext).toContainText("Kiểm tra lại số tiền trước khi nộp.");
+        await taskContext.getByRole("link", { name: "Xem yêu cầu sửa" }).click();
+        await child.getByRole("link", { name: /Về bản nháp/ }).click();
+        await expect(child).toHaveURL(draftUrl);
       } finally {
         await child.context().close();
       }

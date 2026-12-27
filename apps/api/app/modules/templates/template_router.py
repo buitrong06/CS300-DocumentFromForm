@@ -27,6 +27,7 @@ from app.modules.templates.lifecycle import (
     create_uploaded_template,
     fields_for_template,
     finalize_one_off_personal_draft,
+    list_pending_personal_imports,
     list_templates,
     owned_template,
     publish_template,
@@ -120,6 +121,12 @@ def create_preset_template_draft(
 def list_template_library(owner_id: CurrentUserId, db: Database) -> list[TemplateSummary]:
     with db.begin():
         return list_templates(db, owner_id)
+
+
+@router.get("/personal-imports", response_model=list[TemplateSummary])
+def list_personal_imports(owner_id: CurrentUserId, db: Database) -> list[TemplateSummary]:
+    with db.begin():
+        return list_pending_personal_imports(db, owner_id)
 
 
 @router.get("/mock", response_model=list[TemplateSummary])

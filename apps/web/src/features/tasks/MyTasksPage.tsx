@@ -8,6 +8,7 @@ import type { AssignmentStatus, TaskStatus } from "../../shared/api/contracts";
 import { MockBadge } from "../../shared/demo/MockBadge";
 import { SkeletonList, StatusIndicator } from "../../shared/ui";
 import { useAuth } from "../auth/useAuth";
+import { revisionSubmissionHref, submissionLinkState } from "../submissions/assignmentLinks";
 import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
 import { listWorkspaces } from "../workspaces/api";
 import { listMyAssignments, listWorkspaceTasks } from "./api";
@@ -66,7 +67,7 @@ const DELEGATED_BACK_STATE: NavBackState = {
   navSection: "tasks",
 };
 
-function parseInitialStatus(raw: string | null): "" | AssignmentStatus {
+function parseStatus(raw: string | null): "" | AssignmentStatus {
   if (raw && VALID_ASSIGNMENT_STATUSES.has(raw as AssignmentStatus)) {
     return raw as AssignmentStatus;
   }
@@ -79,6 +80,10 @@ export function MyTasksPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeView: TasksHubView =
     searchParams.get("view") === "delegated" ? "delegated" : "assigned";
+  const assignedBackState = {
+    ...ASSIGNED_BACK_STATE,
+    backTo: searchParams.size ? `/app/tasks?${searchParams}` : "/app/tasks",
+  };
 
   const switchView = (nextView: TasksHubView) => {
     setSearchParams(nextView === "delegated" ? { view: "delegated" } : {});
@@ -112,7 +117,7 @@ export function MyTasksPage() {
           {demoMode && <MockBadge />}
           <Link
             to="/app/tasks/assign"
-            state={activeView === "delegated" ? DELEGATED_BACK_STATE : ASSIGNED_BACK_STATE}
+            state={activeView === "delegated" ? DELEGATED_BACK_STATE : assignedBackState}
             className="app-btn app-btn-primary app-btn-sm tsk-assign-cta"
           >
             <Send20Regular aria-hidden="true" />
@@ -122,10 +127,7 @@ export function MyTasksPage() {
       </div>
 
       {activeView === "assigned" ? (
-        <AssignedToMePanel
-          initialStatus={parseInitialStatus(searchParams.get("status"))}
-          initialOverdue={searchParams.get("overdue") === "1"}
-        />
+        <AssignedToMePanel backState={assignedBackState} />
       ) : (
         <DelegatedByMePanel />
       )}
@@ -133,18 +135,22 @@ export function MyTasksPage() {
   );
 }
 
-function AssignedToMePanel({
-  initialStatus,
-  initialOverdue,
-}: {
-  initialStatus: "" | AssignmentStatus;
-  initialOverdue: boolean;
-}) {
-  const [statusFilter, setStatusFilter] = useState<"" | AssignmentStatus>(initialStatus);
-  const [overdueOnly, setOverdueOnly] = useState(initialOverdue);
+function AssignedToMePanel({ backState }: { backState: NavBackState }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const statusFilter = parseStatus(searchParams.get("status"));
+  const overdueOnly = searchParams.get("overdue") === "1";
   const [searchText, setSearchText] = useState("");
   const [sortField, setSortField] = useState<SortField>("assigned_at");
   const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
+
+  function setFilters(status: "" | AssignmentStatus, overdue: boolean) {
+    const next = new URLSearchParams(searchParams);
+    if (status) next.set("status", status);
+    else next.delete("status");
+    if (overdue) next.set("overdue", "1");
+    else next.delete("overdue");
+    if (next.toString() !== searchParams.toString()) setSearchParams(next);
+  }
 
   const load = useCallback(
     (cursor: string | null, signal: AbortSignal) =>
@@ -174,6 +180,7 @@ function AssignedToMePanel({
   const displayedItems = useMemo(() => {
     const query = searchText.trim().toLowerCase();
     const matches = items.filter((item) => {
+      if (statusFilter && item.assignment.status !== statusFilter) return false;
       if (overdueOnly && !item.assignment.overdue) return false;
       if (!query) return true;
       return (
@@ -196,7 +203,7 @@ function AssignedToMePanel({
       }
       return sortOrder === "asc" ? cmp : -cmp;
     });
-  }, [items, searchText, sortField, sortOrder, overdueOnly]);
+  }, [items, searchText, sortField, sortOrder, overdueOnly, statusFilter]);
 
   const pageItems = displayedItems.slice(list.page.start, list.page.end);
   const hasRows = pageItems.length > 0;
@@ -211,7 +218,7 @@ function AssignedToMePanel({
             className="app-input"
             aria-label="Lọc theo trạng thái"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as "" | AssignmentStatus)}
+            onChange={(e) => setFilters(parseStatus(e.target.value), overdueOnly)}
           >
             {STATUS_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -228,11 +235,14 @@ function AssignedToMePanel({
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
           />
-          {searchText && (
+          {(searchText || statusFilter || overdueOnly) && (
             <button
               type="button"
               className="app-btn app-btn-ghost app-btn-sm"
-              onClick={() => setSearchText("")}
+              onClick={() => {
+                setSearchText("");
+                setFilters("", false);
+              }}
             >
               Xóa lọc
             </button>
@@ -241,7 +251,7 @@ function AssignedToMePanel({
             <input
               type="checkbox"
               checked={overdueOnly}
-              onChange={(e) => setOverdueOnly(e.target.checked)}
+              onChange={(e) => setFilters(statusFilter, e.target.checked)}
             />
             <span>Chỉ quá hạn</span>
           </label>
@@ -324,6 +334,7 @@ function AssignedToMePanel({
             </thead>
             <tbody>
               {pageItems.map(({ task, assignment }) => {
+                const revisionHref = revisionSubmissionHref(assignment);
                 const isCancelled =
                   assignment.status === "cancelled" || task.status === "cancelled";
                 const isActionable =
@@ -334,7 +345,7 @@ function AssignedToMePanel({
                       <div className="tsk-title-cell">
                         <Link
                           to={`/app/tasks/${task.id}`}
-                          state={ASSIGNED_BACK_STATE}
+                          state={backState}
                           className="app-row-title"
                         >
                           {task.title}
@@ -370,18 +381,23 @@ function AssignedToMePanel({
                     </td>
                     <td>
                       <div className="tsk-row-actions">
+                        {revisionHref && (
+                          <Link to={revisionHref} state={submissionLinkState(backState)} className="app-btn app-btn-secondary app-btn-sm">
+                            Xem yêu cầu sửa
+                          </Link>
+                        )}
                         {!isCancelled && assignment.draft_id !== null ? (
                           <>
                             <Link
                               to={`/app/drafts/${assignment.draft_id}`}
-                              state={ASSIGNED_BACK_STATE}
+                              state={backState}
                               className={`app-btn ${isActionable ? "app-btn-primary" : "app-btn-secondary"} app-btn-sm`}
                             >
                               Mở bản nháp
                             </Link>
                             <Link
                               to={`/app/tasks/${task.id}`}
-                              state={ASSIGNED_BACK_STATE}
+                              state={backState}
                               className="app-btn app-btn-ghost app-btn-sm"
                             >
                               Chi tiết
@@ -390,7 +406,7 @@ function AssignedToMePanel({
                         ) : (
                           <Link
                             to={`/app/tasks/${task.id}`}
-                            state={ASSIGNED_BACK_STATE}
+                            state={backState}
                             className="app-btn app-btn-secondary app-btn-sm"
                           >
                             Chi tiết

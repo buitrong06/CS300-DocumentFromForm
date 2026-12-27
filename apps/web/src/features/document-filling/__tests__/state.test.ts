@@ -5,6 +5,7 @@ import {
   hasUnsavedDraftEdits,
   isRealEdit,
   isRetryableSaveStatus,
+  mergeDraftValues,
   previewRefreshDelayMs,
   saveRetryDelayMs,
 } from "../state";
@@ -40,6 +41,27 @@ describe("autosave retry (UC-A06 A3)", () => {
 
   it("backs off exponentially up to thirty seconds", () => {
     expect([1, 2, 3, 10].map(saveRetryDelayMs)).toEqual([2000, 4000, 8000, 30000]);
+  });
+});
+
+describe("three-way Draft merge", () => {
+  it("preserves changes from both sides, including clearing a field and converging on the same value", () => {
+    expect(mergeDraftValues(
+      { remote: "old", local: "old", both: "old", cleared: "old", readonly: "old" },
+      { remote: "old", local: "typed", both: "same", cleared: "", readonly: "stale" },
+      { remote: "applied", local: "old", both: "same", cleared: "old", readonly: "new" },
+      ["remote", "local", "both", "cleared"],
+    )).toEqual({
+      values: { remote: "applied", local: "typed", both: "same", cleared: "", readonly: "new" },
+      conflicts: [],
+    });
+  });
+
+  it("distinguishes a remote deletion from a divergent local edit", () => {
+    expect(mergeDraftValues({ purpose: "old" }, { purpose: "typed" }, {}, ["purpose"])).toEqual({
+      values: { purpose: "typed" },
+      conflicts: [{ fieldKey: "purpose", serverValue: undefined }],
+    });
   });
 });
 

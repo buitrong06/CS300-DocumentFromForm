@@ -1,26 +1,61 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useBlocker, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { readNavBackState } from "../../app/navigation";
+import { readNavBackState, type NavBackState } from "../../app/navigation";
 import { PageHeader } from "../../app/PageHeader";
 import { apiDownload, ApiError } from "../../shared/api/http";
 import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
 import { SkeletonForm, SkeletonPreview } from "../../shared/ui";
 import { SubmitAssignmentAction } from "../submissions/SubmitAssignmentAction";
+import { submissionLinkState } from "../submissions/assignmentLinks";
 import { exportDraft, getDraft, requestPreview, runSemanticCheck, saveDraft } from "./api";
 import { DraftFieldInput } from "./components/DraftFieldInput";
+import { RichTextField } from "./components/RichTextField";
 import {
   canExportPersistedDraft,
   hasUnsavedDraftEdits,
   isRealEdit,
   isRetryableSaveStatus,
+  mergeDraftValues,
   previewRefreshDelayMs,
   saveRetryDelayMs,
   type DraftSaveState,
+  type DraftFieldConflict,
 } from "./state";
-import type { DraftEditor, RenderSnapshot, SemanticCheckResult } from "./types";
+import type { DraftEditor, DraftField, RenderSnapshot, SemanticCheckResult } from "./types";
+import { useDraftTaskContext } from "./useDraftTaskContext";
 
 type SaveState = DraftSaveState;
+type DraftConflict = { stage: "reload" | "loading" } | { stage: "review"; fields: DraftFieldConflict[] };
+
+function editableFieldKeys(editor: DraftEditor): string[] {
+  return editor.assignment_context
+    ? editor.assignment_context.field_access
+        .filter((item) => item.access_mode === "editable")
+        .map((item) => item.field_key)
+    : editor.fields.map((field) => field.field_key);
+}
+
+function canSaveConflict(conflict: DraftConflict | null): boolean {
+  return conflict === null || (conflict.stage === "review" && conflict.fields.length === 0);
+}
+
+function DraftConflictValue({ field, side, value }: { field: DraftField; side: "local" | "server"; value?: string }) {
+  if (!value) return <p>(Trống)</p>;
+  if (field.field_type === "long_text") {
+    return (
+      <RichTextField
+        id={`conflict-${field.id}-${side}`}
+        label={side === "local" ? "Chỉnh sửa của bạn" : "Phiên bản mới đã lưu"}
+        value={value}
+        disabled
+        showToolbar={false}
+        onChange={() => {}}
+      />
+    );
+  }
+  return <p>{field.choice_options.find((option) => option.value === value)?.label ?? value}</p>;
+}
 
 function downloadBlob(blob: Blob, filename: string | null, fallback: string): void {
   const url = URL.createObjectURL(blob);
@@ -68,8 +103,13 @@ export function DraftEditorPage() {
   const [activeFieldKey, setActiveFieldKey] = useState<string | null>(focusedFieldKey);
   const scrolledFieldRef = useRef<string | null>(null);
   const [editor, setEditor] = useState<DraftEditor | null>(null);
+  const [submissionRevision, setSubmissionRevision] = useState(0);
+  const taskContext = useDraftTaskContext(editor?.assignment_context, editor?.draft.id, personaRevision, submissionRevision);
   const [values, setValues] = useState<Record<string, string>>({});
   const [saveState, setSaveState] = useState<SaveState>("loading");
+  const [conflict, setConflict] = useState<DraftConflict | null>(null);
+  const [leaveAfterSave, setLeaveAfterSave] = useState(false);
+  const leaveDialogRef = useRef<HTMLDialogElement>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [preview, setPreview] = useState<RenderSnapshot | null>(null);
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
@@ -82,6 +122,8 @@ export function DraftEditorPage() {
   const [semanticError, setSemanticError] = useState<string | null>(null);
   const editorRef = useRef<DraftEditor | null>(null);
   const valuesRef = useRef<Record<string, string>>({});
+  const baseValuesRef = useRef<Record<string, string>>({});
+  const loadSequence = useRef(0);
   const saveInFlight = useRef(false);
   const dirtyRef = useRef(false);
   const failedSaves = useRef(0);
@@ -106,28 +148,52 @@ export function DraftEditorPage() {
     setValues(next);
   }, []);
 
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    currentLocation.pathname !== nextLocation.pathname &&
+    (dirtyRef.current || saveInFlight.current || conflict !== null),
+  );
+  const navigationBlocked = blocker.state === "blocked";
+
+  useEffect(() => {
+    const dialog = leaveDialogRef.current;
+    if (!dialog || !navigationBlocked) return;
+    dialog.showModal();
+    return () => { if (dialog.open) dialog.close(); };
+  }, [navigationBlocked]);
+
   const loadDraft = useCallback(
-    async (preserveLocalEdits = false): Promise<void> => {
+    async (mode: "load" | "conflict" | "refresh" = "load"): Promise<void> => {
       if (!draftId || !Number.isInteger(Number(draftId))) {
         setMessage("Mã Bản nháp không hợp lệ.");
         return;
       }
-      if (!preserveLocalEdits && editorRef.current === null) setSaveState("loading");
+      if (saveInFlight.current && mode !== "load") return;
+      const sequence = ++loadSequence.current;
+      if (mode === "conflict") setConflict({ stage: "loading" });
+      if (mode === "load" && editorRef.current === null) setSaveState("loading");
       try {
         const loaded = await getDraft(Number(draftId));
+        if (sequence !== loadSequence.current) return;
+        if (mode === "refresh" && (
+          saveInFlight.current || loaded.draft.version < (editorRef.current?.draft.version ?? 0)
+        )) return;
+        const server = loaded.draft.field_values;
+        const merged = mode === "load"
+          ? { values: server, conflicts: [] }
+          : mergeDraftValues(baseValuesRef.current, valuesRef.current, server, editableFieldKeys(loaded));
+        const dirty = hasUnsavedDraftEdits(merged.values, server);
+        const requiresReview = merged.conflicts.length > 0 || (mode === "conflict" && dirty);
         assignEditor(loaded);
-        if (!preserveLocalEdits) {
-          dirtyRef.current = false;
-          assignValues(loaded.draft.field_values);
-          setSaveState("saved");
-          setMessage(null);
-        } else {
-          dirtyRef.current = true;
-          setSaveState("conflict");
-          setMessage("Đã tải phiên bản mới. Chỉnh sửa cục bộ chưa bị ghi đè; hãy xem lại rồi lưu có chủ ý.");
-        }
+        baseValuesRef.current = server;
+        dirtyRef.current = dirty;
+        assignValues(merged.values);
+        setConflict(requiresReview ? { stage: "review", fields: merged.conflicts } : null);
+        setSaveState(requiresReview ? "conflict" : dirty ? "unsaved" : "saved");
+        setMessage(requiresReview ? "Đã tải phiên bản mới. Hãy xem lại thay đổi trước khi lưu." : null);
       } catch (error) {
-        setSaveState("error");
+        if (sequence !== loadSequence.current) return;
+        if (mode === "conflict") setConflict({ stage: "reload" });
+        setSaveState(mode === "conflict" ? "conflict" : "error");
         setMessage(errorMessage(error));
       }
     },
@@ -136,15 +202,19 @@ export function DraftEditorPage() {
 
   const saveCurrent = useCallback(async (): Promise<number | null> => {
     const current = editorRef.current;
-    if (!current || saveInFlight.current) return null;
-    if (!dirtyRef.current) return current.draft.version;
-    const rawSnapshot = { ...valuesRef.current };
-    const ctx = current.assignment_context;
-    const snapshot = ctx
+    if (!current || saveInFlight.current || !canSaveConflict(conflict)) return null;
+    if (!dirtyRef.current) {
+      if (conflict) {
+        setConflict(null);
+        setSaveState("saved");
+        setMessage(null);
+      }
+      return current.draft.version;
+    }
+    const rawSnapshot = valuesRef.current;
+    const snapshot = current.assignment_context
       ? Object.fromEntries(
-          ctx.field_access
-            .filter((item) => item.access_mode === "editable")
-            .map((item) => [item.field_key, rawSnapshot[item.field_key] ?? ""]),
+          editableFieldKeys(current).map((fieldKey) => [fieldKey, rawSnapshot[fieldKey] ?? ""]),
         )
       : rawSnapshot;
     saveInFlight.current = true;
@@ -155,35 +225,43 @@ export function DraftEditorPage() {
         expected_version: current.draft.version,
         field_values: snapshot,
       });
+      if (editorRef.current !== current) return null;
+      const server = saved.draft.field_values;
+      const merged = mergeDraftValues(rawSnapshot, valuesRef.current, server, editableFieldKeys(saved));
+      const dirty = hasUnsavedDraftEdits(merged.values, server);
       assignEditor(saved);
+      baseValuesRef.current = server;
       failedSaves.current = 0;
-      if (!hasUnsavedDraftEdits(valuesRef.current, rawSnapshot)) {
-        dirtyRef.current = false;
-        assignValues(saved.draft.field_values);
-        setSaveState("saved");
-      } else {
-        dirtyRef.current = true;
-        setSaveState("unsaved");
-      }
-      setMessage(null);
+      dirtyRef.current = dirty;
+      assignValues(merged.values);
+      setConflict(merged.conflicts.length ? { stage: "review", fields: merged.conflicts } : null);
+      setSaveState(merged.conflicts.length ? "conflict" : dirty ? "unsaved" : "saved");
+      setMessage(merged.conflicts.length ? "Hãy đối chiếu các trường đã thay đổi trước khi lưu lại." : null);
       return saved.draft.version;
     } catch (error) {
+      if (editorRef.current !== current) return null;
       const status = error instanceof ApiError ? error.status : null;
-      if (status !== 409 && isRetryableSaveStatus(status)) {
+      if (status === 409) {
+        setConflict({ stage: "reload" });
+      } else if (!conflict && isRetryableSaveStatus(status)) {
         failedSaves.current += 1;
         setRetryDelay(saveRetryDelayMs(failedSaves.current));
       }
-      setSaveState(status === 409 ? "conflict" : "error");
+      setSaveState(status === 409 || conflict ? "conflict" : "error");
       setMessage(errorMessage(error));
       return null;
     } finally {
       saveInFlight.current = false;
     }
-  }, [assignEditor, assignValues]);
+  }, [assignEditor, assignValues, conflict]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadDraft(), 0);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      loadSequence.current += 1;
+      editorRef.current = null;
+    };
   }, [loadDraft, personaRevision]);
 
   useEffect(() => {
@@ -199,17 +277,24 @@ export function DraftEditorPage() {
   }, [backState?.navSection, editor?.assignment_context, location.state, navigate]);
 
   useEffect(() => {
-    if (!editor || !dirtyRef.current || saveState === "error" || saveState === "conflict") return;
+    if (!editor || !dirtyRef.current || navigationBlocked || saveState !== "unsaved") return;
     const timer = window.setTimeout(() => void saveCurrent(), 750);
     return () => window.clearTimeout(timer);
-  }, [editor, saveCurrent, saveState, values]);
+  }, [editor, navigationBlocked, saveCurrent, saveState, values]);
 
   // UC-A06 A3: keep local edits and retry transient autosave failures with backoff.
   useEffect(() => {
-    if (saveState !== "error" || retryDelay === null) return;
+    if (navigationBlocked || saveState !== "error" || retryDelay === null) return;
     const timer = window.setTimeout(() => void saveCurrent(), retryDelay);
     return () => window.clearTimeout(timer);
-  }, [retryDelay, saveCurrent, saveState]);
+  }, [navigationBlocked, retryDelay, saveCurrent, saveState]);
+
+  useEffect(() => {
+    if (blocker.state === "blocked" && leaveAfterSave && saveState === "saved" && !dirtyRef.current) {
+      leaveDialogRef.current?.close();
+      blocker.proceed();
+    }
+  }, [blocker, leaveAfterSave, saveState]);
 
   const focusDraftField = useCallback((fieldKey: string) => {
     const targetField = editorRef.current?.fields.find((item) => item.field_key === fieldKey);
@@ -236,7 +321,10 @@ export function DraftEditorPage() {
 
   useEffect(() => {
     const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
-      if (dirtyRef.current) event.preventDefault();
+      if (dirtyRef.current || saveInFlight.current) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
     };
     window.addEventListener("beforeunload", warnBeforeLeaving);
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
@@ -324,12 +412,46 @@ export function DraftEditorPage() {
   const updateValue = useCallback(
     (fieldKey: string, value: string): void => {
       if (!isRealEdit(valuesRef.current, fieldKey, value)) return;
-      dirtyRef.current = true;
-      assignValues({ ...valuesRef.current, [fieldKey]: value });
-      setSaveState("unsaved");
+      const next = { ...valuesRef.current, [fieldKey]: value };
+      if (value === "" && baseValuesRef.current[fieldKey] === undefined) delete next[fieldKey];
+      dirtyRef.current = hasUnsavedDraftEdits(next, baseValuesRef.current);
+      assignValues(next);
+      if (!conflict && !saveInFlight.current) setSaveState(dirtyRef.current ? "unsaved" : "saved");
     },
-    [assignValues],
+    [assignValues, conflict],
   );
+
+  function resolveFieldConflict(field: DraftFieldConflict, useServerValue: boolean) {
+    if (conflict?.stage !== "review") return;
+    const next = { ...valuesRef.current };
+    if (useServerValue) {
+      if (field.serverValue === undefined) delete next[field.fieldKey];
+      else next[field.fieldKey] = field.serverValue;
+    }
+    const remaining = conflict.fields.filter((item) => item.fieldKey !== field.fieldKey);
+    dirtyRef.current = hasUnsavedDraftEdits(next, baseValuesRef.current);
+    assignValues(next);
+    if (!dirtyRef.current && remaining.length === 0) {
+      setConflict(null);
+      setSaveState("saved");
+      setMessage(null);
+    } else {
+      setConflict({ stage: "review", fields: remaining });
+    }
+  }
+
+  function stayOnDraft() {
+    if (blocker.state !== "blocked") return;
+    leaveDialogRef.current?.close();
+    setLeaveAfterSave(false);
+    blocker.reset();
+  }
+
+  function leaveDraft() {
+    if (blocker.state !== "blocked") return;
+    leaveDialogRef.current?.close();
+    blocker.proceed();
+  }
 
   async function downloadExport(format: "docx" | "pdf", purpose: "draft_export" | "final_export"): Promise<void> {
     if (!editor) return;
@@ -436,13 +558,24 @@ export function DraftEditorPage() {
     (assignmentContext ? `Công việc #${assignmentContext.task_id}` : "Thư viện biểu mẫu");
   const showTaskContextLink =
     assignmentContext !== null && resolvedBackTo !== `/app/tasks/${assignmentContext.task_id}`;
+  const draftReturn: NavBackState = {
+    backTo: `${location.pathname}${location.search}${location.hash}`,
+    backLabel: "Về bản nháp",
+    navSection: backState?.navSection ?? "tasks",
+    backState: location.state,
+  };
+  const editableKeys = new Set(editableFieldKeys(editor));
+  const submitScope = assignmentContext && taskContext?.detail.task.kind !== "task"
+    ? editor.fields.filter((field) => editableKeys.has(field.field_key)).map((field) => field.label).join(", ")
+    : undefined;
+  const conflictPreventsSave = !canSaveConflict(conflict);
 
   return (
     <>
       <PageHeader
         title={editor.draft.title}
         back={
-          <Link className="app-back" to={resolvedBackTo}>
+          <Link className="app-back" to={resolvedBackTo} state={backState?.backState}>
             ← {resolvedBackLabel}
           </Link>
         }
@@ -471,7 +604,7 @@ export function DraftEditorPage() {
               type="button"
               className="doc-secondary"
               onClick={() => void saveCurrent()}
-              disabled={saveState === "saving"}
+              disabled={saveState === "saving" || conflictPreventsSave}
             >
               Lưu ngay
             </button>
@@ -492,13 +625,14 @@ export function DraftEditorPage() {
             )}
             {assignmentContext && (
               <SubmitAssignmentAction
+                key={`${personaRevision}:${assignmentContext.assignment_id}`}
                 assignmentId={assignmentContext.assignment_id}
                 draftVersion={editor.draft.version}
                 canSubmit={assignmentContext.can_submit}
-                submitAllowed={editor.validation.gate.submit_allowed}
-                disabledReason={submitBlockedReason}
+                submitAllowed={!conflict && editor.validation.gate.submit_allowed}
+                disabledReason={conflict ? "Hãy xử lý xung đột và lưu bản nháp trước khi nộp." : submitBlockedReason}
                 onBeforeSubmit={async () => {
-                  if (saveState === "conflict") {
+                  if (conflict) {
                     throw new Error("Hãy xử lý xung đột và lưu bản nháp trước khi nộp.");
                   }
                   const version = await saveCurrent();
@@ -507,7 +641,12 @@ export function DraftEditorPage() {
                   }
                   return version;
                 }}
-                onSubmitted={() => void loadDraft()}
+                scopeDescription={submitScope}
+                draftReturn={draftReturn}
+                onSubmitted={() => {
+                  setSubmissionRevision((revision) => revision + 1);
+                  void loadDraft("refresh");
+                }}
               />
             )}
           </div>
@@ -526,6 +665,76 @@ export function DraftEditorPage() {
         }
       />
 
+      {taskContext && (taskContext.detail.instructions || taskContext.detail.task.due_at || taskContext.revision) && (
+        <section className="doc-message doc-task-context" aria-label="Thông tin công việc">
+          {taskContext.detail.task.due_at && (
+            <p><strong>Hạn hoàn thành</strong> {new Date(taskContext.detail.task.due_at).toLocaleString("vi-VN")}</p>
+          )}
+          {taskContext.detail.instructions && <p><strong>Hướng dẫn</strong> {taskContext.detail.instructions}</p>}
+          {taskContext.revision && (
+            <div>
+              <strong>Yêu cầu sửa</strong>
+              {taskContext.revision.review?.feedback && <p>{taskContext.revision.review.feedback}</p>}
+              <Link
+                className="app-btn app-btn-secondary app-btn-sm"
+                to={`/app/tasks/${taskContext.detail.task.id}/submissions/${taskContext.revision.submission.id}`}
+                state={submissionLinkState(draftReturn)}
+              >
+                Xem yêu cầu sửa
+              </Link>
+            </div>
+          )}
+        </section>
+      )}
+
+      {blocker.state === "blocked" && (
+        <dialog
+          ref={leaveDialogRef}
+          className="doc-leave-dialog"
+          aria-labelledby="doc-leave-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            stayOnDraft();
+          }}
+        >
+          <h2 id="doc-leave-title">Rời bản nháp?</h2>
+          <p aria-live="polite">
+            {saveState === "saving" ? "Bản nháp đang được lưu."
+              : conflictPreventsSave ? "Hãy ở lại để xử lý xung đột trước khi lưu."
+              : saveState === "error" ? "Chưa lưu được bản nháp. Bạn có thể thử lại hoặc ở lại để tiếp tục."
+              : saveState === "saved" ? "Các thay đổi đã được lưu."
+              : "Bạn có thay đổi chưa lưu trong bản nháp này."}
+          </p>
+          <div className="doc-leave-actions">
+            <button type="button" className="doc-secondary" onClick={stayOnDraft}>
+              Ở lại
+            </button>
+            {saveState !== "saved" && (
+              <button type="button" className="doc-secondary" disabled={saveState === "saving"} onClick={leaveDraft}>
+                Rời đi và bỏ thay đổi
+              </button>
+            )}
+            <button
+              type="button"
+              className="doc-primary"
+              disabled={saveState === "saving" || conflictPreventsSave}
+              onClick={() => {
+                if (saveState === "saved") {
+                  leaveDraft();
+                } else {
+                  setLeaveAfterSave(true);
+                  void saveCurrent().then((version) => {
+                    if (version === null || dirtyRef.current) setLeaveAfterSave(false);
+                  });
+                }
+              }}
+            >
+              {saveState === "saved" ? "Rời đi" : "Lưu và rời đi"}
+            </button>
+          </div>
+        </dialog>
+      )}
+
       {message && (
         <section
           className="doc-message doc-message-action"
@@ -540,15 +749,15 @@ export function DraftEditorPage() {
               Thử lưu lại
             </button>
           )}
-          {saveState === "conflict" && (
-            <>
-              <button type="button" onClick={() => void loadDraft(true)}>
-                Tải phiên bản mới
-              </button>
-              <button type="button" onClick={() => void saveCurrent()}>
-                Lưu thay đổi của tôi
-              </button>
-            </>
+          {conflict && conflict.stage !== "review" && (
+            <button type="button" disabled={conflict.stage === "loading"} onClick={() => void loadDraft("conflict")}>
+              {conflict.stage === "loading" ? "Đang tải phiên bản mới…" : "Tải phiên bản mới"}
+            </button>
+          )}
+          {conflict?.stage === "review" && (
+            <button type="button" disabled={conflictPreventsSave || saveState === "saving"} onClick={() => void saveCurrent()}>
+              Lưu thay đổi của tôi
+            </button>
           )}
         </section>
       )}
@@ -564,17 +773,43 @@ export function DraftEditorPage() {
             </span>
           </div>
           <div className="doc-draft-fields">
-            {editor.fields.map((field) => (
-              <DraftFieldInput
-                key={field.id}
-                field={field}
-                value={values[field.field_key] ?? ""}
-                findings={displayFindings.filter((finding) => finding.field_key === field.field_key)}
-                disabled={readonlyKeys.has(field.field_key)}
-                highlighted={activeFieldKey === field.field_key}
-                onChange={(value) => updateValue(field.field_key, value)}
-              />
-            ))}
+            {editor.fields.map((field) => {
+              const fieldConflict = conflict?.stage === "review"
+                ? conflict.fields.find((item) => item.fieldKey === field.field_key)
+                : undefined;
+              const value = values[field.field_key] ?? "";
+              return (
+                <div className="doc-draft-field-group" key={field.id}>
+                  <DraftFieldInput
+                    field={field}
+                    value={value}
+                    findings={displayFindings.filter((finding) => finding.field_key === field.field_key)}
+                    disabled={readonlyKeys.has(field.field_key)}
+                    highlighted={activeFieldKey === field.field_key}
+                    onChange={(next) => updateValue(field.field_key, next)}
+                  />
+                  {fieldConflict && (
+                    <fieldset className="doc-field-conflict">
+                      <legend>Chọn giá trị cho {field.label}</legend>
+                      <div>
+                        <strong>Chỉnh sửa của bạn</strong>
+                        <DraftConflictValue field={field} side="local" value={value} />
+                        <button type="button" className="doc-secondary" onClick={() => resolveFieldConflict(fieldConflict, false)}>
+                          Giữ chỉnh sửa của tôi
+                        </button>
+                      </div>
+                      <div>
+                        <strong>Phiên bản mới đã lưu</strong>
+                        <DraftConflictValue field={field} side="server" value={fieldConflict.serverValue} />
+                        <button type="button" className="doc-secondary" onClick={() => resolveFieldConflict(fieldConflict, true)}>
+                          Dùng giá trị đã lưu
+                        </button>
+                      </div>
+                    </fieldset>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </section>
 

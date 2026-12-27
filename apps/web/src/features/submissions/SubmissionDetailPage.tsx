@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import type { RenderFormat, ReviewDecision, SubmissionDetail } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
 import { fetchSubmissionDetail } from "./api";
+import { readSubmissionBack } from "./assignmentLinks";
 import {
   exportSubmission,
   openSubmissionPreview,
@@ -20,6 +21,7 @@ import { SubmissionDetailPageMock } from "./SubmissionDetailPage.mock";
 export function SubmissionDetailPage() {
   const { taskId, submissionId } = useParams();
   const location = useLocation();
+  const back = readSubmissionBack(location.state);
   const parsedTaskId = Number(taskId);
   const parsedSubmissionId = Number(submissionId);
   const validParams =
@@ -150,10 +152,10 @@ export function SubmissionDetailPage() {
       <nav className="app-breadcrumb-bar" aria-label="Đường dẫn điều hướng">
         <Link
           className="app-back"
-          to={`/app/tasks/${parsedTaskId}?tab=submissions`}
-          state={location.state}
+          to={back?.backTo ?? `/app/tasks/${parsedTaskId}?tab=submissions`}
+          state={back ? back.backState : location.state}
         >
-          ← Quay lại danh sách bài nộp
+          ← {back?.backLabel ?? "Quay lại danh sách bài nộp"}
         </Link>
         <span className="app-breadcrumb-trail">
           <Link to={`/app/tasks/${parsedTaskId}`} state={location.state}>

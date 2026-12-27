@@ -15,6 +15,7 @@ import {
 import type { TemplateDraft, TemplateSummary } from "../../template-authoring/formGeneration";
 import { click, createTestView, typeText } from "../../workspaces/__tests__/dom";
 import { LibraryPage } from "../LibraryPage";
+import { listPendingPersonalImports } from "../api";
 
 vi.mock("../../document-filling/api", () => ({
   deleteDraft: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock("../../template-authoring/api", () => ({
 }));
 
 vi.mock("../api", () => ({
+  listPendingPersonalImports: vi.fn(),
   templatePreviewPath: (id: number) => `/api/templates/${id}/preview`,
   draftPreviewPath: (id: number) => `/api/drafts/${id}/preview`,
   fetchPreviewBlob: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
@@ -60,6 +62,7 @@ describe("LibraryPage", () => {
   const view = createTestView();
 
   beforeEach(() => {
+    vi.mocked(listPendingPersonalImports).mockResolvedValue([]);
     vi.mocked(listTemplates).mockResolvedValue([sampleTemplate]);
     vi.mocked(listDrafts).mockResolvedValue([sampleDraft]);
     vi.mocked(renameDraft).mockReset();
@@ -102,6 +105,18 @@ describe("LibraryPage", () => {
     expect(forms.textContent).toContain("Mẫu biểu");
     expect(forms.querySelector(".lib-forms-grid")).not.toBeNull();
     expect(forms.textContent).toContain("Tờ trình cơ quan");
+  });
+
+  it("keeps DOCX imports awaiting review in the personal section rather than the Templates grid", async () => {
+    vi.mocked(listPendingPersonalImports).mockResolvedValue([
+      { ...sampleTemplate, id: 19, name: "Đơn cá nhân đang nhập", status: "draft", source_type: "uploaded_docx", published_at: null },
+    ]);
+    await renderLibrary();
+
+    const personal = view.element('[aria-labelledby="lib-personal-heading"]');
+    const resume = personal.querySelector<HTMLAnchorElement>('a[aria-label="Tiếp tục rà soát Đơn cá nhân đang nhập"]');
+    expect(resume?.getAttribute("href")).toBe("/app/forms/19");
+    expect(view.element('[aria-labelledby="lib-forms-heading"]').textContent).not.toContain("Đơn cá nhân đang nhập");
   });
 
   it("puts the add-document entry first in each list and opens the DOCX picker", async () => {

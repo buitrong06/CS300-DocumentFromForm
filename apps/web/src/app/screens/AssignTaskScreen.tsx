@@ -5,6 +5,7 @@ import { listWorkspaces } from '../../features/workspaces/api';
 import { initialOf } from '../../features/workspaces/components/initialOf';
 import { roleChip, roleLabel } from '../../features/workspaces/components/labels';
 import { usePagedList } from '../../features/workspaces/usePagedList';
+import { withTaskTemplate } from '../../features/tasks/templateNavigation';
 import { SkeletonList } from '../../shared/ui';
 import { readNavBackState, type NavBackState } from '../navigation';
 
@@ -13,21 +14,27 @@ export function AssignTaskScreen() {
   const backState = readNavBackState(location.state);
   const backTo = backState?.backTo ?? '/app/tasks';
   const backLabel = backState?.backLabel ?? 'Việc của tôi';
+  const templateId = new URLSearchParams(location.search).get('templateId');
+  const taskFormPath = (workspaceId: number) => {
+    const path = `/app/workspaces/${workspaceId}/tasks/new`;
+    return templateId ? withTaskTemplate(path, templateId) : path;
+  };
 
   const workspaces = usePagedList(listWorkspaces);
   const eligible =
     workspaces.page?.items.filter((workspace) => workspace.capabilities.can_assign) ?? [];
 
   const forwardState: NavBackState = {
-    backTo: '/app/tasks/assign',
+    backTo: `/app/tasks/assign${location.search}${location.hash}`,
     backLabel: 'Chọn không gian giao việc',
     navSection: backState?.navSection ?? 'tasks',
+    backState: location.state,
   };
 
   return (
     <div className="tsk-page">
       <nav className="app-breadcrumb-bar" aria-label="Đường dẫn điều hướng">
-        <Link className="app-back" to={backTo}>
+        <Link className="app-back" to={backTo} state={backState?.backState}>
           ← {backLabel}
         </Link>
         <span className="app-breadcrumb-trail">
@@ -69,8 +76,9 @@ export function AssignTaskScreen() {
         {workspaces.page && eligible.length === 0 && !workspaces.page.next_cursor && (
           <div className="tsk-empty-card">
             <p style={{ margin: '0 0 10px' }}>
-              Bạn chưa có quyền giao việc trong không gian làm việc nào (cần vai trò Quản trị viên
-              hoặc được bật quyền giao việc).
+              {workspaces.page.items.length === 0
+                ? 'Bạn chưa có không gian làm việc. Hãy tạo không gian và thêm thành viên để giao việc.'
+                : 'Bạn chưa có quyền giao việc trong các không gian làm việc hiện có. Hãy liên hệ quản trị viên không gian.'}
             </p>
             <Link to="/app/workspaces" className="app-btn app-btn-primary app-btn-sm">
               <Desk20Regular aria-hidden="true" /> Quản lý không gian làm việc
@@ -88,7 +96,7 @@ export function AssignTaskScreen() {
                   <div>
                     <Link
                       className="app-row-title"
-                      to={`/app/workspaces/${workspace.id}/tasks/new`}
+                      to={taskFormPath(workspace.id)}
                       state={forwardState}
                     >
                       {workspace.name}
@@ -104,7 +112,7 @@ export function AssignTaskScreen() {
                   </span>
                   <Link
                     className="app-btn app-btn-primary app-btn-sm"
-                    to={`/app/workspaces/${workspace.id}/tasks/new`}
+                    to={taskFormPath(workspace.id)}
                     state={forwardState}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                   >

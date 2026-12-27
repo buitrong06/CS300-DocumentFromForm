@@ -1,5 +1,5 @@
 import { ChevronLeft20Regular, ChevronRight20Regular } from "@fluentui/react-icons";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import type { DraftSummary } from "../document-filling/types";
@@ -14,6 +14,7 @@ export interface PersonalDocumentsBarProps {
   onDelete: (draft: DraftSummary) => void;
   onAddClick: () => void;
   busyDraftId: number | null;
+  children?: ReactNode;
 }
 
 /**
@@ -28,6 +29,7 @@ export function PersonalDocumentsBar({
   onDelete,
   onAddClick,
   busyDraftId,
+  children,
 }: PersonalDocumentsBarProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [fadeLeft, setFadeLeft] = useState(false);
@@ -199,11 +201,12 @@ export function PersonalDocumentsBar({
           </div>
         </div>
       )}
-      {drafts?.length === 0 && (
+      {drafts?.length === 0 && !children && (
         <p className="lib-empty-hint">
           Chưa có tài liệu cá nhân nào. Chọn <strong>Thêm tài liệu</strong> để bắt đầu.
         </p>
       )}
+      {children}
     </section>
   );
 }

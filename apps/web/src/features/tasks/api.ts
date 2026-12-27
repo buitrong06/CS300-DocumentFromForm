@@ -61,8 +61,8 @@ export function listMyAssignments(
   );
 }
 
-export function getTaskDetail(taskId: EntityId): Promise<TaskDetail> {
-  return apiJson<TaskDetail>(demoPath(`/api/tasks/${taskId}`));
+export function getTaskDetail(taskId: EntityId, signal?: AbortSignal): Promise<TaskDetail> {
+  return apiJson<TaskDetail>(demoPath(`/api/tasks/${taskId}`), signal ? { signal } : undefined);
 }
 
 export function listWorkspaceTasks(

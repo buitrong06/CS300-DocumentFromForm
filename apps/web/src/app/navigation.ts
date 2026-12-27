@@ -49,6 +49,7 @@ export interface NavBackState {
   backTo?: string;
   backLabel?: string;
   navSection?: SidebarNavItem['id'];
+  backState?: unknown;
 }
 
 export function readNavBackState(state: unknown): NavBackState | null {
@@ -61,7 +62,7 @@ export function readNavBackState(state: unknown): NavBackState | null {
       ? (candidate.navSection as SidebarNavItem['id'])
       : undefined;
   if (!backTo && !backLabel && !navSection) return null;
-  return { backTo, backLabel, navSection };
+  return { backTo, backLabel, navSection, backState: candidate.backState };
 }
 
 export const SIDEBAR_NAV_GROUPS: Array<{ id: SidebarNavGroup; label: string }> = [

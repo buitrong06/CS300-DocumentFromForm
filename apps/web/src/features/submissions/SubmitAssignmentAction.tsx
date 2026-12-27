@@ -1,7 +1,10 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
-import type { EntityId } from "../../shared/api/contracts";
+import type { NavBackState } from "../../app/navigation";
+import type { EntityId, SubmissionSnapshot } from "../../shared/api/contracts";
 import type { SubmissionCreateResponse } from "./api";
+import { submissionLinkState } from "./assignmentLinks";
 import { confirmSubmit, type ConfirmSubmitResult } from "./submitAssignment";
 import "./SubmitAssignmentAction.css";
 
@@ -19,6 +22,7 @@ export interface SubmitAssignmentActionProps {
   scopeDescription?: string;
   /** Shown near the disabled Submit button when validation/gate blocks submission. */
   disabledReason?: string | null;
+  draftReturn?: NavBackState;
 }
 
 type Failure = Extract<ConfirmSubmitResult, { ok: false }>;
@@ -34,13 +38,14 @@ export function SubmitAssignmentAction({
   onReloadRequired,
   scopeDescription,
   disabledReason,
+  draftReturn,
 }: SubmitAssignmentActionProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const [publicCode, setPublicCode] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState<SubmissionSnapshot | null>(null);
 
-  if (!canSubmit) return null;
+  if (!canSubmit && !submitted) return null;
 
   async function handleConfirm() {
     if (pending) return;
@@ -55,7 +60,7 @@ export function SubmitAssignmentAction({
     setPending(false);
     if (result.ok) {
       setDialogOpen(false);
-      setPublicCode(result.response.submission.public_code);
+      setSubmitted(result.response.submission);
       return;
     }
     setFailure(result);
@@ -70,24 +75,36 @@ export function SubmitAssignmentAction({
 
   return (
     <div className="submit-action" data-assignment-id={assignmentId} data-draft-version={draftVersion}>
-      <button
+      {canSubmit && <button
         type="button"
         className="doc-primary"
         disabled={!submitAllowed}
         title={!submitAllowed && disabledReason ? disabledReason : undefined}
         onClick={() => {
-          setPublicCode(null);
+          setSubmitted(null);
           setDialogOpen(true);
         }}
       >
         Nộp bài
-      </button>
+      </button>}
 
-      {publicCode ? (
-        <p className="submit-status" role="status">
-          Đã nộp bài thành công ({publicCode}).
-        </p>
-      ) : null}
+      {submitted && (
+        <div className="submit-status">
+          <p role="status">Đã nộp bài thành công ({submitted.public_code}).</p>
+          <div className="app-toolbar">
+            <Link
+              className="app-btn app-btn-secondary app-btn-sm"
+              to={`/app/tasks/${submitted.task_id}/submissions/${submitted.id}`}
+              state={draftReturn && submissionLinkState(draftReturn)}
+            >
+              Xem bài nộp
+            </Link>
+            <Link className="app-btn app-btn-ghost app-btn-sm" to={`/app/tasks/${submitted.task_id}`}>
+              Về công việc
+            </Link>
+          </div>
+        </div>
+      )}
 
       {dialogOpen ? (
         <div className="submit-backdrop">

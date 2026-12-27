@@ -15,6 +15,10 @@
   font-weight: 600;
 }
 
+.submit-status p {
+  margin: 0 0 4px;
+}
+
 .submit-blocked-reason {
   font-size: 13px;
   color: #b91c1c;

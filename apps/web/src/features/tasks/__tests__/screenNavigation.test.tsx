@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
 import { Sidebar } from "../../../app/Sidebar";
@@ -25,13 +25,10 @@ describe("back to the fixed parent", () => {
   });
 
   it("offers the same back link while the draft editor is loading", () => {
-    const html = renderToString(
-      <MemoryRouter initialEntries={["/drafts/42"]}>
-        <Routes>
-          <Route path="/drafts/:draftId" element={<DraftEditorPage />} />
-        </Routes>
-      </MemoryRouter>,
-    );
+    const router = createMemoryRouter([
+      { path: "/drafts/:draftId", element: <DraftEditorPage /> },
+    ], { initialEntries: ["/drafts/42"] });
+    const html = renderToString(<RouterProvider router={router} />);
 
     expect(html).toContain("Đang tải Bản nháp…");
     expect(html).toContain("ui-skeleton-preview");

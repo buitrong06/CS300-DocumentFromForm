@@ -30,12 +30,14 @@ export function RichTextField({
   label,
   value,
   disabled,
+  showToolbar = true,
   onChange,
 }: {
   id: string;
   label?: string;
   value: string;
   disabled: boolean;
+  showToolbar?: boolean;
   onChange: (value: string) => void;
 }) {
   const editor = useEditor({
@@ -55,7 +57,7 @@ export function RichTextField({
 
   useEffect(() => {
     if (!editor) return;
-    editor.setEditable(!disabled);
+    editor.setEditable(!disabled, false);
     const next = initialContent(value);
     if (JSON.stringify(editor.getJSON()) !== JSON.stringify(next)) {
       editor.commands.setContent(next, { emitUpdate: false });
@@ -66,7 +68,7 @@ export function RichTextField({
 
   return (
     <div className={disabled ? "doc-rich-editor disabled" : "doc-rich-editor"}>
-      <div className="doc-rich-toolbar" aria-label="Định dạng tối thiểu">
+      {showToolbar && <div className="doc-rich-toolbar" aria-label="Định dạng tối thiểu">
         <button
           type="button"
           disabled={disabled}
@@ -107,7 +109,7 @@ export function RichTextField({
         >
           1. Danh sách
         </button>
-      </div>
+      </div>}
       <EditorContent editor={editor} />
     </div>
   );

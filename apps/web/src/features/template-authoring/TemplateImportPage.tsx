@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
+import { readNavBackState } from "../../app/navigation";
 import { PageHeader } from "../../app/PageHeader";
 import { FloatingNotification, SkeletonPreview } from "../../shared/ui";
 import { createDraft } from "../document-filling/api";
 import { DraftFieldInput } from "../document-filling/components/DraftFieldInput";
 import { PresetPreview } from "../presets/PresetPreview";
+import { withTaskTemplate } from "../tasks/templateNavigation";
 import { BindingPicker } from "./components/BindingPicker";
 import { FieldEditor } from "./components/FieldEditor";
 import { FieldReviewActions } from "./components/FieldReviewActions";
@@ -126,7 +128,7 @@ const AUTHORING_STEPS = [
   { id: 3, label: "Xuất bản" },
 ] as const;
 
-function AuthoringStepper({ current }: { current: 1 | 2 | 3 }) {
+function AuthoringStepper({ current, oneOff = false }: { current: 1 | 2 | 3; oneOff?: boolean }) {
   return (
     <ol className="doc-stepper" aria-label="Tiến trình tạo Mẫu biểu">
       {AUTHORING_STEPS.map((step) => (
@@ -138,7 +140,7 @@ function AuthoringStepper({ current }: { current: 1 | 2 | 3 }) {
           aria-current={step.id === current ? "step" : undefined}
         >
           <span className="doc-stepper-index">{step.id}</span>
-          <span>{step.label}</span>
+          <span>{oneOff && step.id === 3 ? "Điền tài liệu" : step.label}</span>
         </li>
       ))}
     </ol>
@@ -148,6 +150,10 @@ function AuthoringStepper({ current }: { current: 1 | 2 | 3 }) {
 export function TemplateImportPage() {
   const { templateId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const backState = readNavBackState(location.state);
+  const taskBackTo = backState?.backTo?.match(/^\/app\/workspaces\/[1-9]\d*\/tasks\/new(?:[?#].*)?$/)?.[0];
+  const backTo = taskBackTo ?? "/app/forms";
   const [searchParams] = useSearchParams();
   const initialPreset = !templateId ? searchParams.get("preset") : null;
   const fileInput = useRef<HTMLInputElement>(null);
@@ -567,7 +573,7 @@ export function TemplateImportPage() {
       const presetId = uploadPresetId ? Number(uploadPresetId) : undefined;
       const created = await uploadTemplate(file, presetId ? { presetId } : undefined);
       // The route remounts per Template id and loads it there.
-      navigate(`/app/forms/${created.id}`, { replace: true });
+      navigate(`/app/forms/${created.id}`, { replace: true, state: taskBackTo ? backState : undefined });
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -689,7 +695,7 @@ export function TemplateImportPage() {
           : {}),
       });
       // The route remounts per Template id and loads it there.
-      navigate(`/app/forms/${created.id}`, { replace: true });
+      navigate(`/app/forms/${created.id}`, { replace: true, state: taskBackTo ? backState : undefined });
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -797,7 +803,7 @@ export function TemplateImportPage() {
         return;
       }
     }
-    navigate("/app/forms");
+    navigate(backTo, { state: taskBackTo ? backState?.backState : undefined });
   }
 
   async function openTestMode(): Promise<void> {
@@ -920,14 +926,15 @@ export function TemplateImportPage() {
         <PageHeader
           title="Tạo Mẫu biểu"
           back={
-            <button
-              type="button"
-              className="app-back doc-save-back"
-              disabled={busy}
-              onClick={() => void saveAndBackToLibrary()}
+            <Link
+              className="app-back"
+              to={backTo}
+              state={taskBackTo ? backState?.backState : undefined}
+              aria-disabled={busy || undefined}
+              onClick={(event) => { if (busy) event.preventDefault(); }}
             >
-              ← Lưu và quay lại thư viện
-            </button>
+              ← {taskBackTo ? "Giao việc mới" : "Thư viện tài liệu"}
+            </Link>
           }
         />
         <section className="doc-create doc-create-source">
@@ -1201,7 +1208,7 @@ export function TemplateImportPage() {
         template.source_type === "preset" && composition ? "doc-page is-composer" : "doc-page"
       }
     >
-      <AuthoringStepper current={template.status === "published" ? 3 : 2} />
+      <AuthoringStepper current={template.status === "published" ? 3 : 2} oneOff={template.is_one_off} />
       <PageHeader
         title={template.name}
         back={
@@ -1211,7 +1218,7 @@ export function TemplateImportPage() {
             disabled={busy}
             onClick={() => void saveAndBackToLibrary()}
           >
-            ← Lưu và quay lại thư viện
+            ← {taskBackTo ? "Lưu và quay lại giao việc" : "Lưu và quay lại thư viện"}
           </button>
         }
         sub={
@@ -1298,6 +1305,17 @@ export function TemplateImportPage() {
             )}
             {template.status === "published" && !template.is_one_off && (
               <>
+                <Link
+                  className="doc-secondary"
+                  to={withTaskTemplate(taskBackTo ?? "/app/tasks/assign", template.id)}
+                  state={taskBackTo ? backState?.backState : {
+                    backTo: `/app/forms/${template.id}`,
+                    backLabel: "Mẫu biểu",
+                    navSection: "forms",
+                  }}
+                >
+                  {taskBackTo ? "Quay lại giao việc với mẫu này" : "Giao việc từ mẫu này"}
+                </Link>
                 <input
                   aria-label="Tên Bản nháp"
                   placeholder="Nhập tên Bản nháp…"

@@ -18,12 +18,13 @@ import { listNotifications } from '../../features/apply-inbox/api';
 import { eventLabel } from '../../features/apply-inbox/eventLabels';
 import { useAuth } from '../../features/auth/useAuth';
 import { listDrafts } from '../../features/document-filling/api';
+import { revisionSubmissionHref, submissionLinkState } from '../../features/submissions/assignmentLinks';
 import type { DraftSummary } from '../../features/document-filling/types';
 import { listMyAssignments } from '../../features/tasks/api';
 import type { MyAssignmentItem } from '../../features/tasks/types';
 import { listWorkspaces } from '../../features/workspaces/api';
 import { initialOf } from '../../features/workspaces/components/initialOf';
-import type { AssignmentStatus, NotificationView, WorkspaceView } from '../../shared/api/contracts';
+import type { AssignmentStatus, NotificationView, Page, WorkspaceView } from '../../shared/api/contracts';
 import { useDevPersonaRevision } from '../../shared/api/useDevPersonaRevision';
 import { SkeletonList, StatusIndicator } from '../../shared/ui';
 import type { NavBackState } from '../navigation';
@@ -45,6 +46,13 @@ const ACTIVE_QUEUE_STATUSES = new Set<AssignmentStatus>([
   'revision_needed',
   'submitted',
 ]);
+const ASSIGNMENT_LIMIT = 50;
+
+interface AssignmentLoad {
+  personaRevision: number;
+  page: Page<MyAssignmentItem> | null;
+  status: 'loading' | 'ready' | 'error';
+}
 
 const OVERVIEW_BACK_STATE: NavBackState = {
   backTo: '/app/overview',
@@ -83,7 +91,9 @@ function workspaceRoleTag(ws: WorkspaceView): string {
 export function OverviewScreen() {
   const { user } = useAuth();
   const personaRevision = useDevPersonaRevision();
-  const [assignments, setAssignments] = useState<MyAssignmentItem[]>([]);
+  const [assignmentLoad, setAssignmentLoad] = useState<AssignmentLoad | null>(null);
+  const [assignmentRetry, setAssignmentRetry] = useState(0);
+  const [dashboardRetry, setDashboardRetry] = useState(0);
   const [notifications, setNotifications] = useState<NotificationView[]>([]);
   const [workspaces, setWorkspaces] = useState<WorkspaceView[]>([]);
   const [totalWorkspaces, setTotalWorkspaces] = useState(0);
@@ -92,19 +102,48 @@ export function OverviewScreen() {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
 
-  const loadDashboard = useCallback(async () => {
+  useEffect(() => {
+    const request = new AbortController();
+    const timer = window.setTimeout(() => {
+      setAssignmentLoad((previous) => ({
+        personaRevision,
+        page: previous?.personaRevision === personaRevision ? previous.page : null,
+        status: 'loading',
+      }));
+      void listMyAssignments({ limit: ASSIGNMENT_LIMIT }, request.signal)
+        .then((page) => {
+          if (request.signal.aborted) return;
+          setAssignmentLoad({
+            personaRevision,
+            page: { ...page, items: prioritizeAssignments(page.items) },
+            status: 'ready',
+          });
+        })
+        .catch(() => {
+          if (request.signal.aborted) return;
+          setAssignmentLoad((previous) => ({
+            personaRevision,
+            page: previous?.personaRevision === personaRevision ? previous.page : null,
+            status: 'error',
+          }));
+        });
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      request.abort();
+    };
+  }, [assignmentRetry, personaRevision]);
+
+  const loadDashboard = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
     setLoadFailed(false);
-    const [asgnRes, notifRes, wsRes, draftRes] = await Promise.allSettled([
-      listMyAssignments({ limit: 50 }),
+    const [notifRes, wsRes, draftRes] = await Promise.allSettled([
       listNotifications({ limit: 4 }),
       listWorkspaces(null),
       listDrafts(),
     ]);
 
-    if (asgnRes.status === 'fulfilled') {
-      setAssignments(prioritizeAssignments(asgnRes.value.items));
-    }
+    if (signal.aborted) return;
     if (notifRes.status === 'fulfilled') {
       setNotifications(notifRes.value.items);
     }
@@ -118,7 +157,6 @@ export function OverviewScreen() {
     }
 
     const allFailed =
-      asgnRes.status === 'rejected' &&
       notifRes.status === 'rejected' &&
       wsRes.status === 'rejected' &&
       draftRes.status === 'rejected';
@@ -127,17 +165,27 @@ export function OverviewScreen() {
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void loadDashboard(), 0);
-    return () => window.clearTimeout(timer);
-  }, [loadDashboard, personaRevision]);
+    const request = new AbortController();
+    const timer = window.setTimeout(() => void loadDashboard(request.signal), 0);
+    return () => {
+      window.clearTimeout(timer);
+      request.abort();
+    };
+  }, [dashboardRetry, loadDashboard, personaRevision]);
+
+  const currentAssignmentLoad = assignmentLoad?.personaRevision === personaRevision ? assignmentLoad : null;
+  const assignmentPage = currentAssignmentLoad?.page ?? null;
+  const assignmentLoading = !currentAssignmentLoad || currentAssignmentLoad.status === 'loading';
+  const assignmentError = currentAssignmentLoad?.status === 'error';
+  const assignments = assignmentPage?.items ?? [];
+  const hasMoreAssignments = Boolean(assignmentPage?.next_cursor);
 
   const pendingCount = assignments.filter((item) =>
     ACTIONABLE_STATUSES.has(item.assignment.status),
   ).length;
   const overdueCount = assignments.filter((item) => item.assignment.overdue).length;
-  const urgentCount = assignments.filter(
-    (item) => item.assignment.overdue || item.assignment.status === 'revision_needed',
-  ).length;
+  const revisionCount = assignments.filter((item) => item.assignment.status === 'revision_needed').length;
+  const hasUrgentAssignments = overdueCount > 0 || revisionCount > 0;
 
   const queueItems = assignments.filter(
     (item) =>
@@ -146,17 +194,20 @@ export function OverviewScreen() {
   const hiddenHistoricalCount = assignments.length - queueItems.length;
 
   const greetingName = user?.display_name?.trim() || 'bạn';
+  const canShowEmptyQueue = currentAssignmentLoad?.status === 'ready' && !hasMoreAssignments;
   const bannerTone =
-    !loading && urgentCount > 0 ? ' is-urgent' : !loading && pendingCount > 0 ? ' is-active' : '';
+    !assignmentError && hasUrgentAssignments ? ' is-urgent' : !assignmentError && pendingCount > 0 ? ' is-active' : '';
 
   return (
     <div className="ov-root">
       <section className={`ov-banner${bannerTone}`} aria-label="Tóm tắt công việc hôm nay">
         <div className="ov-banner-copy">
           <div className="ov-eyebrow">
-            {loading
-              ? 'ĐANG TẢI TỔNG QUAN'
-              : urgentCount > 0
+            {assignmentLoading
+              ? 'ĐANG TẢI CÔNG VIỆC'
+              : assignmentError
+                ? 'CÔNG VIỆC CHƯA CẬP NHẬT'
+                : hasUrgentAssignments
                 ? 'CẦN ƯU TIÊN XỬ LÝ'
                 : pendingCount > 0
                   ? 'HÀNG CHỜ HÔM NAY'
@@ -164,19 +215,23 @@ export function OverviewScreen() {
           </div>
           <h2 className="ov-headline">Xin chào, {greetingName}</h2>
           <p className="ov-summary">
-            {loading
-              ? 'Đang tổng hợp công việc và bản nháp của bạn…'
-              : overdueCount > 0
-                ? `Bạn có ${pendingCount} việc cần xử lý, trong đó ${overdueCount} việc đã quá hạn.`
-                : pendingCount > 0
-                  ? `Bạn có ${pendingCount} việc được giao đang chờ hoàn thành.`
-                  : 'Không có việc quá hạn hay tồn đọng. Bạn có thể tạo biểu mẫu mới hoặc kiểm tra thông báo.'}
+            {assignmentLoading
+              ? 'Đang tải danh sách công việc của bạn…'
+              : assignmentError
+                ? 'Chưa cập nhật được công việc. Bạn có thể thử lại ở hàng chờ.'
+                : hasMoreAssignments
+                  ? 'Tổng quan hiển thị một phần công việc. Mở Việc của tôi để xem đầy đủ.'
+                  : hasUrgentAssignments
+                    ? `Bạn có ${overdueCount} việc quá hạn và ${revisionCount} việc cần sửa.`
+                    : pendingCount > 0
+                      ? `Bạn có ${pendingCount} việc được giao đang chờ hoàn thành.`
+                      : 'Không có việc quá hạn hay tồn đọng. Bạn có thể tạo biểu mẫu mới hoặc kiểm tra thông báo.'}
           </p>
         </div>
         <div className="ov-banner-actions">
           <Link
             to="/app/forms/new"
-            className={`app-btn ${!loading && pendingCount === 0 ? 'app-btn-primary' : 'app-btn-secondary'} ov-action-btn`}
+            className={`app-btn ${canShowEmptyQueue && pendingCount === 0 && !hasUrgentAssignments ? 'app-btn-primary' : 'app-btn-secondary'} ov-action-btn`}
           >
             <DocumentAdd20Regular aria-hidden="true" />
             <span>Tạo biểu mẫu mới</span>
@@ -196,7 +251,7 @@ export function OverviewScreen() {
         </div>
       </section>
 
-      <section className="ov-kpi-grid" aria-label="Số liệu nhanh">
+      <section className="ov-kpi-grid" aria-label="Số liệu nhanh" aria-describedby={hasMoreAssignments || assignmentError ? 'ov-assignment-kpi-note' : undefined}>
         <Link to="/app/tasks" className="ov-kpi-card ov-kpi-card--primary">
           <div className="ov-kpi-top">
             <span className="ov-kpi-icon ov-kpi-icon--info" aria-hidden="true">
@@ -204,25 +259,39 @@ export function OverviewScreen() {
             </span>
             <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
           </div>
-          <div className="ov-kpi-value">{pendingCount}</div>
+          <div className="ov-kpi-value">{assignmentPage ? pendingCount : '—'}</div>
           <div className="ov-kpi-label">Việc cần xử lý</div>
         </Link>
 
         <Link
           to="/app/tasks?overdue=1"
-          className={`ov-kpi-card${urgentCount > 0 ? ' ov-kpi-card--danger' : ''}`}
+          className={`ov-kpi-card${overdueCount > 0 ? ' ov-kpi-card--danger' : ''}`}
         >
           <div className="ov-kpi-top">
             <span
-              className={`ov-kpi-icon ${urgentCount > 0 ? 'ov-kpi-icon--danger' : 'ov-kpi-icon--neutral'}`}
+              className={`ov-kpi-icon ${overdueCount > 0 ? 'ov-kpi-icon--danger' : 'ov-kpi-icon--neutral'}`}
               aria-hidden="true"
             >
               <AlertUrgent20Regular />
             </span>
             <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
           </div>
-          <div className={`ov-kpi-value${urgentCount > 0 ? ' is-danger' : ''}`}>{urgentCount}</div>
-          <div className="ov-kpi-label">Quá hạn / Cần sửa</div>
+          <div className={`ov-kpi-value${overdueCount > 0 ? ' is-danger' : ''}`}>{assignmentPage ? overdueCount : '—'}</div>
+          <div className="ov-kpi-label">Quá hạn</div>
+        </Link>
+
+        <Link
+          to="/app/tasks?status=revision_needed"
+          className={`ov-kpi-card${revisionCount > 0 ? ' ov-kpi-card--danger' : ''}`}
+        >
+          <div className="ov-kpi-top">
+            <span className={`ov-kpi-icon ${revisionCount > 0 ? 'ov-kpi-icon--danger' : 'ov-kpi-icon--neutral'}`} aria-hidden="true">
+              <DocumentEdit20Regular />
+            </span>
+            <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
+          </div>
+          <div className={`ov-kpi-value${revisionCount > 0 ? ' is-danger' : ''}`}>{assignmentPage ? revisionCount : '—'}</div>
+          <div className="ov-kpi-label">Cần sửa</div>
         </Link>
 
         <Link to="/app/forms" className="ov-kpi-card">
@@ -247,15 +316,24 @@ export function OverviewScreen() {
           <div className="ov-kpi-label">Không gian hoạt động</div>
         </Link>
       </section>
+      {(hasMoreAssignments || assignmentError) && (
+        <p className="ov-summary" id="ov-assignment-kpi-note">
+          {assignmentError && (assignmentPage ? 'Đang hiển thị số liệu công việc từ lần tải trước. ' : 'Chưa có số liệu công việc. ')}
+          {hasMoreAssignments && `Số liệu công việc tính trên ${assignments.length} mục đã tải. Còn trang tiếp theo trong Việc của tôi.`}
+        </p>
+      )}
 
       {loadFailed && (
         <div className="ov-panel" role="alert">
           <div className="ov-empty">
-            <p>Không tải được dữ liệu tổng quan từ máy chủ.</p>
+            <p>Không tải được thông báo, bản nháp và không gian làm việc.</p>
             <button
               type="button"
               className="app-btn app-btn-secondary"
-              onClick={() => void loadDashboard()}
+              onClick={() => {
+                setDashboardRetry((count) => count + 1);
+                if (!assignmentError) setAssignmentRetry((count) => count + 1);
+              }}
             >
               Thử lại
             </button>
@@ -280,8 +358,26 @@ export function OverviewScreen() {
             </Link>
           </div>
 
-          {loading && assignments.length === 0 ? (
+          {assignmentError && (
+            <div className="ov-empty" role="alert">
+              <p>Chưa tải được công việc của bạn.{assignmentPage ? ' Số liệu đang hiển thị là từ lần tải trước.' : ''}</p>
+              <button
+                type="button"
+                className="app-btn app-btn-secondary app-btn-sm"
+                onClick={() => setAssignmentRetry((count) => count + 1)}
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
+          {assignmentLoading && assignments.length === 0 ? (
             <SkeletonList rows={4} label="Đang tải danh sách công việc…" />
+          ) : queueItems.length === 0 && (assignmentError || assignmentLoading) ? null
+          : hasMoreAssignments && queueItems.length === 0 ? (
+            <div className="ov-empty">
+              <p>Chưa thấy việc đang mở trong các mục đã tải.</p>
+              <Link to="/app/tasks" className="ov-panel-link">Xem tất cả việc →</Link>
+            </div>
           ) : assignments.length === 0 ? (
             <div className="ov-empty">
               <p>Chưa có công việc nào được giao cho bạn.</p>
@@ -308,6 +404,7 @@ export function OverviewScreen() {
                   const isUrgent =
                     assignment.overdue || assignment.status === 'revision_needed';
                   const isActionable = ACTIONABLE_STATUSES.has(assignment.status);
+                  const revisionHref = revisionSubmissionHref(assignment);
                   return (
                     <li
                       key={assignment.id}
@@ -343,6 +440,11 @@ export function OverviewScreen() {
                             assignment.overdue ? 'Quá hạn' : STATUS_LABEL[assignment.status]
                           }
                         />
+                        {revisionHref && (
+                          <Link className="app-btn app-btn-secondary app-btn-sm" to={revisionHref} state={submissionLinkState(OVERVIEW_BACK_STATE)}>
+                            Xem yêu cầu sửa
+                          </Link>
+                        )}
                         {isActionable && assignment.draft_id !== null ? (
                           <Link
                             to={`/app/drafts/${assignment.draft_id}`}

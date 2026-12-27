@@ -3,7 +3,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiDownload } from "../../../shared/api/http";
@@ -32,15 +32,15 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+function draftRoute(path: string) {
+  return <RouterProvider router={createMemoryRouter([
+    { path: "/drafts/:draftId", element: <DraftEditorPage /> },
+  ], { initialEntries: [path] })} />;
+}
+
 describe("DraftEditorPage", () => {
   it("renders a clear loading state for the canonical Draft route", () => {
-    const html = renderToString(
-      <MemoryRouter initialEntries={["/drafts/42"]}>
-        <Routes>
-          <Route path="/drafts/:draftId" element={<DraftEditorPage />} />
-        </Routes>
-      </MemoryRouter>,
-    );
+    const html = renderToString(draftRoute("/drafts/42"));
 
     expect(html).toContain("Đang tải Bản nháp…");
     expect(html).toContain("ui-skeleton-form");
@@ -61,13 +61,7 @@ describe("DraftEditorPage", () => {
       vi.useFakeTimers();
       (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
       await act(async () => {
-        root.render(
-          <MemoryRouter initialEntries={["/drafts/42"]}>
-            <Routes>
-              <Route path="/drafts/:draftId" element={<DraftEditorPage />} />
-            </Routes>
-          </MemoryRouter>,
-        );
+        root.render(draftRoute("/drafts/42"));
       });
       await act(async () => {
         await vi.advanceTimersByTimeAsync(50);
@@ -259,13 +253,7 @@ describe("DraftEditorPage", () => {
       vi.useFakeTimers();
       (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
       await act(async () => {
-        root.render(
-          <MemoryRouter initialEntries={["/drafts/42"]}>
-            <Routes>
-              <Route path="/drafts/:draftId" element={<DraftEditorPage />} />
-            </Routes>
-          </MemoryRouter>,
-        );
+        root.render(draftRoute("/drafts/42"));
       });
       await act(async () => {
         await vi.advanceTimersByTimeAsync(50);
@@ -482,13 +470,7 @@ describe("DraftEditorPage", () => {
     const root = createRoot(container);
     try {
       await act(async () => {
-        root.render(
-          <MemoryRouter initialEntries={["/drafts/10"]}>
-            <Routes>
-              <Route path="/drafts/:draftId" element={<DraftEditorPage />} />
-            </Routes>
-          </MemoryRouter>,
-        );
+        root.render(draftRoute("/drafts/10"));
       });
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);

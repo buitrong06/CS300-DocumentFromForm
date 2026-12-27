@@ -75,8 +75,8 @@ export function fetchAssignmentSubmissions(
 }
 
 /** UC-B05: `GET /api/submissions/{submission_id}`. */
-export function fetchSubmissionDetail(submissionId: EntityId): Promise<SubmissionDetail> {
-  return apiJson<SubmissionDetail>(`/api/submissions/${submissionId}`);
+export function fetchSubmissionDetail(submissionId: EntityId, signal?: AbortSignal): Promise<SubmissionDetail> {
+  return apiJson<SubmissionDetail>(`/api/submissions/${submissionId}`, signal ? { signal } : undefined);
 }
 
 /** UC-B05: `POST /api/submissions/{submission_id}/review`. */

@@ -359,6 +359,17 @@
   gap: 10px;
 }
 
+.doc-task-context {
+  max-height: min(24vh, 12rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.doc-task-context p {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+}
+
 .doc-message-action button {
   border: 1px solid #c4b5fd;
   border-radius: 7px;
@@ -854,6 +865,55 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.doc-draft-field-group {
+  min-width: 0;
+}
+
+.doc-field-conflict {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 12px;
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+}
+
+.doc-field-conflict p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.doc-leave-dialog {
+  width: min(100% - 24px, 460px);
+  padding: 20px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+}
+
+.doc-leave-dialog::backdrop {
+  background: rgb(15 23 42 / 45%);
+}
+
+.doc-leave-dialog h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.doc-leave-dialog p {
+  margin: 8px 0 16px;
+}
+
+.doc-leave-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .doc-draft-field input:focus-visible,

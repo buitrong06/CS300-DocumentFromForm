@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OverviewScreen } from '../screens/OverviewScreen';
+import type { MyAssignmentItem } from '../../features/tasks/types';
 
 vi.mock('../../features/auth/useAuth', () => ({
   useAuth: () => ({
@@ -33,9 +34,26 @@ vi.mock('../../features/document-filling/api', () => ({
   listDrafts: (...args: unknown[]) => mockListDrafts(...args),
 }));
 
+function assignmentItem(id: number, status: MyAssignmentItem['assignment']['status'], overdue: boolean): MyAssignmentItem {
+  return {
+    task: {
+      id, title: `Công việc ${id}`, workspace_id: 1, workspace_name: 'Ban Tổ chức',
+      template_id: 2, template_name: 'Tờ trình', status: 'active', kind: 'task',
+      due_at: null, created_at: '2026-12-10T00:00:00Z',
+    },
+    assignment: {
+      id, status, overdue, task_id: id, assignee_id: 3, assignee_display_name: 'Người thử',
+      updated_at: '2026-12-12T00:00:00Z', draft_id: id, latest_submission_id: null,
+    },
+  };
+}
+
 describe('OverviewScreen', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockListNotifications.mockResolvedValue({ items: [], next_cursor: null });
+    mockListWorkspaces.mockResolvedValue({ items: [], next_cursor: null });
+    mockListDrafts.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -121,7 +139,7 @@ describe('OverviewScreen', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Xin chào, Phó ban Chi')).toBeTruthy();
-      expect(screen.getByText(/1 việc cần xử lý, trong đó 1 việc đã quá hạn/)).toBeTruthy();
+      expect(screen.getByText(/1 việc quá hạn và 0 việc cần sửa/)).toBeTruthy();
     });
     expect(screen.getByRole('link', { name: 'Giao việc mới' }).getAttribute('href')).toBe(
       '/app/tasks/assign',
@@ -240,10 +258,73 @@ describe('OverviewScreen', () => {
     expect(screen.queryByText('Việc cũ đã hủy')).toBeNull();
     expect(screen.getByText(/Đã ẩn 1 việc đã hoàn tất hoặc đã hủy/)).toBeTruthy();
     expect(screen.getByText('Việc con')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Quá hạn \/ Cần sửa/ }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: /Quá hạn/ }).getAttribute('href')).toBe(
       '/app/tasks?overdue=1',
     );
     // Shows full draft count (6) rather than sliced preview count (4)
     expect(screen.getByRole('link', { name: /6.*Bản nháp cá nhân/s })).toBeTruthy();
+  });
+
+  it.each([{ cursor: 'more', partial: true }, { cursor: null, partial: false }])(
+    'counts overdue and revision assignments separately with cursor $cursor',
+    async ({ cursor, partial }) => {
+      mockListMyAssignments.mockResolvedValue({
+        items: [
+          assignmentItem(1, 'revision_needed', false),
+          assignmentItem(2, 'assigned', true),
+          assignmentItem(3, 'revision_needed', true),
+          ...Array.from({ length: 47 }, (_, index) => assignmentItem(index + 4, 'approved', false)),
+        ],
+        next_cursor: cursor,
+      });
+      render(<MemoryRouter><OverviewScreen /></MemoryRouter>);
+
+      const overdue = await screen.findByRole('link', { name: '2 Quá hạn' });
+      const revision = screen.getByRole('link', { name: '2 Cần sửa' });
+      expect(overdue.getAttribute('href')).toBe('/app/tasks?overdue=1');
+      expect(revision.getAttribute('href')).toBe('/app/tasks?status=revision_needed');
+      expect(Boolean(screen.queryByText(/tính trên 50 mục đã tải/))).toBe(partial);
+    },
+  );
+
+  it('reports failed assignment loading separately and retries just that source', async () => {
+    mockListMyAssignments.mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce({ items: [assignmentItem(1, 'revision_needed', false)], next_cursor: null });
+    render(<MemoryRouter><OverviewScreen /></MemoryRouter>);
+
+    const queue = screen.getByRole('region', { name: 'Hàng chờ xử lý' });
+    expect(await within(queue).findByText('Chưa tải được công việc của bạn.')).toBeTruthy();
+    expect(screen.queryByText(/Không có việc quá hạn hay tồn đọng/)).toBeNull();
+    expect(screen.queryByText('Chưa có công việc nào được giao cho bạn.')).toBeNull();
+    expect(await screen.findByText('Chưa có thông báo mới.')).toBeTruthy();
+
+    fireEvent.click(within(queue).getByRole('button', { name: 'Thử lại' }));
+    expect(await within(queue).findByRole('link', { name: 'Công việc 1' })).toBeTruthy();
+    expect(mockListMyAssignments).toHaveBeenCalledTimes(2);
+    expect(mockListNotifications).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not show a cleared queue when the first page has only closed items', async () => {
+    mockListMyAssignments.mockResolvedValue({ items: [assignmentItem(1, 'approved', false)], next_cursor: 'more' });
+    render(<MemoryRouter><OverviewScreen /></MemoryRouter>);
+
+    expect(await screen.findByText('Chưa thấy việc đang mở trong các mục đã tải.')).toBeTruthy();
+    expect(screen.queryByText('Bạn đã xử lý xong tất cả công việc đang mở.')).toBeNull();
+  });
+
+  it('marks a previously loaded page as stale when a dashboard retry fails to refresh it', async () => {
+    mockListMyAssignments.mockResolvedValueOnce({ items: [assignmentItem(1, 'revision_needed', false)], next_cursor: 'more' })
+      .mockRejectedValueOnce(new Error('Offline'));
+    mockListNotifications.mockRejectedValueOnce(new Error('Offline'));
+    mockListWorkspaces.mockRejectedValueOnce(new Error('Offline'));
+    mockListDrafts.mockRejectedValueOnce(new Error('Offline'));
+    render(<MemoryRouter><OverviewScreen /></MemoryRouter>);
+
+    expect(await screen.findByRole('link', { name: 'Công việc 1' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Thử lại' }));
+    const queue = screen.getByRole('region', { name: 'Hàng chờ xử lý' });
+    expect(await within(queue).findByText(/Số liệu đang hiển thị là từ lần tải trước/)).toBeTruthy();
+    expect(within(queue).getByRole('link', { name: 'Công việc 1' })).toBeTruthy();
+    expect(screen.getByText(/tính trên 1 mục đã tải/)).toBeTruthy();
   });
 });

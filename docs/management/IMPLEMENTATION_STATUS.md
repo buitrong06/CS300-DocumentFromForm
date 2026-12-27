@@ -33,6 +33,30 @@ Live tracking of implemented vertical slices in **this** repository. Do not mark
 | Workspace and membership (`UC-B01`, `DEC-011`) | Workspace creation and name validation, role-based admin assignment permission, paginated member reads, member management, and concurrent authorization and last-admin checks. | PostgreSQL API tests in `apps/api/tests/test_tv1_workspace_discussion.py`, Vitest coverage for permission controls, removal confirmation and form retention, and a local Chrome walkthrough with API fixtures. |
 | Two-channel Discussion (`UC-B07`, `DEC-018`, `DEC-026`) | Channel isolation, chronological history, scoped mentions and links, Unicode offsets, read-only history after cancellation, access revocation with history preserved, and comment events. | PostgreSQL API tests with test doubles for the TV2 Task-access and TV4 field-scope interfaces, Vitest coverage for mention links and `401` navigation, and a local Chrome walkthrough with API fixtures. Live Task integration still depends on TV2 Task access. |
 
+### UX stabilization phase 1
+
+| Scope | Verified behavior | Evidence |
+| :--- | :--- | :--- |
+| Draft navigation and conflicts (`UX-15`, `UX-16`, `UC-A06`, `UC-B04`, `UC-B06`) | The Data Router guards in-app navigation away from a Draft with pending edits. The editor retains edits made during a save. A version conflict preserves unrelated server changes and asks for a choice only when the same editable field differs on both sides. | Vitest covers link and history navigation, saves in flight, and per-field conflict handling. Chromium and PostgreSQL verified browser Back on a mobile Draft and retaining an actual Apply result after an editor received `409`. |
+| Overview and Template entry (`UX-03`, `UX-17`, `UX-01`, `UC-B02`, `UC-A02`) | Overview links overdue and revision-needed Assignments to separate URL-backed filters, reports partial counts and load failures, and supports retrying the Assignment list. New Template creation links back to the library or the originating Workspace Task form. | Vitest covers partial and stale counts, retry, and contextual return links. Chromium verified the revision filter and browser history, the dev entry redirect, the new Template back link, and the legacy Draft redirect with query and hash. |
+
+Frontend typecheck, lint, build, and all 311 Vitest tests passed. All 19 Playwright scenarios in `apply-inbox.e2e.ts` and `tv2-workflow-ui.e2e.ts` passed against the seeded API and an isolated PostgreSQL 16 database.
+
+The wider Playwright run stopped the serial `group-b-communication.e2e.ts` suite at Workspace creation. The selector waiting for the “Tạo không gian làm việc” button also timed out on the `6ab0eda` baseline.
+
+### UX workflow connections phase 2
+
+| Scope | Verified behavior | Evidence |
+| :--- | :--- | :--- |
+| Revision and Submit (`UX-04`, `UX-08`, `UC-B04`, `UC-B05`) | Own revision-needed Assignments link to the corresponding Submission. The Draft shows authorized Task context and revision feedback. Subtask confirmation lists the editable fields. A successful Submit links to the exact Submission and preserves a return to the Draft. | Chromium and PostgreSQL verified scoped Submit after a failed save, exact Submission navigation, review feedback on return, and the retained revision filter. |
+| Eligible Template handoff (`UX-07`, `UC-A02`, `UC-B01`) | A Workspace form with zero published Templates offers Template creation and restores the Workspace, eligible Template, and entered form values on return. The Template page carries its ID through Workspace selection. | Chromium and PostgreSQL covered DOCX upload, publish, return to the form and Workspace selection with the same Template ID. |
+| Personal DOCX preparation (`UX-18`, `UC-C01`, `UC-C03`) | The Library lists unfinished one-off DOCX imports separately using the owner-scoped `/api/templates/personal-imports` endpoint. A completed import appears in personal Drafts. | Chromium and PostgreSQL verified resume after reload, outsider isolation and transition to a personal Draft. The template lifecycle test exercises the same endpoint and the one-off eligibility rule. |
+| Apply destination (`UX-08`, `UC-B06`, `DEC-017`) | Apply opens the authorized target Draft and returns to the same Apply tab. The Root Assigner's selected personal Draft is retained in the URL. | Chromium and PostgreSQL verified Parent Assignee and Root Assigner transitions and the Draft conflict regression from Phase 1. |
+
+Frontend typecheck, lint, build, and all 312 Vitest tests passed. All 21 relevant Playwright scenarios in `apply-inbox.e2e.ts`, `tv2-workflow-ui.e2e.ts`, and `ux-phase2.e2e.ts` passed against the seeded API and an isolated PostgreSQL 16 database.
+
+Backend Ruff, all 576 pytest tests on isolated PostgreSQL 16, and mypy for `app` and the Template lifecycle tests passed. Repository-wide mypy reported the same 16 errors in five test files on this branch and the `6ab0eda` baseline.
+
 ### Workflow stabilization
 
 | Scope | Verified behavior | Evidence |

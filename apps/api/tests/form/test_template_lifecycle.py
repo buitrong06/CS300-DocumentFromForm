@@ -1,6 +1,7 @@
 from io import BytesIO
 from typing import Any, cast
 from urllib.parse import quote
+from uuid import uuid4
 from zipfile import ZipFile
 
 from docx import Document
@@ -8,10 +9,14 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.shared import Mm, Pt
 from fastapi.testclient import TestClient
+from pytest import MonkeyPatch
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.models import DocumentDraft, DocumentTemplate, FormattingPreset, TemplateField, User
+from app.main import app
+from app.modules.auth.dependencies import get_current_user
+from app.modules.auth.schemas import CurrentUser
 from app.modules.templates.lifecycle import build_supported_preset_docx
 from app.modules.templates.schemas import CandidateStatus
 from app.modules.templates.store import DOCX_MEDIA_TYPE
@@ -290,6 +295,7 @@ def test_one_off_personal_docx_import_is_hidden_from_library_and_creates_single_
     client: TestClient,
     owner: User,
     postgres_sessions: sessionmaker[Session],
+    monkeypatch: MonkeyPatch,
 ) -> None:
     from app.core.models import Workspace, WorkspaceMember
 
@@ -308,6 +314,29 @@ def test_one_off_personal_docx_import_is_hidden_from_library_and_creates_single_
     library_before = client.get("/api/templates")
     assert library_before.status_code == 200
     assert all(item["id"] != template_id for item in library_before.json())
+
+    pending = client.get("/api/templates/personal-imports")
+    assert pending.status_code == 200
+    assert [item["id"] for item in pending.json()] == [template_id]
+    outsider_uid = str(uuid4())
+    outsider = CurrentUser(
+        firebase_uid=outsider_uid,
+        email=f"{outsider_uid}@example.test",
+        display_name="Outsider",
+        auth_mode="firebase",
+    )
+    with postgres_sessions.begin() as db:
+        db.add(
+            User(
+                firebase_uid=outsider_uid,
+                email=outsider.email,
+                display_name=outsider.display_name,
+            )
+        )
+    with monkeypatch.context() as identity:
+        identity.setitem(app.dependency_overrides, get_current_user, lambda: outsider)
+        assert client.get("/api/templates/personal-imports").json() == []
+        assert client.get(f"/api/templates/{template_id}").status_code == 404
 
     saved = client.put(
         f"/api/templates/{template_id}/field-review",
@@ -328,6 +357,7 @@ def test_one_off_personal_docx_import_is_hidden_from_library_and_creates_single_
     assert draft_resp.status_code == 201, draft_resp.text
     draft_id = draft_resp.json()["draft"]["id"]
     assert draft_resp.json()["draft"]["title"] == "Đơn cá nhân tháng 12"
+    assert client.get("/api/templates/personal-imports").json() == []
 
     # Still hidden from the template library, but visible in personal drafts
     library_after = client.get("/api/templates")

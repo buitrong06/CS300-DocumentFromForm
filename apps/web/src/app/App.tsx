@@ -1,18 +1,16 @@
-import { BrowserRouter } from "react-router-dom";
+import { createBrowserRouter, RouterProvider } from "react-router-dom";
 
 import { AuthProvider } from "../features/auth/AuthProvider";
 import { AppToastProvider } from "../shared/ui";
 import { AppRoutes } from "./routes";
 
-export { AppRoutes } from "./routes";
+const router = createBrowserRouter([{ path: "*", element: <AppRoutes /> }]);
 
 export function App() {
   return (
     <AuthProvider>
       <AppToastProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
+        <RouterProvider router={router} />
       </AppToastProvider>
     </AuthProvider>
   );
