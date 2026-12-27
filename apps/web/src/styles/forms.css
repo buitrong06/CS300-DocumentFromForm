@@ -372,7 +372,8 @@
 /* "← Lưu và quay lại thư viện": a top-left back control that is a real button
    because it first flushes the unsaved review/composition, then navigates. */
 .doc-save-back {
-  padding: 0;
+  padding: 4px;
+  margin-left: -4px;
   border: 0;
   background: none;
   font-family: inherit;
@@ -464,8 +465,11 @@
 }
 
 @media (min-width: 981px) {
+  /* No overflow:hidden here: the page header bleeds over the body padding and
+     must paint its white background up to the shell edges. The authoring grids
+     below manage their own scroll/overflow. */
   .app-shell.is-editor-route .doc-page {
-    overflow: hidden;
+    overflow: visible;
   }
 
   .app-shell.is-editor-route .doc-create-source {

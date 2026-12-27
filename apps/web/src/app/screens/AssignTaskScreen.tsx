@@ -1,27 +1,27 @@
-import { ArrowRight16Regular, Desk20Regular } from '@fluentui/react-icons';
-import { Link, useLocation } from 'react-router-dom';
+import { ArrowRight16Regular, Desk20Regular } from "@fluentui/react-icons";
+import { Link, useLocation } from "react-router-dom";
 
-import { listWorkspaces } from '../../features/workspaces/api';
-import { initialOf } from '../../features/workspaces/components/initialOf';
-import { roleChip, roleLabel } from '../../features/workspaces/components/labels';
-import { usePagedList } from '../../features/workspaces/usePagedList';
-import { SkeletonList } from '../../shared/ui';
-import { readNavBackState, type NavBackState } from '../navigation';
+import { listWorkspaces } from "../../features/workspaces/api";
+import { initialOf } from "../../features/workspaces/components/initialOf";
+import { roleChip, roleLabel } from "../../features/workspaces/components/labels";
+import { usePagedList } from "../../features/workspaces/usePagedList";
+import { SkeletonList } from "../../shared/ui";
+import { readNavBackState, type NavBackState } from "../navigation";
 
 export function AssignTaskScreen() {
   const location = useLocation();
   const backState = readNavBackState(location.state);
-  const backTo = backState?.backTo ?? '/app/tasks';
-  const backLabel = backState?.backLabel ?? 'Việc của tôi';
+  const backTo = backState?.backTo ?? "/app/tasks";
+  const backLabel = backState?.backLabel ?? "Việc của tôi";
 
   const workspaces = usePagedList(listWorkspaces);
   const eligible =
     workspaces.page?.items.filter((workspace) => workspace.capabilities.can_assign) ?? [];
 
   const forwardState: NavBackState = {
-    backTo: '/app/tasks/assign',
-    backLabel: 'Chọn không gian giao việc',
-    navSection: backState?.navSection ?? 'tasks',
+    backTo: "/app/tasks/assign",
+    backLabel: "Chọn không gian giao việc",
+    navSection: backState?.navSection ?? "tasks",
   };
 
   return (
@@ -42,9 +42,6 @@ export function AssignTaskScreen() {
           <h2 className="app-section-title" style={{ marginBottom: 4 }}>
             Chọn không gian làm việc để giao việc
           </h2>
-          <p className="app-muted" style={{ margin: 0, fontSize: 13.5 }}>
-            Công việc luôn gắn với một không gian làm việc cụ thể để phân quyền thành viên và thảo luận.
-          </p>
         </div>
 
         {workspaces.loading && eligible.length === 0 && (
@@ -55,20 +52,16 @@ export function AssignTaskScreen() {
             <p>
               {workspaces.error instanceof Error
                 ? workspaces.error.message
-                : 'Không thể tải workspace.'}
+                : "Không thể tải workspace."}
             </p>
-            <button
-              type="button"
-              className="app-btn app-btn-secondary"
-              onClick={workspaces.reload}
-            >
+            <button type="button" className="app-btn app-btn-secondary" onClick={workspaces.reload}>
               Tải lại
             </button>
           </div>
         )}
         {workspaces.page && eligible.length === 0 && !workspaces.page.next_cursor && (
           <div className="tsk-empty-card">
-            <p style={{ margin: '0 0 10px' }}>
+            <p style={{ margin: "0 0 10px" }}>
               Bạn chưa có quyền giao việc trong không gian làm việc nào (cần vai trò Quản trị viên
               hoặc được bật quyền giao việc).
             </p>
@@ -106,7 +99,7 @@ export function AssignTaskScreen() {
                     className="app-btn app-btn-primary app-btn-sm"
                     to={`/app/workspaces/${workspace.id}/tasks/new`}
                     state={forwardState}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
                   >
                     <span>Chọn &amp; Giao việc</span>
                     <ArrowRight16Regular aria-hidden="true" />

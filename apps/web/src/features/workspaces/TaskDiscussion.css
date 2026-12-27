@@ -354,28 +354,6 @@
   gap: 8px;
 }
 
-.dsc-feedback {
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: 9px;
-  font-size: 13.5px;
-  border: 1px solid var(--border-default);
-  background: #f8fafc;
-  color: #1e293b;
-}
-
-.dsc-feedback.is-error {
-  border-color: #fecaca;
-  background: #fef2f2;
-  color: #991b1b;
-}
-
-.dsc-feedback.is-success {
-  border-color: #bbf7d0;
-  background: #f0fdf4;
-  color: #166534;
-}
-
 .dsc-alert-card {
   display: flex;
   flex-direction: column;

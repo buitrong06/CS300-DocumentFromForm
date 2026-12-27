@@ -237,7 +237,7 @@ function AssignedToMePanel({
               Xóa lọc
             </button>
           )}
-          <label className="tsk-overdue-toggle">
+          <label>
             <input
               type="checkbox"
               checked={overdueOnly}
@@ -339,16 +339,11 @@ function AssignedToMePanel({
                         >
                           {task.title}
                         </Link>
-                        {task.kind === "subtask" && (
-                          <span className="tsk-kind-chip">Việc con</span>
-                        )}
+                        {task.kind === "subtask" && <span className="tsk-kind-chip">Việc con</span>}
                       </div>
                     </td>
                     <td>
-                      <Link
-                        to={`/app/workspaces/${task.workspace_id}`}
-                        className="tsk-ws-link"
-                      >
+                      <Link to={`/app/workspaces/${task.workspace_id}`} className="tsk-ws-link">
                         {task.workspace_name}
                       </Link>
                     </td>
@@ -448,9 +443,7 @@ function DelegatedByMePanel() {
       );
       setTasks(sorted);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "Không thể tải danh sách công việc đã giao.",
-      );
+      setError(err instanceof Error ? err.message : "Không thể tải danh sách công việc đã giao.");
     } finally {
       setLoading(false);
     }
@@ -543,13 +536,6 @@ function DelegatedByMePanel() {
                 Xem tất cả công việc trong không gian của tôi ({tasks.length})
               </button>
             )}
-            <Link
-              to="/app/tasks/assign"
-              state={DELEGATED_BACK_STATE}
-              className="app-btn app-btn-primary app-btn-sm"
-            >
-              + Giao việc mới
-            </Link>
           </div>
         </div>
       )}
@@ -586,9 +572,7 @@ function DelegatedByMePanel() {
                         >
                           {task.title}
                         </Link>
-                        {task.kind === "subtask" && (
-                          <span className="tsk-kind-chip">Việc con</span>
-                        )}
+                        {task.kind === "subtask" && <span className="tsk-kind-chip">Việc con</span>}
                       </div>
                     </td>
                     <td>

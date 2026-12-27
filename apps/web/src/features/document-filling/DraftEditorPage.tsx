@@ -5,7 +5,7 @@ import { readNavBackState } from "../../app/navigation";
 import { PageHeader } from "../../app/PageHeader";
 import { apiDownload, ApiError } from "../../shared/api/http";
 import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
-import { SkeletonForm, SkeletonPreview } from "../../shared/ui";
+import { SkeletonForm, SkeletonPreview, useAppToast } from "../../shared/ui";
 import { SubmitAssignmentAction } from "../submissions/SubmitAssignmentAction";
 import { exportDraft, getDraft, requestPreview, runSemanticCheck, saveDraft } from "./api";
 import { DraftFieldInput } from "./components/DraftFieldInput";
@@ -60,6 +60,7 @@ function saveLabel(state: SaveState): string {
 export function DraftEditorPage() {
   const { draftId } = useParams();
   const personaRevision = useDevPersonaRevision();
+  const { showToast } = useAppToast();
   const location = useLocation();
   const navigate = useNavigate();
   const backState = readNavBackState(location.state);
@@ -342,7 +343,11 @@ export function DraftEditorPage() {
         purpose,
       });
       downloadBlob(result.blob, result.filename, `${editor.template_name}.${format}`);
-      setMessage(`Đã tạo ${purpose === "draft_export" ? "bản nháp" : "bản cuối"} ${format.toUpperCase()}.`);
+      showToast(
+        `Đã tạo ${purpose === "draft_export" ? "bản nháp" : "bản cuối"} ${format.toUpperCase()}.`,
+        undefined,
+        "success",
+      );
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -358,7 +363,11 @@ export function DraftEditorPage() {
       const checked = await runSemanticCheck(editor.draft.id, { force: false });
       setSemanticCheck(checked);
       if (checked.is_stale) {
-        setMessage("Bản nháp vừa thay đổi trong khi kiểm tra AI; vui lòng chạy lại để cập nhật.");
+        showToast(
+          "Bản nháp vừa thay đổi trong khi kiểm tra AI.",
+          "Vui lòng chạy lại để cập nhật.",
+          "info",
+        );
       }
     } catch (error) {
       setSemanticError(errorMessage(error));
