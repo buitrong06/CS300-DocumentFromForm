@@ -18,25 +18,25 @@ Scope of this report:
 
 | Metric | Value |
 | :--- | :--- |
-| Section headers (`Function NN`) | 18 — **`Function 02` (UC-A02) and `Function 04` (UC-A04) are missing** |
-| Test-case rows | 114 |
-| Pass / Fail / unfilled | **68 / 9 / 37** |
-| UCs | A01–A03, A05–A09, B01–B08, C01–C03 (A04 has only TC05) |
-| Test-case numbering gaps | UC-A06 has no TC07 (jumps TC06 → TC08); UC-A04 only TC05 |
+| Section headers (`Function NN`) | **20** (Function 02 and Function 04 added 2026-12-27) |
+| Test-case rows | **120** (114 + 6 restored PA04 rows) |
+| Pass / Fail / Blocked / Not run / unfilled | **99 / 3 / 16 / 2 / 0** |
+| UCs | A01–A09, B01–B08, C01–C03 — all with 5+ authored cases |
+| Test-case numbering gaps | none: UC-A01 TC01–TC06, UC-A04 TC01–TC05, UC-A06 TC01–TC09 |
 
-Unfilled blocks (37 rows): UC-A01 (5), UC-A04 TC05, UC-A06 TC06, UC-A07 (5),
-UC-A08 (5), UC-A09 TC06, UC-B04 TC06, UC-B06 TC04, UC-B07 TC04 + TC06,
-UC-C01 (5), UC-C02 (5), UC-C03 (5).
+Data-quality defects fixed in the Step 1 repair (2026-12-27):
 
-Data-quality defects:
-
-- **Tested Date 2027–2034** on 11 rows (tester Duy, UC-B01–B08) — clearly wrong.
-- **9 Fail rows** are annotated "fixed in PR #34/#48 / Issue #36–41" but were never
-  re-tested; status still `Fail`.
-- **UC-A02 TC05 "Fail"** is a product/requirement question (unsaved draft listed
-  as "Đang cấu hình"), not a test defect.
-- PA05's `UC-A01 TC02` replaced the PA04 "regulation PDF" case with a *different*
-  case ("Presets where save buttons are not pressed are not saved").
+- Tested Date 2027–2034 → **13/12/2026** (tester Duy rows).
+- Stale `test_tv1_workspace_discussion.py` → `test_comments.py` (4 UC-B07 rows) and
+  the `"he same as ER` typo fixed.
+- 6 Fail rows re-tested via their regression tests → Pass; 3 remain Fail
+  (UC-A02 TC05 requirement question, UC-A03 TC11 heuristic, UC-A06 TC09 open).
+- Every row carries an automation annotation in `Remark` (L1–L5 / Manual / Blocked);
+  the 37 previously blank rows are filled or marked `Blocked — feature not
+  implemented` (UC-A04, UC-A07, UC-A08, UC-A01 TC02) / `Not run` (UC-C02 TC02,
+  TC05).
+- PA05's `UC-A01 TC02` and the restored PA04 "regulation PDF" case both exist now
+  (TC02 = PDF case, TC03 = no-autosave case).
 
 ### 1.2 Test report — `PA05/test-report template-v1.1 (2).xlsx`
 

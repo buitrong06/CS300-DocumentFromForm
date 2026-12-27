@@ -149,3 +149,39 @@ def test_rename_and_delete_reject_non_personal_and_non_owner_drafts(
     for target_id in (non_personal_id, other_personal_id):
         assert client.patch(f"/api/drafts/{target_id}", json={"title": "Hack"}).status_code == 404
         assert client.delete(f"/api/drafts/{target_id}").status_code == 404
+
+
+def test_personal_draft_from_published_template_creates_independent_draft(
+    client: TestClient,
+) -> None:
+    """UC-C02 TC01/TC04 — two personal Drafts from one Template stay isolated."""
+    template_id, field_key = published_template(client)
+    doc_a = client.post(
+        f"/api/templates/{template_id}/drafts", json={"title": "Doc A"}
+    ).json()["draft"]
+    doc_b = client.post(
+        f"/api/templates/{template_id}/drafts", json={"title": "Doc B"}
+    ).json()["draft"]
+
+    assert doc_a["id"] != doc_b["id"]
+    assert doc_a["is_personal"] is True and doc_b["is_personal"] is True
+
+    saved = client.put(
+        f"/api/drafts/{doc_a['id']}",
+        json={"expected_version": 1, "field_values": {field_key: "2026-12-27"}},
+    )
+    assert saved.status_code == 200, saved.text
+
+    other = client.get(f"/api/drafts/{doc_b['id']}").json()
+    assert other["draft"]["field_values"].get(field_key) is None
+    assert other["draft"]["version"] == 1
+
+    # The source Template is unchanged by personal-draft edits.
+    template = client.get(f"/api/templates/{template_id}").json()
+    assert template["id"] == template_id
+
+    # An empty draft title is rejected by create (whitespace is trimmed by rename).
+    empty = client.post(f"/api/templates/{template_id}/drafts", json={"title": ""})
+    assert empty.status_code == 422
+    whitespace = client.patch(f"/api/drafts/{doc_a['id']}", json={"title": "   "})
+    assert whitespace.status_code == 422

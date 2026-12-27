@@ -113,7 +113,7 @@ another) is tested as UC-B01 TC05.
 | L1 Unit / pure logic | pytest (backend), Vitest (frontend) | `apps/api/tests/**`, `apps/web/src/**/__tests__/**` (68 test files, 480 tests) | CI |
 | L2 Component / UI | Vitest + Testing Library | e.g. `apps/web/src/features/document-filling/__tests__/DraftEditorPage.test.tsx` | CI |
 | L3 API + DB integration | pytest + FastAPI TestClient + PostgreSQL 16 (real schema per test) | `apps/api/tests/**` (583 tests, verified 2026-12-27) | CI |
-| L4 Browser E2E | Playwright (Chromium), real API + PostgreSQL + Vite | `apps/web/e2e/*.e2e.ts`, `auth.pw.ts` | Local (not CI) |
+| L4 Browser E2E | Playwright (Chromium), real API + PostgreSQL + Vite | `apps/web/e2e/*.e2e.ts` (24 tests), `auth.pw.ts` | CI (`e2e` job) + local |
 | L5 Concurrency / stress | Locust 2.48 | `perf/` | Local (not CI) |
 | L6 Manual | SharePoint-style checklist via workbook | workbook rows | Release sign-off |
 
@@ -174,12 +174,17 @@ CI test; citing a perf test as a functional test.
 
 ### 5.1 Functional test-case inventory (workbook)
 
-Current state of `PA05/test-cases template-v1.1-PA05.xlsx` (verified 2026-12-27):
+State of `PA05/test-cases template-v1.1-PA05.xlsx` after the Step 1 repair
+(2026-12-27):
 
-- 114 test-case rows across 18 section headers (`Function 01`–`Function 20` minus
-  `Function 02` and `Function 04` headers — see repair list W2 below).
-- Status: 68 Pass, 9 Fail, 37 unfilled.
-- Test-case numbering gaps: UC-A06 has no TC07; UC-A04 only has TC05.
+- 120 test-case rows across 20 section headers (`Function 01`–`Function 20`).
+- Status: **99 Pass, 3 Fail, 16 Blocked, 2 Not run, 0 unfilled** (3 Fail: UC-A02
+  TC05; UC-A03 TC11; UC-A06 TC09).
+- UC-A01 TC01–TC06, UC-A04 TC01–TC05, UC-A06 TC01–TC09 are complete; the 6 missing
+  PA04 cases are restored; every row carries its automation layer in `Remark`
+  (`L1`–`L3` CI, `L4` E2E, `L5` perf, `Manual`, `Blocked`).
+- Repair list W1–W8 applied; the Blocked rows map to §7 gap decisions (ISS-019 …
+  ISS-023).
 
 Repair list:
 
@@ -240,8 +245,9 @@ Additions for the next run:
 
 ### 5.5 E2E browser (L4)
 
-Existing Playwright specs (local, not CI): `apply-inbox.e2e.ts` (13 tests),
-`group-b-communication.e2e.ts` (9), `tv2-workflow-ui.e2e.ts` (2), `auth.pw.ts` (5).
+Playwright specs (24 tests, now in CI as the `e2e` job): `apply-inbox.e2e.ts` (13 tests),
+`group-b-communication.e2e.ts` (9), `tv2-workflow-ui.e2e.ts` (2); `auth.pw.ts` (5) is a separate
+config (Firebase emulator) and is not run in the `e2e` job.
 Recommendation:
 
 1. Add a `playwright` job to `.github/workflows/ci.yml` with `postgres:16` +

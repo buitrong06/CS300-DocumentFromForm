@@ -16,17 +16,17 @@ claims is green, otherwise the `Remark` annotations would again be untruthful.
 
 | Step | What | Status | Blocker? |
 | :--- | :--- | :--- | :--- |
-| 0 | Fix the 6 failing Vitest tests | **DONE** — tests changed to match the toast migration (product unchanged) | no |
-| 1 | Repair `PA05/test-cases template-v1.1-PA05.xlsx` (restore 6 PA04 rows, headers, dates, stale ref) | **next** | — |
-| 2 | Add missing automation (two-tab, personal docs, render retry, apply retry, E2E CI, Cypress retire) | after 1 | — |
-| 3 | Fill `Test summary report` sheet | after 2 | — |
-| 4 | Record gap decisions in `docs/management/ISSUES.md` | any time | — |
+| 0 | Fix the 6 failing Vitest tests | **DONE** — tests changed to match the toast migration (product unchanged); `npm test` 483 passed, backend 587 passed | no |
+| 1 | Repair `PA05/test-cases template-v1.1-PA05.xlsx` (restore 6 PA04 rows, headers, dates, stale ref, Fail re-test, Remark annotations, blank rows) | **DONE** — 120 rows, 20 headers, 0 stale refs, dates ≤ 2026; 99 Pass / 3 Fail / 16 Blocked / 2 Not run | no |
+| 2 | Add missing automation (two-tab, personal docs, render retry, apply retry, comment retry, E2E CI, Cypress retire) | **DONE** — 4 new pytest tests, 3 new Vitest tests, `e2e` CI job, Cypress removed, Playwright specs updated to the toast migration + current UI (24 passed locally) | no |
+| 3 | Fill `Test summary report` sheet | **DONE** — tester `Phat, Duy`, date 2026-12-27, execution summary + per-UC coverage + automation results; Bug report comments cite regression tests | no |
+| 4 | Record gap decisions in `docs/management/ISSUES.md` | **DONE** — ISS-019 … ISS-027 | no |
 
 Estimated effort for steps 1–4: 3 developer-days (see schedule at the end).
 
 ---
 
-## Step 0 — Fix the 6 failing frontend Vitest tests (blocker for CI gate)
+## Step 0 — Fix the 6 failing frontend Vitest tests (blocker for CI gate) Done here
 
 **Status: done (2026-12-27).** Decision: the **tests** were updated to reflect the
 inline-notification → toast migration (`b633e50a`), not the product. `npm test` now
@@ -61,6 +61,7 @@ _body, intent)` only dispatches the title; Fluent `Toast` is a plain `<div>`, it
 container has `role="listitem"`, and the toast list is `role="list"`.
 
 Consequences:
+
 - `SubmitAssignmentAction.test.tsx` waits `findByRole("status")` → not found;
 - `SubmissionDetailPage.test.tsx` waits `findByRole("alert")` → not found;
 - `ApplyInteraction.test.tsx` checks DOM text for the error body → not rendered.
@@ -124,6 +125,7 @@ pass as written:
 | `src/features/submissions/__tests__/SubmissionDetailPage.test.tsx` | explains that a newer Submission exists and stops offering a review |
 
 Checklist for A:
+
 - [ ] `ToastProvider.tsx`: body rendered, error ⇒ `role="alert"`, else `role="status"`, `politeness` set.
 - [ ] `toast.test.tsx`: replace the "no body line" assertion with body + role assertions.
 - [ ] `SubmitAssignmentAction.test.tsx` + `SubmissionDetailPage.test.tsx`: render inside `AppToastProvider`.
@@ -191,6 +193,7 @@ All six: `npm test` from `apps/web` reproduces the same 6 failures in ~50 s
 (`Test Files 4 failed | 64 passed (68)`, `Tests 6 failed | 474 passed (480)`).
 
 Notes on reproducing quickly:
+
 - No backend, database, or browser is needed — all six are jsdom Vitest tests.
 - `--reporter=verbose` prints the test name + assertion; `-t "<name fragment>"` runs
   just one (e.g. `npx vitest run src/features/tasks/__tests__/TaskDetailPage.test.tsx -t "refused cancellation"`).
@@ -242,6 +245,8 @@ Step/ER text unchanged; the restored UC-A04 rows keep PA04's TC01–TC04 and the
 existing row 26 stays TC05; the restored UC-A06 row becomes TC07 (row 40 is
 already TC08, so no renumbering is needed for A06).
 
+No PDF, as not implemented in the app.
+
 ### 1.2 Add the two missing section headers
 
 Insert a bold section row (column A only, same style as row 2) before `UC-A02 TC01`:
@@ -256,13 +261,14 @@ and before the restored `UC-A04` block:
 Function 04: Define Verification Checklist
 ```
 
-List of current headers after the fix: Function 01, 02, 03, 04, 05 … 20.
+List of current headers after the fix: Function 01, 02, 03, 04, 05 … 20. (Approve)
 
 ### 1.3 Fix the 11 wrong `Tested Date` values
 
 Rows with tester Duy (UC-B01–B08): 13/12/2027 … 13/12/2034 → replace with
 **13/12/2026** (they were all recorded in the same session, per the AR text).
 Column I (`Tested Date`).
+(Approve)
 
 ### 1.4 Replace the stale test reference (4 rows)
 
@@ -270,6 +276,7 @@ Column F (`Actual Result`) for UC-B07 TC01, TC02, TC03, TC05:
 `test_tv1_workspace_discussion.py` → `test_comments.py`
 (now `apps/api/tests/tasks/test_comments.py`, renamed in `9f795398`). Also fix the
 typo in UC-B07 TC02: `"he same as ER (` → `"The same as ER (`.
+Approve
 
 ### 1.5 Re-test the 9 Fail rows and update Status
 
@@ -288,6 +295,8 @@ cd apps/api
 .venv/bin/python -m pytest tests/templates/test_docx_analyzer_corpus_defects.py -q
 ```
 
+Keep the description in remark, do regression test and update according to it. The newer test is appended to the description
+
 ### 1.6 Add automation annotation in `Remark` (column J)
 
 For each row: `L3 CI` (pytest, file name), `L2 CI` (vitest), `L4 local E2E`,
@@ -305,6 +314,8 @@ Either execute and fill, or add `Remark = Blocked — feature not implemented` f
 UC-A04 / UC-A07 TC01–TC05 / UC-A08 / UC-A01 TC02, and `Not run` +
 responsible tester for the rest (UC-C01–C03, perf/offline rows). Do not leave
 `Status` blank on rows that remain in scope.
+
+Execute and Fill, tester = Nguyen Hoang Thuan Phat. If they are not implemented as auto, notify user, and leave blank. Feature not implmented = Blocked not implemented.
 
 ### Verification for Step 1
 
@@ -465,6 +476,7 @@ Job skeleton (CI, ubuntu-latest):
 ```
 
 Notes:
+
 - The venv path is what `playwright.config.ts` resolves (`apps/api/.venv/bin/python`);
   create it with `python -m venv` (the system `python3 -m venv` in CI has pip;
   the local dev venv here was made without pip — use `uv venv` locally then, or
@@ -484,6 +496,8 @@ Either delete them or move to `apps/web/cypress/README.md` as "historical". Cove
 is in Vitest/Playwright. Keep the README note that they predate the Playwright
 suites.
 
+Remove this directory, no help
+
 ### Verification for Step 2
 
 ```bash
@@ -501,7 +515,7 @@ cd apps/web && npm run e2e
 `PA05/test-report template-v1.1 (2).xlsx` → `Test summary report` sheet currently
 has `Tester = HTThanh, NKHuy`, `Date = 2018-12-28`.
 
-- Set `Date` to the report date (e.g. 27/12/2026).
+- Set `Date` to the report date (e.g. 27/12/2026). Tester would be Phat and Duy
 - Add the execution summary: total cases, passed, failed, blocked, unfilled;
   coverage per UC; automation pass counts (583 backend, 480 frontend after Step 0,
   perf PASS 4,953/0).

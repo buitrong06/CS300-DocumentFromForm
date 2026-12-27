@@ -825,3 +825,22 @@ def test_cancelled_assignment_cannot_apply(
     )
     assert options.status_code == 409
     assert options.json()["detail"]["code"] == "ASSIGNMENT_CANCELLED"
+
+
+def test_apply_retries_with_the_refreshed_version_after_a_conflict(
+    workflow_client: TestClient,
+    workflow_scenario: WorkflowScenario,
+    workflow_sessions: Sessions,
+) -> None:
+    """UC-B06 TC04 — after a 409 the Apply retried with the refreshed version succeeds once."""
+    s = workflow_scenario
+    stale = apply_body(
+        s.parent_draft_a, s.field_editable.id, "x", "direct", [s.sub_approved.id], version=1
+    )  # draft is at v2
+    assert post_apply(workflow_client, s.assignee_a, stale).status_code == 409
+    fresh = apply_body(
+        s.parent_draft_a, s.field_editable.id, "x", "direct", [s.sub_approved.id], version=2
+    )  # the reloaded version
+    assert post_apply(workflow_client, s.assignee_a, fresh).status_code == 200
+    assert count(workflow_sessions, FieldApplyLog) == 1
+    assert load_draft(workflow_sessions, s.parent_draft_a.id).version == 3

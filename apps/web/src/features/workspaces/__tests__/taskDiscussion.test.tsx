@@ -21,6 +21,7 @@ const body = "😀 Hỏi @Kinh phí";
 const route = "/app/tasks/50?tab=discussion&assignmentId=40";
 const props = { taskId: 50, myAssignmentId: 40, canComment: true };
 const view = createTestView();
+const toastView = createTestView({ toasts: true });
 
 const fieldComment: TaskCommentView = {
   id: 14, task_id: 50, assignment_id: 40, author_id: 5, author_display_name: "Người giao",
@@ -154,5 +155,35 @@ describe("UC-B07 discussion", () => {
     expect(createTaskComment).toHaveBeenCalledExactlyOnceWith(50, 40, "Cần xác nhận nội dung.", []);
     expect(view.element("output").textContent).toBe(route);
     expect(listTaskComments).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the typed message and offers a retry when Send fails (UC-B07 TC04)", async () => {
+    vi.mocked(createTaskComment).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    vi.mocked(createTaskComment).mockResolvedValueOnce(fieldComment);
+    await toastView.render(
+      <MemoryRouter initialEntries={[route]}>
+        <TaskDiscussion {...props} canViewDiscussion />
+      </MemoryRouter>,
+    );
+    const input = toastView.element<HTMLTextAreaElement>("textarea");
+    await typeText(input, "Xin hỏi về định mức chi");
+    await click(toastView.button("Gửi bình luận"));
+
+    expect(createTaskComment).toHaveBeenCalledTimes(1);
+    expect(toastView.showToast).toHaveBeenCalledWith(
+      "Không thể gửi bình luận.",
+      "Failed to fetch",
+      "error",
+    );
+    expect(input.value).toBe("Xin hỏi về định mức chi");
+
+    // The retry path asks to reload the history first, then re-posts the same message.
+    await click(toastView.button("Kiểm tra lịch sử trước khi gửi lại"));
+    await click(toastView.button("Gửi bình luận"));
+    expect(createTaskComment).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(createTaskComment).mock.calls[1]).toEqual([
+      50, 40, "Xin hỏi về định mức chi", [],
+    ]);
+    expect(input.value).toBe("");
   });
 });

@@ -2,7 +2,10 @@
 
 Drives the real UI → API → PostgreSQL for **Apply**, **Inbox**, Task creation from Overview,
 and scoped Subtask creation and Submit.
-It is not part of `npm test` or CI; run it locally.
+Not part of `npm test`; it runs in CI as the `e2e` job (throwaway PostgreSQL on :55432,
+see `.github/workflows/ci.yml`) and locally with the steps below.
+`auth.pw.ts` is a separate config (`playwright.auth.config.ts`) that needs the Firebase
+Auth Emulator and is not run by the `e2e` job.
 
 ```bash
 # 1. Throwaway PostgreSQL — the database name MUST end with "e2e" (the seed script drops all tables).

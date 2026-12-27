@@ -866,6 +866,41 @@ describe("DraftEditorPage saving", () => {
     expect(screen.getByText("Bản nháp v2")).toBeTruthy();
   });
 
+  it("shows the preview error and offers retry when rendering fails (UC-A09 TC04)", async () => {
+    vi.mocked(getDraft).mockResolvedValue(editorAt(1, "Gốc"));
+    vi.mocked(requestPreview)
+      .mockRejectedValueOnce(new Error("Không tạo được PDF"))
+      .mockResolvedValueOnce({
+        id: 12,
+        draft_id: 42,
+        source_draft_version: 1,
+        format: "pdf",
+        purpose: "preview",
+        artifact_id: 102,
+        sha256: "ghi",
+        filename: "preview-retry.pdf",
+        rendered_at: "2026-12-27T00:00:00Z",
+        content_url: "/api/drafts/42/renders/12",
+      });
+    vi.mocked(apiDownload).mockResolvedValue({
+      blob: new Blob(["%PDF-1.4"], { type: "application/pdf" }),
+      filename: "preview-retry.pdf",
+      headers: new Headers(),
+    });
+    await openEditor();
+    await wait(10);
+
+    expect(requestPreview).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert").textContent).toContain("Không tạo được PDF");
+
+    fireEvent.click(screen.getByRole("button", { name: "Thử tạo lại preview" }));
+    await wait(10);
+
+    expect(requestPreview).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "Thử tạo lại preview" })).toBeNull();
+    expect(screen.getByTitle(/PDF preview/)).toBeTruthy();
+  });
+
   it("does not retry a value the server rejected until the user edits it", async () => {
     vi.mocked(getDraft).mockResolvedValue(editorAt(1, "Gốc"));
     vi.mocked(saveDraft).mockRejectedValue(new ApiError("Giá trị không hợp lệ", 422));
