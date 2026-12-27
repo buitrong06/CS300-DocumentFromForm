@@ -55,7 +55,7 @@ export function RichTextField({
 
   useEffect(() => {
     if (!editor) return;
-    editor.setEditable(!disabled);
+    editor.setEditable(!disabled, false);
     const next = initialContent(value);
     if (JSON.stringify(editor.getJSON()) !== JSON.stringify(next)) {
       editor.commands.setContent(next, { emitUpdate: false });

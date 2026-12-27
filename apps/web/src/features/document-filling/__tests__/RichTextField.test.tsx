@@ -69,4 +69,25 @@ describe("RichTextField", () => {
 
     expect((await box()).textContent).toBe("Bản mới từ máy chủ");
   });
+
+  it.each([
+    ["empty", ""],
+    ["plain text", "Chữ thường"],
+  ])("reports no change when it opens with %s", async (_name, value) => {
+    render(field(value));
+    await box();
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("does not report a value replaced from outside as an edit", async () => {
+    const view = render(field(boldDocument));
+    await box();
+    onChange.mockClear();
+
+    view.rerender(field("Bản mới từ máy chủ"));
+    await box();
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });
