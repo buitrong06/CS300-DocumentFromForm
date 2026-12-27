@@ -6,9 +6,10 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "esModuleInterop": true,
     "types": ["node"],
     "lib": ["ES2022", "DOM"]
   },
-  "include": ["*.ts", "../playwright.config.ts", "../playwright.auth.config.ts"]
+  "include": ["*.ts", "measure/*.ts", "../playwright.config.ts", "../playwright.auth.config.ts"]
 }

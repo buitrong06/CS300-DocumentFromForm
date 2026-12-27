@@ -2,6 +2,8 @@ import path from "node:path";
 
 import { defineConfig } from "@playwright/test";
 
+import { apiCommand } from "./e2e/measure/browser.ts";
+
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? "postgresql://docfill:docfill@127.0.0.1:55432/docfill_e2e";
 const API_DIR = path.resolve(import.meta.dirname, "../api");
@@ -37,7 +39,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `"${PYTHON}" ../web/e2e/seed_api.py`,
+      command: apiCommand(PYTHON, "../web/e2e/seed_api.py"),
       cwd: API_DIR,
       url: `${API_BASE}/api/health`,
       timeout: 120_000,

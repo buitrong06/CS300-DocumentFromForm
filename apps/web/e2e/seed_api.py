@@ -5,14 +5,17 @@ Run from `apps/api` (Playwright's `webServer` does this):
 
 It DROPS and recreates every table in `E2E_DATABASE_URL`, so the database name must end with
 `e2e`. It seeds the canonical Group B scenario (tests/fixtures/workspace_workflow.py), one extra
-approved Root-Task Submission, 10 notification-worthy events and 30 shared comments, then serves
-the app with dev auth.
+approved Root-Task Submission, 10 notification-worthy events, 30 shared comments and the built-in
+Decree 30 FormattingPreset, then serves the app with dev auth and a fake local LLM.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.getcwd())
 
@@ -28,10 +31,18 @@ if not DATABASE_URL.rsplit("/", 1)[-1].endswith("e2e"):
 os.environ["DATABASE_URL"] = DATABASE_URL
 os.environ["AUTH_DEV_BYPASS"] = "true"
 os.environ.setdefault("APP_ENV", "test")
+# FakeOllama below answers; set every value because a developer .env may enable a paid provider.
+PORT = int(os.environ.get("E2E_API_PORT", "8000"))
+FAKE_LLM_PORT = PORT + 1000
+os.environ["LLM_ENABLED"] = "true"
+os.environ["LLM_PROVIDER"] = "ollama"
+os.environ["LLM_BASE_URL"] = f"http://127.0.0.1:{FAKE_LLM_PORT}"
+os.environ["LLM_INJECTION_GUARD_PROVIDER"] = "disabled"
 
 import uvicorn
 from app.core.db import Base
-from app.core.models import Submission, SubmissionReview
+from app.core.models import FormattingPreset, Submission, SubmissionReview
+from app.core.seed import load_preset_example_yaml
 from app.main import app
 from app.modules.notifications.events import emit_task_comment_created
 from sqlalchemy import create_engine
@@ -40,9 +51,60 @@ from tests.fixtures.workspace_workflow import seed_workflow_scenario
 from tests.notifications.test_inbox import seed_all_event_types
 
 
+class FakeOllama(BaseHTTPRequestHandler):
+    """Answers the semantic check without a model: a phrase in the Field value picks the verdict."""
+
+    def do_POST(self) -> None:
+        prompt = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        data = prompt["messages"][-1]["content"].split("<DATA>")[-1].split("</DATA>")[0]
+        items = json.loads(data)
+        if any("dịch vụ gặp sự cố" in item["value"] for item in items):
+            self.send_error(503)
+            return
+        content = json.dumps({"assessments": [self.assess(item) for item in items]})
+        body = json.dumps({"message": {"content": content}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    @staticmethod
+    def assess(item: dict[str, str]) -> dict[str, object]:
+        verdict, quote, message = "passed", item["value"][:20], "Đạt tiêu chí."
+        if "quyết định trước đây" in item["value"] and item["criterion_id"] == "vien_dan_lan_dau":
+            verdict, quote = "warning", "quyết định trước đây"
+            message = "Viện dẫn chưa ghi số, ký hiệu."
+        elif "trích dẫn bịa" in item["value"]:
+            verdict, quote = "warning", "câu này không có trong bài"
+        return {
+            "field_key": item["field_key"],
+            "criterion_id": item["criterion_id"],
+            "verdict": verdict,
+            "evidence_quote": quote,
+            "message": message,
+            "confidence": 0.9,
+        }
+
+    def log_message(self, *args: object) -> None:
+        pass
+
+
 def seed(sessions: sessionmaker[Session]) -> None:
     with sessions.begin() as db:
         scenario = seed_workflow_scenario(db)
+        preset = load_preset_example_yaml()
+        db.add(
+            FormattingPreset(
+                slug=preset["meta"]["id"],
+                version=preset["meta"]["version"],
+                name=preset["meta"]["name"],
+                is_builtin=True,
+                status="published",
+                created_by=scenario.admin.id,
+                **{key: preset[key] for key in ("core", "advanced", "document_types", "unruled")},
+                evidence=preset.get("evidence", {}),
+            )
+        )
         # An approved Root-Task Submission from assignee_b: the Root Assigner mode source.
         root_submission = Submission(
             public_code="SUB-ROOT-0001",
@@ -88,8 +150,9 @@ def main() -> None:
     Base.metadata.create_all(engine)
     seed(sessionmaker(engine, autoflush=False, expire_on_commit=False))
 
-    port = int(os.environ.get("E2E_API_PORT", "8000"))
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+    fake_llm = ThreadingHTTPServer(("127.0.0.1", FAKE_LLM_PORT), FakeOllama)
+    threading.Thread(target=fake_llm.serve_forever, daemon=True).start()
+    uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
 
 
 if __name__ == "__main__":

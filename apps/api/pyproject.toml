@@ -28,6 +28,7 @@ llm = [
     "google-genai>=3.8.0",
 ]
 dev = [
+    "coverage>=7.10",
     "ruff>=0.8.0",
     "mypy>=1.13.0",
     "pytest>=8.3.0",
@@ -59,6 +60,13 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 module = ["firebase_admin", "boto3", "botocore.*", "google.cloud.*", "google.api_core.*"]
 ignore_missing_imports = true
+
+[tool.coverage.run]
+branch = true
+source = ["app"]
+
+[tool.coverage.report]
+exclude_lines = [] # count every statement
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
