@@ -74,7 +74,7 @@ const detail: TaskDetail = {
     can_comment: true,
   },
 };
-const view = createTestView();
+const view = createTestView({ toasts: true });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -256,7 +256,12 @@ describe("cancelling and reassigning", () => {
 
     await confirm("Hủy công việc");
 
-    expect(view.container.textContent).toContain("Công việc đã bị hủy trước đó.");
+    // Refusals are reported through the app toast: title + the server's reason as body.
+    expect(view.showToast).toHaveBeenLastCalledWith(
+      "Không thể hủy công việc.",
+      "Công việc đã bị hủy trước đó.",
+      "error",
+    );
     expect(dialog().getByRole<HTMLButtonElement>("button", { name: "Hủy công việc" }).disabled).toBe(false);
     expect(getTaskDetail).toHaveBeenCalledTimes(1);
   });

@@ -4,10 +4,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { AppToastContext } from "../../../shared/ui/toastContext";
 import { SubmitAssignmentAction } from "../SubmitAssignmentAction";
 
 afterEach(() => {
   cleanup();
+  document.querySelectorAll('[data-testid="toast"]').forEach((node) => node.remove());
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -104,8 +106,21 @@ describe("UC-B04 Submit dialog", () => {
   const created = () => respond(201, { submission: { public_code: "SUB-9" }, assignment: {} });
   const confirm = (name = "Xác nhận nộp") => fireEvent.click(screen.getByRole("button", { name }));
 
+  /** Success is announced through the app toast: title + "Mã bài nộp: …" body. */
+  const showToast = vi.fn((title: string, message?: string) => {
+    const toast = document.createElement("div");
+    toast.setAttribute("role", "status");
+    toast.dataset.testid = "toast";
+    toast.textContent = [title, message].filter(Boolean).join(" ");
+    document.body.append(toast);
+  });
+
   function openDialog(props: { scopeDescription?: string; onSubmitted?: () => void } = {}) {
-    render(<SubmitAssignmentAction assignmentId={4} draftVersion={2} canSubmit submitAllowed {...props} />);
+    render(
+      <AppToastContext.Provider value={{ showToast }}>
+        <SubmitAssignmentAction assignmentId={4} draftVersion={2} canSubmit submitAllowed {...props} />
+      </AppToastContext.Provider>,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Nộp bài" }));
   }
 
@@ -159,6 +174,11 @@ describe("UC-B04 Submit dialog", () => {
     confirm("Thử lại");
 
     expect((await screen.findByRole("status")).textContent).toContain("SUB-9");
+    expect(showToast).toHaveBeenLastCalledWith(
+      "Đã nộp bài thành công.",
+      "Mã bài nộp: SUB-9",
+      "success",
+    );
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(onSubmitted).toHaveBeenCalledTimes(1);
   });
@@ -177,6 +197,11 @@ describe("UC-B04 Submit dialog", () => {
 
     finish(created());
     await screen.findByRole("status");
+    expect(showToast).toHaveBeenCalledWith(
+      "Đã nộp bài thành công.",
+      "Mã bài nộp: SUB-9",
+      "success",
+    );
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

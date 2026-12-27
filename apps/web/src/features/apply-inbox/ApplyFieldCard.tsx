@@ -68,7 +68,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
       const result = await applyField(
         buildApplyRequest({ field, target, mode, selectedIds, text }),
       );
-      setConfirmed(false);
+      setConfirmedValue(null);
       showToast(
         `Đã áp dụng vào bản nháp (phiên bản ${result.draft_version}).`,
         undefined,

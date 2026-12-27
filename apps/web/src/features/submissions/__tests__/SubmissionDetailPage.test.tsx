@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SubmissionDetail } from "../../../shared/api/contracts";
 import { apiDownload, ApiError } from "../../../shared/api/http";
+import { AppToastContext } from "../../../shared/ui/toastContext";
 import {
   fetchSubmissionDetail,
   postSubmissionReview,
@@ -56,13 +57,30 @@ function detail({ canReview = true, taskId = 8 } = {}): SubmissionDetail {
   };
 }
 
+/**
+ * Review feedback is reported through the app toast (title + server reason as body).
+ * Render a toast node like AppToastProvider does — title + body text, error role —
+ * so the feedback is visible in the DOM.
+ */
+const showToast = vi.fn();
+
+function renderToast(title: string, message?: string) {
+  const toast = document.createElement("div");
+  toast.setAttribute("role", "alert");
+  toast.dataset.testid = "toast";
+  toast.textContent = [title, message].filter(Boolean).join(" ");
+  document.body.append(toast);
+}
+
 function openPage(path = "/tasks/8/submissions/2") {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/tasks/:taskId/submissions/:submissionId" element={<SubmissionDetailPage />} />
-      </Routes>
-    </MemoryRouter>,
+    <AppToastContext.Provider value={{ showToast }}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/tasks/:taskId/submissions/:submissionId" element={<SubmissionDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </AppToastContext.Provider>,
   );
 }
 
@@ -76,10 +94,13 @@ const writeFeedback = async (value: string) =>
 beforeEach(() => {
   vi.mocked(fetchSubmissionDetail).mockResolvedValue(detail());
   vi.mocked(postSubmissionReview).mockResolvedValue({} as ReviewCreateResponse);
+  // afterEach's resetAllMocks drops the implementation, so re-install it per test.
+  showToast.mockImplementation(renderToast);
 });
 
 afterEach(() => {
   cleanup();
+  document.querySelectorAll('[data-testid="toast"]').forEach((node) => node.remove());
   vi.resetAllMocks();
   vi.restoreAllMocks();
 });
@@ -119,8 +140,14 @@ describe("UC-B05 reviewing a Submission", () => {
 
     fireEvent.click(requestRevision());
 
-    expect((await screen.findByRole("alert")).textContent).toBe(
+    // The network error is announced through an error toast (title + "Vui lòng thử lại.").
+    expect((await screen.findByRole("alert")).textContent).toContain(
       "Không thể gửi kết quả duyệt. Vui lòng thử lại.",
+    );
+    expect(showToast).toHaveBeenLastCalledWith(
+      "Không thể gửi kết quả duyệt.",
+      "Không thể gửi kết quả duyệt. Vui lòng thử lại.",
+      "error",
     );
     expect((await feedback()).value).toBe("Cần sửa mục 2");
     expect(requestRevision().disabled).toBe(false);
@@ -138,7 +165,14 @@ describe("UC-B05 reviewing a Submission", () => {
     fireEvent.click(requestRevision());
     await screen.findByText("Bản nộp lịch sử");
 
-    expect(screen.getByRole("alert").textContent).toBe("Đã có bài nộp mới hơn.");
+    expect(showToast).toHaveBeenLastCalledWith(
+      "Không thể gửi kết quả duyệt.",
+      "Đã có bài nộp mới hơn.",
+      "error",
+    );
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Không thể gửi kết quả duyệt. Đã có bài nộp mới hơn.",
+    );
     expect(screen.queryByRole("button", { name: "Phê duyệt" })).toBeNull();
   });
 });

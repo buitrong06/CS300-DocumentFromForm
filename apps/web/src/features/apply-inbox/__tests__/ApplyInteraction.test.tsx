@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../../shared/api/http";
+import { AppToastContext } from "../../../shared/ui/toastContext";
 import { createDraft } from "../../document-filling/api";
 import type { DraftEditor } from "../../document-filling/types";
 import { applyField, getApplyOptions } from "../api";
@@ -44,7 +45,8 @@ function options(
 }
 
 const picker = () => screen.getByRole<HTMLSelectElement>("combobox");
-const card = (label = "Kinh phí") => within(screen.getByRole("article", { name: `Trường ${label}` }));
+const card = (label = "Kinh phí") =>
+  within(screen.getByRole("article", { name: `Trường ${label}` }));
 const confirmBox = (label?: string) =>
   card(label).getByRole<HTMLInputElement>("checkbox", { name: /xác nhận ghi đè/ });
 const applyButton = (label?: string) =>
@@ -52,11 +54,26 @@ const applyButton = (label?: string) =>
 
 const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+/**
+ * Apply failures are reported through the app toast (title + reason as body).
+ * Render a toast node like AppToastProvider does — title + body text, error role —
+ * so the UC-B06 error feedback is visible in the DOM.
+ */
+const showToast = vi.fn((title: string, message?: string) => {
+  const toast = document.createElement("div");
+  toast.setAttribute("role", "alert");
+  toast.dataset.testid = "toast";
+  toast.textContent = [title, message].filter(Boolean).join(" ");
+  document.body.append(toast);
+});
+
 async function openTab() {
   render(
-    <MemoryRouter>
-      <ApplyTab taskId={3} />
-    </MemoryRouter>,
+    <AppToastContext.Provider value={{ showToast }}>
+      <MemoryRouter>
+        <ApplyTab taskId={3} />
+      </MemoryRouter>
+    </AppToastContext.Provider>,
   );
   await wait();
 }
@@ -81,6 +98,7 @@ describe("UC-B06 Apply writes only what the user confirmed", () => {
 
   afterEach(() => {
     cleanup();
+    document.querySelectorAll('[data-testid="toast"]').forEach((node) => node.remove());
     vi.useRealTimers();
     vi.resetAllMocks();
   });
@@ -120,7 +138,13 @@ describe("UC-B06 Apply writes only what the user confirmed", () => {
   it("shows the selected target when an Apply on the previous one finishes late", async () => {
     vi.mocked(applyField).mockImplementation(async () => {
       await new Promise((resolve) => setTimeout(resolve, 500));
-      return { draft_id: 1, draft_version: 2, field_key: "field_0", value_after: "x", apply_log_id: 1 };
+      return {
+        draft_id: 1,
+        draft_version: 2,
+        field_key: "field_0",
+        value_after: "x",
+        apply_log_id: 1,
+      };
     });
     await openTab();
     await pick(1);
@@ -185,7 +209,8 @@ describe("UC-B06 Apply writes only what the user confirmed", () => {
     expect(applyButton("Địa điểm").disabled).toBe(true);
   });
 
-  const finalText = () => card().getByRole<HTMLTextAreaElement>("textbox", { name: "Nội dung cuối cùng" });
+  const finalText = () =>
+    card().getByRole<HTMLTextAreaElement>("textbox", { name: "Nội dung cuối cùng" });
   const write = (value: string) => fireEvent.change(finalText(), { target: { value } });
 
   it.each([
@@ -241,6 +266,12 @@ describe("UC-B06 Apply writes only what the user confirmed", () => {
     fireEvent.click(applyButton());
     await wait();
 
+    // The refusal arrives as an error toast: title + the server's reason as body.
+    expect(showToast).toHaveBeenLastCalledWith(
+      "Không thể áp dụng.",
+      expect.stringContaining("Có nguồn không hợp lệ"),
+      "error",
+    );
     expect(document.body.textContent).toContain("Có nguồn không hợp lệ");
     expect(finalText().value).toBe("Bản đã biên tập");
     expect(applyButton().disabled).toBe(false);
