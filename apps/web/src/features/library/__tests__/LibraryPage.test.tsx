@@ -57,7 +57,7 @@ const sampleTemplate: TemplateSummary = {
 };
 
 describe("LibraryPage", () => {
-  const view = createTestView();
+  const view = createTestView({ toasts: true });
 
   beforeEach(() => {
     vi.mocked(listTemplates).mockResolvedValue([sampleTemplate]);
@@ -152,7 +152,11 @@ describe("LibraryPage", () => {
     await typeText(input, "Tên mới");
     await click(view.button("Lưu"));
 
-    expect(view.element('[role="alert"]').textContent).toContain("Xung đột phiên bản");
+    expect(view.showToast).toHaveBeenCalledWith(
+      "Không thể đổi tên bản nháp.",
+      "Xung đột phiên bản",
+      "error",
+    );
   });
 
   it("soft-deletes a personal draft after confirmation and handles cancellation", async () => {

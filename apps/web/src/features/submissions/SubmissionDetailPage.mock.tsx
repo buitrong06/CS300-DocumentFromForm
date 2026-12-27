@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 
 import { MockBadge, MockError, MockLoading, MockNote } from "../../shared/demo/MockBadge";
 import { useMockData, type MockEnvelope } from "../../shared/demo/mockData";
+import { useAppToast } from "../../shared/ui";
 import type { ReviewDecision } from "./reviewState";
 
 interface MockSnapshotField {
@@ -44,18 +45,22 @@ export function SubmissionDetailPageMock() {
     `/api/submissions/${Number.isFinite(parsedId) ? parsedId : 0}`,
   );
   const [localDecision, setLocalDecision] = useState<ReviewDecision | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const { showToast } = useAppToast();
 
   const decision = localDecision ?? data?.submission.decision ?? null;
   const reviewed = decision !== null;
 
   function decide(next: ReviewDecision): void {
     if (reviewed) {
-      setNote("Bài nộp này đã được xử lý, không thể duyệt lại.");
+      showToast("Bài nộp này đã được xử lý, không thể duyệt lại.", undefined, "warning");
       return;
     }
     setLocalDecision(next);
-    setNote(null);
+    showToast(
+      next === "approved" ? "Đã duyệt bài nộp." : "Đã yêu cầu chỉnh sửa bài nộp.",
+      undefined,
+      "success",
+    );
   }
 
   return (
@@ -72,7 +77,6 @@ export function SubmissionDetailPageMock() {
 
       {loading && <MockLoading />}
       {error && <MockError message={error} />}
-      {note && <p role="alert">{note}</p>}
 
       {data && (
         <>

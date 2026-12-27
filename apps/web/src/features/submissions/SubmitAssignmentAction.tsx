@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { EntityId } from "../../shared/api/contracts";
+import { useAppToast } from "../../shared/ui";
 import type { SubmissionCreateResponse } from "./api";
 import { confirmSubmit, type ConfirmSubmitResult } from "./submitAssignment";
 import "./SubmitAssignmentAction.css";
@@ -35,10 +36,10 @@ export function SubmitAssignmentAction({
   scopeDescription,
   disabledReason,
 }: SubmitAssignmentActionProps) {
+  const { showToast } = useAppToast();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const [publicCode, setPublicCode] = useState<string | null>(null);
 
   if (!canSubmit) return null;
 
@@ -55,7 +56,11 @@ export function SubmitAssignmentAction({
     setPending(false);
     if (result.ok) {
       setDialogOpen(false);
-      setPublicCode(result.response.submission.public_code);
+      showToast(
+        "Đã nộp bài thành công.",
+        `Mã bài nộp: ${result.response.submission.public_code}`,
+        "success",
+      );
       return;
     }
     setFailure(result);
@@ -76,18 +81,12 @@ export function SubmitAssignmentAction({
         disabled={!submitAllowed}
         title={!submitAllowed && disabledReason ? disabledReason : undefined}
         onClick={() => {
-          setPublicCode(null);
+          setFailure(null);
           setDialogOpen(true);
         }}
       >
         Nộp bài
       </button>
-
-      {publicCode ? (
-        <p className="submit-status" role="status">
-          Đã nộp bài thành công ({publicCode}).
-        </p>
-      ) : null}
 
       {dialogOpen ? (
         <div className="submit-backdrop">
