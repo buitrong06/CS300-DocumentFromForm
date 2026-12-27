@@ -9,8 +9,6 @@ export interface WorkspaceDetailViewProps {
   workspace: Workspace;
   activeTab: WorkspaceTab;
   memberCount: number | null;
-  /** Rendered at the right of the header when the viewer may manage members. */
-  inviteAction?: ReactNode;
   /** Demo note shown under the header. */
   notice?: ReactNode;
   children: ReactNode;
@@ -22,8 +20,12 @@ export interface WorkspaceDetailViewProps {
  * Members tabs. The active panel arrives as `children`.
  */
 export function WorkspaceDetailView({
-  workspace, activeTab, memberCount, inviteAction, notice, children,
+  workspace, activeTab, memberCount, notice, children,
 }: WorkspaceDetailViewProps) {
+  const canInvite = workspace.capabilities.can_manage_members && activeTab !== "members";
+  const canAssign = workspace.capabilities.can_assign;
+  const inviteFirst = canInvite && (!canAssign || (memberCount !== null && memberCount <= 1));
+  const assignFirst = canAssign && !inviteFirst && activeTab !== "members";
   return (
     <section aria-label="Không gian làm việc" className="ws-page">
       <nav className="app-breadcrumb-bar" aria-label="Đường dẫn điều hướng">
@@ -41,11 +43,6 @@ export function WorkspaceDetailView({
             <div className="app-avatar" aria-hidden="true">{initialOf(workspace.name)}</div>
             <div>
               <div className="app-section-title" style={{ margin: 0 }}>{workspace.name}</div>
-              <div className="app-row-sub">
-                {workspace.capabilities.can_manage_members
-                  ? "Bạn có thể quản lý thành viên của không gian này."
-                  : "Bạn là thành viên của không gian này."}
-              </div>
             </div>
             {memberCount !== null && (
               <span className="app-chip app-chip-gray">{memberCountText(memberCount)}</span>
@@ -61,12 +58,19 @@ export function WorkspaceDetailView({
                   backLabel: workspace.name,
                   navSection: "workspaces",
                 }}
-                className="app-btn app-btn-secondary"
+                className={`app-btn ${assignFirst ? "app-btn-primary" : "app-btn-secondary"}`}
               >
                 + Giao việc mới
               </Link>
             )}
-            {inviteAction}
+            {canInvite && (
+              <Link
+                to={workspaceTabHref(workspace.id, "members")}
+                className={`app-btn ${inviteFirst ? "app-btn-primary" : "app-btn-secondary"}`}
+              >
+                + Mời thành viên
+              </Link>
+            )}
           </div>
         </div>
         {notice}

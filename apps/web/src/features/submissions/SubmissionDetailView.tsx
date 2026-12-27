@@ -17,6 +17,7 @@ function formatSnapshotValue(value: JsonValue): string {
 
 export interface SubmissionDetailViewProps {
   detail: SubmissionDetail;
+  fieldLabels?: Record<string, string>;
   feedback: string;
   onFeedbackChange?: (value: string) => void;
   onReviewDecision?: (decision: ReviewDecision) => void;
@@ -29,6 +30,7 @@ export interface SubmissionDetailViewProps {
 
 export function SubmissionDetailView({
   detail,
+  fieldLabels = {},
   feedback,
   onFeedbackChange,
   onReviewDecision,
@@ -119,7 +121,7 @@ export function SubmissionDetailView({
           <dl className="tsk-snapshot-grid">
             {entries.map(([key, val]) => (
               <div key={key} className="tsk-snapshot-row">
-                <dt>{key}</dt>
+                <dt>{Object.hasOwn(fieldLabels, key) ? fieldLabels[key] : key}</dt>
                 <dd>{formatSnapshotValue(val)}</dd>
               </div>
             ))}

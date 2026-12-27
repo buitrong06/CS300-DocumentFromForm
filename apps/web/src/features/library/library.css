@@ -566,21 +566,31 @@
 
 /* ---- Rename bar for a personal draft ---- */
 
-.lib-rename-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-  padding: 12px 14px;
+.lib-action-dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 20px;
   border: 1px solid var(--border-default);
   border-radius: 12px;
-  background: #ffffff;
+  color: var(--text-primary);
+}
+
+.lib-action-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.lib-rename-form label {
+  display: grid;
+  gap: 6px;
+}
+
+.lib-use-template {
+  align-self: flex-start;
+  margin-top: 6px;
 }
 
 .lib-rename-form input {
-  flex: 1 1 240px;
-  max-width: 420px;
+  width: 100%;
+  min-width: 0;
   min-height: 36px;
   padding: 7px 12px;
   border: 1px solid var(--border-default);

@@ -221,12 +221,11 @@
   gap: 10px;
 }
 
-.tsk-title-group h2 {
-  margin: 0;
+.tsk-context-heading h2 {
+  margin: 0 0 6px;
   font-size: 20px;
-  font-weight: 700;
   color: var(--text-primary);
-  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .tsk-meta-grid {
@@ -613,37 +612,7 @@
   color: var(--text-primary);
 }
 
-.tsk-workflow-hints {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  color: var(--text-muted);
-}
 
-.tsk-step-link,
-.tsk-step-btn {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 9px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  background: #ffffff;
-  color: var(--brand-primary);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-  transition: border-color 100ms ease, background-color 100ms ease;
-}
-
-.tsk-step-link:hover,
-.tsk-step-btn:hover {
-  border-color: var(--brand-primary);
-  background: var(--brand-tint);
-}
 
 .tsk-confirm-backdrop {
   position: fixed;

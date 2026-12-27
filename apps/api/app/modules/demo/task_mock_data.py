@@ -28,6 +28,7 @@ REFERENCE_NOW = datetime(2026, 12, 5, 9, 15, tzinfo=UTC)
 
 WORKSPACE_ID = 1
 WORKSPACE_NAME = "Ban Tổ chức"
+ASSIGNER_ID = 1
 TEMPLATE_ID = 11
 TEMPLATE_NAME = "Tờ trình kinh phí"
 MY_ASSIGNEE_ID = 2
@@ -53,8 +54,9 @@ def _at(hours_before: int) -> datetime:
 
 
 class MockTaskSummary(TaskSummary):
-    """Same extra field as the real list response, so the card renders on both."""
+    """Assigner identity used by the same cards as the real list response."""
 
+    assigner_id: int
     assigner_display_name: str
 
 
@@ -115,6 +117,7 @@ def _card_summary(
     )
     return MockTaskSummary(
         **summary.model_dump(),
+        assigner_id=ASSIGNER_ID,
         assigner_display_name="Trưởng ban Bình",
     )
 
@@ -221,7 +224,7 @@ def task_detail_payload(task_id: int) -> TaskDetail:
     return TaskDetail(
         task=summary,
         instructions="Hoàn thiện đầy đủ nội dung tờ trình; mục kinh phí do việc con cung cấp.",
-        assigner_id=1,
+        assigner_id=ASSIGNER_ID,
         assigner_display_name="Trưởng ban Bình",
         my_assignment=_assignment(
             assignment_id=101,

@@ -520,7 +520,18 @@ export function DraftEditorPage() {
   const previewOutdated =
     displayedPreview !== null && displayedPreview.source_draft_version !== editor.draft.version;
   const displayedPreviewError = previewError;
-  const failedFindings = editor.validation.findings.filter((finding) => finding.status === "failed");
+  const blockingCodes = new Set(editor.validation.gate.blocking_codes);
+  const failedFindings = editor.validation.findings.filter((finding) =>
+    finding.kind !== "semantic_criterion" && finding.status === "failed" && blockingCodes.has(finding.code),
+  );
+  const showBlockingFindings = () => {
+    setExportCollapsed(false);
+    if (failedFindings[0]) {
+      focusDraftField(failedFindings[0].field_key);
+    } else {
+      document.getElementById("doc-export-panel")?.focus();
+    }
+  };
   const exportAllowed = canExportPersistedDraft(saveState, values, editor.draft.field_values);
   const assignmentContext = editor.assignment_context ?? null;
   const submitBlockedReason =
@@ -654,9 +665,8 @@ export function DraftEditorPage() {
             <button
               type="button"
               className="doc-blocked-hint"
-              onClick={() => {
-                if (failedFindings[0]) focusDraftField(failedFindings[0].field_key);
-              }}
+              aria-controls="doc-export-panel"
+              onClick={showBlockingFindings}
             >
               Chưa thể nộp: {submitBlockedReason}
             </button>
@@ -882,6 +892,7 @@ export function DraftEditorPage() {
 
       <section
         id="doc-export-panel"
+        tabIndex={-1}
         className={`doc-card doc-export-panel${exportCollapsed ? " is-collapsed" : ""}`}
       >
         <div className="doc-export-bar">
@@ -892,9 +903,9 @@ export function DraftEditorPage() {
             ) : editor.validation.gate.final_export_allowed ? (
               <span className="doc-gate-pill is-ready">Đạt điều kiện xuất bản cuối</span>
             ) : (
-              <span className="doc-gate-pill is-blocked">
-                Cần xử lý {failedFindings.length || editor.validation.gate.blocking_codes.length} lỗi
-              </span>
+              <button type="button" className="doc-gate-pill is-blocked" onClick={showBlockingFindings}>
+                Chưa thể xuất bản cuối · {blockingCodes.size} lỗi
+              </button>
             )}
             {semanticCheck && (
               <span
@@ -909,27 +920,23 @@ export function DraftEditorPage() {
               </span>
             )}
             {semanticError && (
-              <span className="doc-gate-pill is-blocked" role="alert">
+              <span className="doc-gate-pill is-advisory" role="alert">
                 Lỗi AI: {semanticError}
               </span>
             )}
           </div>
           <div className="doc-export-actions">
-            <button
-              type="button"
-              className="doc-secondary"
-              disabled={!hasSemanticCriteria || semanticChecking || saveState !== "saved"}
-              title={
-                !hasSemanticCriteria
-                  ? "Mẫu biểu này chưa có tiêu chí ngữ nghĩa AI (check_at: draft) cho các trường được sửa."
-                  : saveState !== "saved"
-                    ? "Hãy lưu bản nháp trước khi kiểm tra ngữ nghĩa AI."
-                    : "Chạy kiểm tra ngữ nghĩa AI (chỉ tham khảo, không chặn xuất bản cuối)."
-              }
-              onClick={() => void triggerSemanticCheck()}
-            >
-              {semanticChecking ? "Đang kiểm tra AI…" : "Kiểm tra ngữ nghĩa (AI)"}
-            </button>
+            {hasSemanticCriteria && (
+              <button
+                type="button"
+                className="doc-secondary"
+                disabled={semanticChecking || !exportAllowed}
+                aria-describedby={!exportAllowed || !exportCollapsed ? "doc-semantic-hint" : undefined}
+                onClick={() => void triggerSemanticCheck()}
+              >
+                {semanticChecking ? "Đang kiểm tra AI…" : "Kiểm tra ngữ nghĩa (AI)"}
+              </button>
+            )}
             {!exportCollapsed && (
               <>
                 <button
@@ -981,6 +988,13 @@ export function DraftEditorPage() {
             </button>
           </div>
         </div>
+        {hasSemanticCriteria && (!exportAllowed || !exportCollapsed) && (
+          <p className="app-muted" id="doc-semantic-hint">
+            {exportAllowed
+              ? "Cảnh báo AI chỉ để tham khảo. Bạn vẫn có thể nộp bài hoặc xuất bản cuối khi đạt điều kiện bắt buộc."
+              : "Hãy lưu bản nháp để kiểm tra ngữ nghĩa bằng AI."}
+          </p>
+        )}
         {!exportCollapsed && failedFindings.length > 0 && (
           <ul className="doc-findings" aria-label="Lỗi cần xử lý trước khi xuất bản cuối">
             {failedFindings.map((finding) => (

@@ -286,7 +286,7 @@ describe("UC-B01 Workspaces", () => {
     expect(header.textContent).toContain(workspace.name);
     expect(header.textContent).toContain("2 thành viên");
     expect(header.textContent).toContain("Quản trị viên");
-    expect(header.querySelector("a.app-btn-primary")?.getAttribute("href")).toBe("/app/workspaces/8?tab=members");
+    expect(header.querySelector('a[href="/app/workspaces/8?tab=members"]')).toBeNull();
 
     const tabs = [...view.container.querySelectorAll('[role="tab"]')];
     expect(tabs.map((tab) => tab.textContent)).toEqual(["Tổng quan", "Công việc", "Thành viên"]);
@@ -295,6 +295,19 @@ describe("UC-B01 Workspaces", () => {
     expect(memberRow(member.display_name)?.querySelector(".app-avatar-circle")?.textContent).toBe("B");
     expect(view.container.querySelector(".app-table")).toBeNull();
     expect(view.button("Mời").classList.contains("app-btn-primary")).toBe(true);
+  });
+
+  it("prioritizes the invite for a solo Workspace and assignment for an active Task tab", async () => {
+    vi.mocked(listWorkspaceMembers).mockResolvedValueOnce({ items: [admin], next_cursor: null });
+    await openDetail("/app/workspaces/8");
+    const header = view.element(".app-card");
+    expect(header.querySelector("a.app-btn-primary")?.textContent).toContain("Mời thành viên");
+
+    vi.mocked(listWorkspaceMembers).mockResolvedValue({ items: [admin, member], next_cursor: null });
+    await view.render(<MemoryRouter key="tasks" initialEntries={["/app/workspaces/8?tab=tasks"]}>
+      <Routes><Route path="/app/workspaces/:workspaceId" element={<WorkspaceDetailPage />} /></Routes>
+    </MemoryRouter>);
+    expect(view.element(".app-card").querySelector("a.app-btn-primary")?.textContent).toContain("Giao việc mới");
   });
 
   it("opens the group overview by default with members and the latest tasks", async () => {

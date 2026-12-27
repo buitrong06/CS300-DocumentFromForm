@@ -214,7 +214,7 @@ export function TaskDetailPage() {
   };
 
   const taskReturnState: NavBackState = {
-    backTo: `/app/tasks/${detail.task.id}`,
+    backTo: `${location.pathname}${location.search}${location.hash}`,
     backLabel: detail.task.title,
     navSection: currentNavSection,
     backState: location.state,
@@ -222,6 +222,15 @@ export function TaskDetailPage() {
   const revisionHref = detail.capabilities.can_view_submissions && detail.my_assignment
     ? revisionSubmissionHref(detail.my_assignment)
     : null;
+
+  const draftId = detail.task.status === "active" && detail.my_assignment?.status !== "cancelled"
+    ? detail.my_assignment?.draft_id : null;
+  const reviewSubmissionId =
+    user?.id === detail.assigner_id && detail.task.status === "active" && detail.capabilities.can_view_submissions
+      ? progress?.assignments.find((item) =>
+          item.task_id === detail.task.id && item.status === "submitted" && item.latest_submission_id !== null,
+        )?.latest_submission_id
+      : null;
 
   const roleSummary = (() => {
     const roles: string[] = [];
@@ -244,77 +253,59 @@ export function TaskDetailPage() {
           <Link to={`/app/workspaces/${detail.task.workspace_id}?tab=tasks`}>
             {detail.task.workspace_name}
           </Link>
-          <span aria-hidden="true">›</span>
-          <strong>
-            {detail.task.kind === "subtask" ? `Việc con: ${detail.task.title}` : detail.task.title}
-          </strong>
         </span>
       </nav>
 
       <div className="tsk-context-strip" aria-label="Ngữ cảnh vai trò và quy trình">
-        <div className="tsk-context-badges">
-          <span className="tsk-role-badge">Vai trò: {roleSummary}</span>
-          <span className="tsk-kind-chip">
-            {detail.task.kind === "subtask" ? "Việc con được chia" : "Công việc gốc"}
-          </span>
+        <div className="tsk-context-heading">
+          <h2>{detail.task.title}</h2>
+          <div className="tsk-context-badges">
+            <span className="tsk-role-badge">Vai trò: {roleSummary}</span>
+            <span className="tsk-kind-chip">
+              {detail.task.kind === "subtask" ? "Việc con được chia" : "Công việc gốc"}
+            </span>
+          </div>
         </div>
-        <div className="tsk-workflow-hints">
-          <span>Luồng thao tác:</span>
-          {detail.my_assignment && detail.my_assignment.draft_id !== null && detail.task.status === "active" && detail.my_assignment.status !== "cancelled" && (
-            <Link
-              to={`/app/drafts/${detail.my_assignment.draft_id}`}
-              state={taskReturnState}
-              className="tsk-step-link"
-            >
-              1. Điền nháp &amp; Nộp
-            </Link>
-          )}
-          {detail.capabilities.can_create_subtask && (
-            <button
-              type="button"
-              className="tsk-step-btn"
-              onClick={() => switchTab("subtasks")}
-            >
-              Chia việc con
-            </button>
-          )}
-          {detail.capabilities.can_view_submissions && (
-            <button
-              type="button"
-              className="tsk-step-btn"
-              onClick={() => switchTab("submissions")}
-            >
-              Xem bài nộp
-            </button>
-          )}
-          {detail.capabilities.can_apply && (
-            <button
-              type="button"
-              className="tsk-step-btn"
-              onClick={() => switchTab("apply")}
-            >
-              Tích hợp kết quả
-            </button>
-          )}
-          {detail.capabilities.can_view_discussion && (
-            <button
-              type="button"
-              className="tsk-step-btn"
-              onClick={() => switchTab("discussion")}
-            >
-              Thảo luận
-            </button>
-          )}
-        </div>
+        {draftId != null ? (
+          <Link className="app-btn app-btn-primary app-btn-sm" to={`/app/drafts/${draftId}`} state={taskReturnState}>
+            Mở bản nháp
+          </Link>
+        ) : reviewSubmissionId != null ? (
+          <Link
+            className="app-btn app-btn-primary app-btn-sm"
+            to={`/app/tasks/${detail.task.id}/submissions/${reviewSubmissionId}`}
+            state={submissionLinkState(taskReturnState)}
+          >
+            Xem bài cần duyệt
+          </Link>
+        ) : null}
       </div>
 
-      <div role="tablist" aria-label="Mục công việc" className="app-toolbar tsk-tabs">
+      <div role="tablist" aria-label="Mục công việc" className="app-toolbar tsk-tabs"
+        onKeyDown={(event) => {
+          const current = allowedTabs.findIndex((tab) => tab.id === activeTab);
+          const last = allowedTabs.length - 1;
+          const nextIndex = ({
+            ArrowLeft: current === 0 ? last : current - 1,
+            ArrowRight: current === last ? 0 : current + 1,
+            Home: 0,
+            End: last,
+          } as Record<string, number>)[event.key];
+          if (nextIndex === undefined) return;
+          event.preventDefault();
+          const nextTab = allowedTabs[nextIndex].id;
+          event.currentTarget.querySelector<HTMLButtonElement>(`#tsk-tab-${nextTab}`)?.focus();
+          if (nextTab !== activeTab) switchTab(nextTab);
+        }}>
         {allowedTabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
             role="tab"
+            id={`tsk-tab-${tab.id}`}
+            aria-controls="tsk-tab-panel"
             aria-selected={activeTab === tab.id}
+            tabIndex={activeTab === tab.id ? 0 : -1}
             className={
               activeTab === tab.id
                 ? "app-btn app-btn-primary app-btn-sm"
@@ -335,11 +326,11 @@ export function TaskDetailPage() {
       )}
 
       {activeTab === "overview" && (
-        <div className="tsk-page">
+        <div className="tsk-page" role="tabpanel" id="tsk-tab-panel"
+          aria-labelledby="tsk-tab-overview" tabIndex={0}>
           <div className="tsk-header-card">
             <div className="tsk-header-top">
               <div className="tsk-title-group">
-                <h2>{detail.task.title}</h2>
                 <span
                   className={
                     detail.task.status === "active"
@@ -365,7 +356,7 @@ export function TaskDetailPage() {
 
             <dl className="tsk-meta-grid">
               <div className="tsk-meta-item">
-                <dt>Không gian</dt>
+                <dt>Không gian làm việc</dt>
                 <dd>
                   <Link
                     to={`/app/workspaces/${detail.task.workspace_id}?tab=tasks`}
@@ -376,7 +367,7 @@ export function TaskDetailPage() {
                 </dd>
               </div>
               <div className="tsk-meta-item">
-                <dt>Biểu mẫu</dt>
+                <dt>Mẫu biểu</dt>
                 <dd>{detail.task.template_name}</dd>
               </div>
               <div className="tsk-meta-item">
@@ -423,32 +414,12 @@ export function TaskDetailPage() {
                   </Link>
                 )}
               </div>
-              {detail.my_assignment.draft_id !== null &&
-                detail.task.status === "active" &&
-                detail.my_assignment.status !== "cancelled" && (
-                  <div className="app-toolbar">
-                    {detail.capabilities.can_view_discussion &&
-                      user?.id !== detail.assigner_id && (
-                      <button
-                        type="button"
-                        className="app-btn app-btn-secondary"
-                        onClick={() =>
-                          switchTab("discussion", {
-                            assignmentId: String(detail.my_assignment!.id),
-                          })
-                        }
-                      >
-                        Trao đổi riêng
-                      </button>
-                    )}
-                    <Link
-                      className="app-btn app-btn-primary"
-                      to={`/app/drafts/${detail.my_assignment.draft_id}`}
-                      state={taskReturnState}
-                    >
-                      Mở bản nháp
-                    </Link>
-                  </div>
+              {draftId != null && detail.capabilities.can_view_discussion &&
+                user?.id !== detail.assigner_id && (
+                  <button type="button" className="app-btn app-btn-secondary"
+                    onClick={() => switchTab("discussion", { assignmentId: String(detail.my_assignment!.id) })}>
+                    Trao đổi riêng
+                  </button>
                 )}
             </div>
           )}
@@ -618,32 +589,36 @@ export function TaskDetailPage() {
         </div>
       )}
 
-      {activeTab === "submissions" && (
-        <SubmissionsTab
-          taskId={parsedTaskId}
-          assignments={progress?.assignments}
-          myAssignmentId={detail?.my_assignment?.id ?? null}
-        />
-      )}
-      {activeTab === "subtasks" && (
-        <SubtasksTab
-          taskId={parsedTaskId}
-          parentTaskTitle={detail.task.title}
-          navSection={currentNavSection}
-          parentAssignmentId={detail?.my_assignment?.id ?? null}
-          canCreate={detail?.capabilities.can_create_subtask ?? false}
-        />
-      )}
-      {activeTab === "apply" && <ApplyTab taskId={parsedTaskId} />}
-      {activeTab === "discussion" && (
-        <TaskDiscussion
-          taskId={parsedTaskId}
-          myAssignmentId={detail?.my_assignment?.id ?? null}
-          assignments={progress?.assignments ?? []}
-          myDraftId={detail?.my_assignment?.draft_id ?? null}
-          canViewDiscussion={detail?.capabilities.can_view_discussion ?? false}
-          canComment={detail?.capabilities.can_comment ?? false}
-        />
+      {activeTab !== "overview" && (
+        <div role="tabpanel" id="tsk-tab-panel" aria-labelledby={`tsk-tab-${activeTab}`} tabIndex={0}>
+          {activeTab === "submissions" && (
+            <SubmissionsTab
+              taskId={parsedTaskId}
+              assignments={progress?.assignments}
+              myAssignmentId={detail?.my_assignment?.id ?? null}
+            />
+          )}
+          {activeTab === "subtasks" && (
+            <SubtasksTab
+              taskId={parsedTaskId}
+              parentTaskTitle={detail.task.title}
+              navSection={currentNavSection}
+              parentAssignmentId={detail?.my_assignment?.id ?? null}
+              canCreate={detail?.capabilities.can_create_subtask ?? false}
+            />
+          )}
+          {activeTab === "apply" && <ApplyTab taskId={parsedTaskId} />}
+          {activeTab === "discussion" && (
+            <TaskDiscussion
+              taskId={parsedTaskId}
+              myAssignmentId={detail?.my_assignment?.id ?? null}
+              assignments={progress?.assignments ?? []}
+              myDraftId={detail?.my_assignment?.draft_id ?? null}
+              canViewDiscussion={detail?.capabilities.can_view_discussion ?? false}
+              canComment={detail?.capabilities.can_comment ?? false}
+            />
+          )}
+        </div>
       )}
 
       {confirmCancel && (

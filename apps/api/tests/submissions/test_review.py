@@ -184,6 +184,37 @@ def test_get_submission_detail_returns_snapshot_review_and_role_capabilities(
     assert reviewed_detail["capabilities"] == {"can_review": False, "can_export": True}
 
 
+def test_field_labels_keep_snapshot_scope_and_permissions(
+    workflow_client: TestClient,
+    workflow_scenario: WorkflowScenario,
+    workflow_sessions: sessionmaker[Session],
+) -> None:
+    with workflow_sessions.begin() as db:
+        pending = _seed_pending_submission(
+            db,
+            public_code="SUB-2026-LABELS",
+            task=workflow_scenario.root_task,
+            assignment=workflow_scenario.parent_assignment_a,
+            values={"kinh_phi_du_kien": "10000000", "legacy_key": "Dữ liệu cũ"},
+        )
+        pending_id = pending.id
+
+    for user in (workflow_scenario.assigner, workflow_scenario.assignee_a):
+        response = workflow_client.get(
+            f"/api/submissions/{pending_id}/field-labels",
+            headers=auth_headers(user),
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == {"kinh_phi_du_kien": "Kinh phí dự kiến"}
+
+    response = workflow_client.get(
+        f"/api/submissions/{pending_id}/field-labels",
+        headers=auth_headers(workflow_scenario.outsider),
+    )
+    assert response.status_code == 404, response.text
+    assert response.json()["detail"]["code"] == "SUBMISSION_NOT_FOUND"
+
+
 def test_approve_latest_submission_transitions_assignment_and_emits_event(
     workflow_client: TestClient,
     workflow_scenario: WorkflowScenario,

@@ -477,13 +477,13 @@ function DelegatedByMePanel() {
     return () => window.clearTimeout(timer);
   }, [loadCoordinatedTasks, personaRevision]);
 
-  const myDisplayName = user?.display_name?.trim() ?? "";
+  const myUserId = user?.id;
 
   const filteredTasks = useMemo(() => {
     const query = searchText.trim().toLowerCase();
     return tasks.filter((item) => {
       if (statusFilter && item.status !== statusFilter) return false;
-      if (onlyMine && myDisplayName && item.assigner_display_name !== myDisplayName) {
+      if (onlyMine && myUserId !== undefined && item.assigner_id !== myUserId) {
         return false;
       }
       if (!query) return true;
@@ -493,7 +493,7 @@ function DelegatedByMePanel() {
         item.template_name.toLowerCase().includes(query)
       );
     });
-  }, [tasks, statusFilter, onlyMine, myDisplayName, searchText]);
+  }, [tasks, statusFilter, onlyMine, myUserId, searchText]);
 
   return (
     <>
@@ -519,7 +519,7 @@ function DelegatedByMePanel() {
             onChange={(e) => setSearchText(e.target.value)}
           />
 
-          {myDisplayName && (
+          {myUserId !== undefined && (
             <label className="tsk-overdue-toggle">
               <input
                 type="checkbox"
@@ -587,7 +587,7 @@ function DelegatedByMePanel() {
             <tbody>
               {filteredTasks.map((task) => {
                 const isMine =
-                  Boolean(myDisplayName) && task.assigner_display_name === myDisplayName;
+                  myUserId !== undefined && task.assigner_id === myUserId;
                 return (
                   <tr
                     key={task.id}

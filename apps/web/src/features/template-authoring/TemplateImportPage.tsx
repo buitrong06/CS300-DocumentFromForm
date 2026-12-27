@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { readNavBackState } from "../../app/navigation";
@@ -277,7 +277,7 @@ export function TemplateImportPage() {
           const chosen = options.find((option) => String(option.id) === wanted) ?? options[0];
           return { ...current, presetId: chosen ? String(chosen.id) : "" };
         });
-        if (!options.length) setMessage("Chưa có FormattingPreset nào khả dụng.");
+        if (!options.length) setMessage("Chưa có thể thức nào khả dụng.");
       })
       .catch((error: unknown) => active && setMessage(errorMessage(error)));
     return () => {
@@ -519,13 +519,18 @@ export function TemplateImportPage() {
     );
   }
 
-  useEffect(() => {
-    if (!testMode) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setTestMode(false);
+  const testDialogRef = useRef<HTMLDialogElement>(null);
+  const testTriggerRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const dialog = testDialogRef.current;
+    const trigger = testTriggerRef.current;
+    if (!testMode || !dialog) return;
+    dialog.showModal();
+    dialog.querySelector<HTMLButtonElement>("button")?.focus();
+    return () => {
+      dialog.close();
+      trigger?.focus();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
   }, [testMode]);
 
   useEffect(() => {
@@ -952,7 +957,7 @@ export function TemplateImportPage() {
               onClick={() => setSourceMode("preset")}
               aria-pressed={sourceMode === "preset"}
             >
-              <span className="app-section-title">Tạo từ Preset</span>
+              <span className="app-section-title">Tạo từ thể thức</span>
             </button>
           </div>
           {sourceMode === "upload" ? (
@@ -1021,9 +1026,11 @@ export function TemplateImportPage() {
               }}
             >
               <label>
-                FormattingPreset
+                Thể thức
                 <select
                   required
+                  aria-label="Thể thức"
+                  aria-describedby="template-preset-hint"
                   value={presetForm.presetId}
                   onChange={(event) => {
                     setPresetForm((current) => ({
@@ -1033,16 +1040,16 @@ export function TemplateImportPage() {
                     }));
                   }}
                 >
-                  <option value="">Chọn Preset</option>
+                  <option value="">Chọn thể thức</option>
                   {presetOptions.map((preset) => (
                     <option key={preset.id} value={preset.id}>
                       {preset.name} · v{preset.version}
                     </option>
                   ))}
                 </select>
-                <span className="doc-hint">
-                  Không có preset phù hợp?{" "}
-                  <Link to="/app/presets/import">Import preset từ DOCX mẫu</Link> hoặc{" "}
+                <span id="template-preset-hint" className="doc-hint">
+                  Không có thể thức phù hợp?{" "}
+                  <Link to="/app/presets/import">Nhập thể thức từ DOCX mẫu</Link> hoặc{" "}
                   <button
                     type="button"
                     className="doc-link-button"
@@ -1229,8 +1236,8 @@ export function TemplateImportPage() {
                   ? "Cần duyệt ít nhất 1 trường trước khi tạo bản nháp."
                   : "Cần duyệt ít nhất 1 trường trước khi xuất bản."
                 : unresolvedCount === 0 && review?.candidates.length
-                  ? "Đã duyệt hết Field"
-                  : `${unresolvedCount} Field chờ duyệt`}
+                  ? "Đã duyệt hết trường"
+                  : null}
               {(unsavedReview || unsavedComposition) &&
                 (template.source_type === "preset"
                   ? " · Chưa áp dụng khung"
@@ -1268,10 +1275,16 @@ export function TemplateImportPage() {
                 <button
                   disabled={busy}
                   className="doc-secondary"
+                  ref={testTriggerRef}
                   onClick={() => void openTestMode()}
                 >
                   Chế độ test
                 </button>
+                {unresolvedCount > 0 && (
+                  <span id="doc-review-pending" className="doc-gate-pill is-waiting" role="status">
+                    Còn {unresolvedCount} trường chờ duyệt
+                  </span>
+                )}
                 {template.is_one_off ? (
                   <>
                     <input
@@ -1286,6 +1299,7 @@ export function TemplateImportPage() {
                         busy || unresolvedCount > 0 || acceptedCount === 0 || !draftTitle.trim()
                       }
                       className="doc-primary"
+                      aria-describedby={unresolvedCount > 0 ? "doc-review-pending" : undefined}
                       onClick={() => void completeOneOffDraft()}
                     >
                       Tạo bản nháp &amp; Điền ngay
@@ -1296,6 +1310,7 @@ export function TemplateImportPage() {
                     type="button"
                     disabled={busy || unresolvedCount > 0 || acceptedCount === 0}
                     className="doc-primary"
+                    aria-describedby={unresolvedCount > 0 ? "doc-review-pending" : undefined}
                     onClick={() => void publish()}
                   >
                     Xuất bản Mẫu biểu
@@ -1378,7 +1393,7 @@ export function TemplateImportPage() {
           </section>
         </div>
       ) : (
-        <div className={`doc-authoring-grid${editing ? " is-configuring" : " is-selecting"}`}>
+        <div className="doc-authoring-grid">
           {/* State 1: only the field list + document preview are shown. The field list is
               swapped out for the field configuration panel in State 2. */}
           {!editing && (
@@ -1575,54 +1590,6 @@ export function TemplateImportPage() {
               )}
             </section>
           )}
-          <section className="doc-card doc-review-panel doc-source-preview">
-            <header className="doc-review-heading">
-              <div className="doc-source-heading-row">
-                <div
-                  style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 12 }}
-                >
-                  {configOpen && (
-                    <button
-                      type="button"
-                      className="doc-zoom-btn"
-                      aria-label="Quay lại danh sách Field"
-                      title="Quay lại danh sách Field"
-                      onClick={() => {
-                        // Back to State 1: the field list returns and the configuration
-                        // panel hides. `selectedId` is kept so the remembered field stays
-                        // highlighted in the list.
-                        setManualOpen(false);
-                        setConfigOpen(false);
-                      }}
-                    >
-                      ← Quay lại
-                    </button>
-                  )}
-                  <h2>DOCX nguồn</h2>
-                </div>
-                {renderPreviewZoomControls("Thu phóng DOCX nguồn")}
-              </div>
-              <div className="doc-legend" aria-label="Chú thích màu trên tài liệu">
-                <span className="doc-legend-item">
-                  <i className="is-proposed" aria-hidden="true" />
-                  Chờ duyệt
-                </span>
-                <span className="doc-legend-item">
-                  <i className="is-accepted" aria-hidden="true" />
-                  Đã duyệt
-                </span>
-                <span className="doc-legend-item">
-                  <i className="is-rejected" aria-hidden="true" />
-                  Giữ cố định
-                </span>
-                <span className="doc-legend-item">
-                  <i className="is-selected" aria-hidden="true" />
-                  Đang chọn
-                </span>
-              </div>
-            </header>
-            {renderScaledPreviewBody(true)}
-          </section>
           {editing && review && (
             <section className="doc-card doc-review-panel doc-field-editor">
               <header className="doc-review-heading">
@@ -1706,82 +1673,142 @@ export function TemplateImportPage() {
               </div>
             </section>
           )}
+          <section className="doc-card doc-review-panel doc-source-preview">
+            <header className="doc-review-heading">
+              <div className="doc-source-heading-row">
+                <div
+                  style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 12 }}
+                >
+                  {configOpen && (
+                    <button
+                      type="button"
+                      className="doc-zoom-btn"
+                      aria-label="Quay lại danh sách Field"
+                      title="Quay lại danh sách Field"
+                      onClick={() => {
+                        // Back to State 1: the field list returns and the configuration
+                        // panel hides. `selectedId` is kept so the remembered field stays
+                        // highlighted in the list.
+                        setManualOpen(false);
+                        setConfigOpen(false);
+                      }}
+                    >
+                      ← Quay lại
+                    </button>
+                  )}
+                  <h2>DOCX nguồn</h2>
+                </div>
+                {renderPreviewZoomControls("Thu phóng DOCX nguồn")}
+              </div>
+              <div className="doc-legend" aria-label="Chú thích màu trên tài liệu">
+                <span className="doc-legend-item">
+                  <i className="is-proposed" aria-hidden="true" />
+                  Chờ duyệt
+                </span>
+                <span className="doc-legend-item">
+                  <i className="is-accepted" aria-hidden="true" />
+                  Đã duyệt
+                </span>
+                <span className="doc-legend-item">
+                  <i className="is-rejected" aria-hidden="true" />
+                  Giữ cố định
+                </span>
+                <span className="doc-legend-item">
+                  <i className="is-selected" aria-hidden="true" />
+                  Đang chọn
+                </span>
+              </div>
+            </header>
+            {renderScaledPreviewBody(true)}
+          </section>
         </div>
       )}
       {template.status === "draft" && testMode && (
-        <div
-          className="doc-test-backdrop"
-          role="presentation"
+        <dialog
+          ref={testDialogRef}
+          className="doc-card doc-test-drawer"
+          aria-labelledby="doc-test-drawer-title"
+          onKeyDown={(event) => {
+            if (event.key !== "Tab" || busy) return;
+            const close = event.currentTarget.querySelector<HTMLButtonElement>("header button");
+            const download = event.currentTarget.querySelector<HTMLButtonElement>("footer button:last-child");
+            if (event.shiftKey && event.target === close) {
+              event.preventDefault();
+              download?.focus();
+            } else if (!event.shiftKey && event.target === download) {
+              event.preventDefault();
+              close?.focus();
+            }
+          }}
+          onCancel={(event) => {
+            event.preventDefault();
+            setTestMode(false);
+          }}
           onClick={(event) => {
-            if (event.target === event.currentTarget) setTestMode(false);
+            if (event.target !== event.currentTarget) return;
+            const bounds = event.currentTarget.getBoundingClientRect();
+            if (event.clientX < bounds.left || event.clientX > bounds.right) setTestMode(false);
           }}
         >
-          <section
-            className="doc-card doc-test-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="doc-test-drawer-title"
-          >
-            <header className="doc-review-heading doc-source-heading-row">
-              <div>
-                <h2 id="doc-test-drawer-title">Chế độ test</h2>
-              </div>
-              <button
-                type="button"
-                className="doc-zoom-btn"
-                aria-label="Đóng chế độ test"
-                title="Đóng chế độ test"
-                onClick={() => setTestMode(false)}
-              >
-                ×
-              </button>
-            </header>
-            <div className="doc-review-scroll">
-              <div className="doc-draft-fields">
-                {template.fields.map((field) => (
-                  <DraftFieldInput
-                    key={field.id}
-                    field={field}
-                    value={testValues[field.field_key] ?? ""}
-                    findings={
-                      contentCheck?.findings.filter(
-                        (finding) => finding.field_key === field.field_key,
-                      ) ?? []
-                    }
-                    onChange={(value) => {
-                      setTestValues((values) => ({ ...values, [field.field_key]: value }));
-                      setContentCheck(null);
-                    }}
-                  />
-                ))}
-              </div>
-              {contentCheck && (
-                <p className="doc-message" role="status">
-                  {contentCheck.gate.final_export_allowed
-                    ? "Qua kiểm tra bắt buộc, kiểu dữ liệu và quy tắc tự động."
-                    : `Có ${contentCheck.gate.blocking_codes.length} lỗi cần xem lại.`}{" "}
-                  Chưa có kiểm tra ngữ nghĩa.
-                </p>
-              )}
+          <header className="doc-review-heading doc-source-heading-row">
+            <div>
+              <h2 id="doc-test-drawer-title">Chế độ test</h2>
             </div>
-            <footer className="doc-panel-footer doc-actions">
-              <button
-                disabled={busy}
-                className="doc-primary"
-                onClick={() => void runContentCheck()}
-              >
-                Kiểm tra nội dung
-              </button>
-              <button
-                disabled={busy}
-                className="doc-secondary"
-                onClick={() => void downloadTestFill()}
-              >
-                Tải DOCX test-fill
-              </button>
-            </footer>
-          </section>
-        </div>
+            <button
+              type="button"
+              className="doc-zoom-btn"
+              aria-label="Đóng chế độ test"
+              title="Đóng chế độ test"
+              onClick={() => setTestMode(false)}
+            >
+              ×
+            </button>
+          </header>
+          <div className="doc-review-scroll">
+            <div className="doc-draft-fields">
+              {template.fields.map((field) => (
+                <DraftFieldInput
+                  key={field.id}
+                  field={field}
+                  value={testValues[field.field_key] ?? ""}
+                  findings={
+                    contentCheck?.findings.filter(
+                      (finding) => finding.field_key === field.field_key,
+                    ) ?? []
+                  }
+                  onChange={(value) => {
+                    setTestValues((values) => ({ ...values, [field.field_key]: value }));
+                    setContentCheck(null);
+                  }}
+                />
+              ))}
+            </div>
+            {contentCheck && (
+              <p className="doc-message" role="status">
+                {contentCheck.gate.final_export_allowed
+                  ? "Qua kiểm tra bắt buộc, kiểu dữ liệu và quy tắc tự động."
+                  : `Có ${contentCheck.gate.blocking_codes.length} lỗi cần xem lại.`}{" "}
+                Chưa có kiểm tra ngữ nghĩa.
+              </p>
+            )}
+          </div>
+          <footer className="doc-panel-footer doc-actions">
+            <button
+              disabled={busy}
+              className="doc-primary"
+              onClick={() => void runContentCheck()}
+            >
+              Kiểm tra nội dung
+            </button>
+            <button
+              disabled={busy}
+              className="doc-secondary"
+              onClick={() => void downloadTestFill()}
+            >
+              Tải DOCX test-fill
+            </button>
+          </footer>
+        </dialog>
       )}
     </div>
   );

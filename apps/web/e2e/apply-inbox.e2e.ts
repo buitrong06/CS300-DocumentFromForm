@@ -78,6 +78,7 @@ test.describe("Apply — Parent Assignee", () => {
     await expect(card.getByRole("alert")).toContainText("vừa được cập nhật ở nơi khác");
     expect(await scalar("select count(*) from field_apply_logs")).toBe("0");
     expect(await scalar("select field_values->>'kinh_phi_du_kien' from document_drafts where id = 1")).toBe("10000000");
+    await expect(page.getByText("Bản nháp đích: bản nháp của bạn cho công việc này (v3).")).toBeVisible();
     await expect(card.getByLabel(/xác nhận ghi đè/)).not.toBeChecked();
   });
 
@@ -270,6 +271,9 @@ test.describe("Workflow regressions", () => {
       await parent.getByLabel("Không gian làm việc đích").selectOption({ label: "Đội Kinh phí" });
       await parent.getByLabel("Tiêu đề việc con").fill("Kiểm thử nộp việc con");
       await parent.getByRole("checkbox", { name: /Thành viên Dũng/ }).check();
+      const scope = parent.getByRole("group", { name: "Phạm vi trường dữ liệu" });
+      await expect(scope).toContainText("Chỉ xem tham khảo");
+      await expect(scope).not.toContainText("kinh_phi_du_kien");
       await parent.getByLabel("Quyền trường Kinh phí dự kiến").selectOption("editable");
       await parent.getByLabel("Quyền trường Tên chương trình").selectOption("readonly");
       await parent.getByRole("button", { name: "Xác nhận tạo việc con" }).click();
@@ -294,11 +298,11 @@ test.describe("Workflow regressions", () => {
         await child.route("**/api/drafts/*", (route) => route.request().method() === "PUT"
           ? route.fulfill({ status: 503, json: { detail: "Synthetic save failure" } })
           : route.continue());
+        await amount.fill("13000000");
         await submit.click();
         const confirmation = child.getByRole("dialog", { name: "Xác nhận nộp bài" });
         await expect(confirmation).toContainText("Phạm vi nộp: Kinh phí dự kiến.");
         await expect(confirmation).not.toContainText("Tên chương trình");
-        await amount.fill("13000000", { force: true });
         await child.getByRole("button", { name: "Xác nhận nộp", exact: true }).click();
         await expect(child.getByRole("dialog").getByRole("alert")).toContainText("Không thể lưu bản nháp");
         expect(submissionRequests).toBe(0);
@@ -317,7 +321,10 @@ test.describe("Workflow regressions", () => {
         await expect(child).toHaveURL(draftUrl);
         await expect(amount).toHaveValue("13000000");
 
-        await parent.goto(new URL(submittedPath!, parent.url()).href);
+        await parent.reload();
+        const reviewLink = parent.getByRole("link", { name: "Xem bài cần duyệt", exact: true });
+        await expect(reviewLink).toHaveAttribute("href", submittedPath!);
+        await reviewLink.click();
         await parent.getByRole("textbox", { name: /Nhận xét/ }).fill("Kiểm tra lại số tiền trước khi nộp.");
         await parent.getByRole("button", { name: "Yêu cầu chỉnh sửa", exact: true }).click();
         await expect(parent.getByText("Kiểm tra lại số tiền trước khi nộp.")).toBeVisible();

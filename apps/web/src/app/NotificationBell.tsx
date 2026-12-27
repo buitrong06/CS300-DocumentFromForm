@@ -47,6 +47,7 @@ function navSectionForPath(pathname: string): SidebarNavItem["id"] | undefined {
 export function NotificationBell({ currentTitle }: { currentTitle: string }) {
   const { user } = useAuth();
   const { pathname, search } = useLocation();
+  const inInbox = /^\/app\/inbox\/?$/.test(pathname);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -121,6 +122,7 @@ export function NotificationBell({ currentTitle }: { currentTitle: string }) {
         type="button"
         className="app-notif-bell"
         aria-label="Thông báo"
+        aria-current={inInbox ? "page" : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={toggleOpen}
@@ -189,7 +191,7 @@ export function NotificationBell({ currentTitle }: { currentTitle: string }) {
             )}
 
             <footer className="app-notif-footer">
-              <Link to="/app/inbox" onClick={() => setOpen(false)}>
+              <Link to="/app/inbox" aria-current={inInbox ? "page" : undefined} onClick={() => setOpen(false)}>
                 Xem tất cả lịch sử thông báo →
               </Link>
             </footer>

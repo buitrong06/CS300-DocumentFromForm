@@ -51,3 +51,18 @@ export async function typeText(input: HTMLInputElement | HTMLTextAreaElement, va
 export async function click(element: HTMLElement) {
   await act(async () => element.click());
 }
+
+/** jsdom does not implement the native dialog methods. Browser tests cover focus. */
+export function mockDialogMethods() {
+  beforeEach(() => {
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+      close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+    });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+  });
+}

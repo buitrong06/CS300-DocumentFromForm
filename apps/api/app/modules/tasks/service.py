@@ -69,8 +69,9 @@ class CreateTaskResponse(ContractModel):
 
 
 class AssignerTaskSummary(TaskSummary):
-    """TaskSummary plus the assigner's name, so a Task card needs no extra request."""
+    """TaskSummary with the assigner identity used by Task cards."""
 
+    assigner_id: int
     assigner_display_name: str
 
 
@@ -149,6 +150,7 @@ def _to_assigner_task_summary(
     summary = _to_task_summary(task, workspace_name, template_name)
     return AssignerTaskSummary(
         **summary.model_dump(),
+        assigner_id=task.assigner_id,
         assigner_display_name=assigner_display_name,
     )
 

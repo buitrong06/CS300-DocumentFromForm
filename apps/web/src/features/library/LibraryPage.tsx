@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
 import { FloatingNotification, SkeletonList } from "../../shared/ui";
-import { deleteDraft, listDrafts, renameDraft } from "../document-filling/api";
+import { createDraft, deleteDraft, listDrafts, renameDraft } from "../document-filling/api";
 import type { DraftSummary } from "../document-filling/types";
 import { deleteTemplate, listTemplates, renameTemplate, uploadTemplate } from "../template-authoring/api";
 import type { TemplateSummary } from "../template-authoring/formGeneration";
@@ -14,9 +14,7 @@ import { listPendingPersonalImports, templatePreviewPath } from "./api";
 import { DEFAULT_SORT, recordAccess, sortLibraryEntries } from "./librarySort";
 import "./library.css";
 
-type RenameTarget =
-  | { kind: "draft"; id: number }
-  | { kind: "template"; id: number };
+type LibraryAction = { kind: "draft" | "template" | "use"; id: number; title: string };
 
 /** Template library (UC-A05) and the way back into a saved Draft (UC-A06 step 5). */
 export function LibraryPage() {
@@ -26,8 +24,10 @@ export function LibraryPage() {
   const [templates, setTemplates] = useState<TemplateSummary[] | null>(null);
   const [drafts, setDrafts] = useState<DraftSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
-  const [renamingTitle, setRenamingTitle] = useState("");
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [action, setAction] = useState<LibraryAction | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
   const [editingTitle, setEditingTitle] = useState("");
   const [busyDraftId, setBusyDraftId] = useState<number | null>(null);
   const [busyTemplateId, setBusyTemplateId] = useState<number | null>(null);
@@ -71,57 +71,48 @@ export function LibraryPage() {
     return () => request.abort();
   }, [importReload, personaRevision]);
 
-  function startRename(kind: "draft" | "template", id: number, currentTitle: string) {
-    setError(null);
-    setRenameTarget({ kind, id });
-    setRenamingTitle(currentTitle);
-    setEditingTitle(currentTitle);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!action || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [action]);
+
+  function openAction(kind: LibraryAction["kind"], id: number, title: string) {
+    setActionError(null);
+    setEditingTitle(kind === "use" ? "" : title);
+    setAction({ kind, id, title });
   }
 
-  function cancelRename() {
-    setRenameTarget(null);
-    setRenamingTitle("");
-    setEditingTitle("");
-  }
-
-  async function submitRename() {
-    if (!renameTarget) return;
-    const trimmed = editingTitle.trim();
-    if (!trimmed) {
-      setError("Tên tài liệu không được để trống.");
-      return;
-    }
-    setError(null);
-    if (renameTarget.kind === "draft") {
-      const draft = drafts?.find((item) => item.id === renameTarget.id);
-      if (!draft) return;
-      setBusyDraftId(draft.id);
-      try {
-        const updated = await renameDraft(draft.id, trimmed, draft.version);
-        setDrafts((current) =>
-          current ? current.map((item) => (item.id === draft.id ? updated : item)) : current,
-        );
-        cancelRename();
-      } catch (cause: unknown) {
-        setError(cause instanceof Error ? cause.message : "Không thể đổi tên bản nháp.");
-      } finally {
-        setBusyDraftId(null);
-      }
-      return;
-    }
-    const template = templates?.find((item) => item.id === renameTarget.id);
-    if (!template) return;
-    setBusyTemplateId(template.id);
+  async function submitAction() {
+    if (!action || actionBusy || !editingTitle.trim()) return;
+    const title = editingTitle.trim();
+    setActionError(null);
+    setActionBusy(true);
     try {
-      const updated = await renameTemplate(template.id, trimmed);
-      setTemplates((current) =>
-        current ? current.map((item) => (item.id === template.id ? updated : item)) : current,
-      );
-      cancelRename();
+      if (action.kind === "use") {
+        const editor = await createDraft(action.id, title);
+        recordAccess("template", action.id);
+        setAction(null);
+        navigate(`/app/drafts/${editor.draft.id}`, {
+          state: { backTo: "/app/forms", backLabel: "Thư viện tài liệu", navSection: "forms" },
+        });
+        return;
+      }
+      if (action.kind === "draft") {
+        const draft = drafts?.find((item) => item.id === action.id);
+        if (!draft) return;
+        const updated = await renameDraft(draft.id, title, draft.version);
+        setDrafts((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null);
+      } else {
+        const updated = await renameTemplate(action.id, title);
+        setTemplates((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null);
+      }
+      setAction(null);
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Không thể đổi tên mẫu biểu.");
+      setActionError(cause instanceof Error ? cause.message : "Không thể lưu. Vui lòng thử lại.");
     } finally {
-      setBusyTemplateId(null);
+      setActionBusy(false);
     }
   }
 
@@ -134,9 +125,6 @@ export function LibraryPage() {
     try {
       await deleteDraft(draft.id);
       setDrafts((current) => (current ? current.filter((item) => item.id !== draft.id) : current));
-      if (renameTarget?.kind === "draft" && renameTarget.id === draft.id) {
-        cancelRename();
-      }
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : "Không thể xóa bản nháp.");
     } finally {
@@ -155,9 +143,6 @@ export function LibraryPage() {
       setTemplates((current) =>
         current ? current.filter((item) => item.id !== template.id) : current,
       );
-      if (renameTarget?.kind === "template" && renameTarget.id === template.id) {
-        cancelRename();
-      }
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : "Không thể xóa mẫu biểu.");
     } finally {
@@ -183,9 +168,6 @@ export function LibraryPage() {
   function openAddDocumentPicker() {
     addDocumentInput.current?.click();
   }
-
-  const renameBusy =
-    renameTarget?.kind === "draft" ? busyDraftId === renameTarget.id : busyTemplateId === renameTarget?.id;
 
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase("vi");
   const currentImports = personalImports?.personaRevision === personaRevision && personalImports.revision === importReload
@@ -271,7 +253,8 @@ export function LibraryPage() {
         drafts={searchedDrafts}
         busyDraftId={busyDraftId}
         onAddClick={openAddDocumentPicker}
-        onRename={(draft) => startRename("draft", draft.id, draft.title)}
+        searchActive={Boolean(normalizedQuery && (drafts?.length || currentImports?.items.length))}
+        onRename={(draft) => openAction("draft", draft.id, draft.title)}
         onDelete={(draft) => void handleDeleteDraft(draft)}
       >
         {pendingImports.length > 0 ? (
@@ -298,38 +281,41 @@ export function LibraryPage() {
         ) : null}
       </PersonalDocumentsBar>
 
-      {renameTarget && (
-        <form
-          className="lib-rename-bar lib-rename-form"
-          aria-label={`Đổi tên ${renameTarget.kind === "draft" ? "bản nháp" : "mẫu biểu"} ${renamingTitle}`}
-          onSubmit={(event) => {
+      <dialog
+        ref={dialogRef}
+        className="lib-action-dialog"
+        aria-labelledby="lib-action-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          if (!actionBusy) setAction(null);
+        }}
+      >
+        {action && (
+          <form className="lib-rename-form app-stack" onSubmit={(event) => {
             event.preventDefault();
-            void submitRename();
-          }}
-        >
-          <input
-            aria-label="Tên mới"
-            value={editingTitle}
-            onChange={(event) => setEditingTitle(event.target.value)}
-            disabled={renameBusy}
-          />
-          <button
-            type="submit"
-            className="app-btn app-btn-primary"
-            disabled={renameBusy || !editingTitle.trim()}
-          >
-            Lưu
-          </button>
-          <button
-            type="button"
-            className="app-btn app-btn-secondary"
-            onClick={cancelRename}
-            disabled={renameBusy}
-          >
-            Hủy
-          </button>
-        </form>
-      )}
+            void submitAction();
+          }}>
+            <h2 id="lib-action-title">
+              {action.kind === "use" ? "Dùng mẫu" : `Đổi tên ${action.kind === "draft" ? "bản nháp" : "mẫu biểu"}`}
+            </h2>
+            <p>{action.title}</p>
+            <label>
+              {action.kind === "use" ? "Tên tài liệu cá nhân" : "Tên mới"}
+              <input autoFocus required value={editingTitle} readOnly={actionBusy}
+                onChange={(event) => setEditingTitle(event.target.value)} />
+            </label>
+            {actionError && <p role="alert">{actionError}</p>}
+            <div className="app-toolbar">
+              <button type="submit" className="app-btn app-btn-primary" disabled={actionBusy || !editingTitle.trim()}>
+                {action.kind === "use" ? "Tạo bản nháp" : "Lưu"}
+              </button>
+              <button type="button" className="app-btn app-btn-secondary" onClick={() => setAction(null)} disabled={actionBusy}>
+                Hủy
+              </button>
+            </div>
+          </form>
+        )}
+      </dialog>
 
       <section className="lib-section lib-forms-section" aria-labelledby="lib-forms-heading">
         <header className="lib-section-header">
@@ -370,7 +356,7 @@ export function LibraryPage() {
             <AddEntryButton
               to="/app/forms/new"
               title="Thêm mẫu biểu"
-              hint="Tải DOCX hoặc tạo từ Preset"
+              hint="Tải DOCX hoặc tạo từ thể thức"
             />
           </div>
           {sortedTemplates?.map((template) => (
@@ -383,11 +369,18 @@ export function LibraryPage() {
                 updatedAt={template.updated_at ?? template.created_at}
                 previewPath={templatePreviewPath(template.id)}
                 previewKindLabel="Mẫu biểu"
+                primaryAction={template.status === "published" ? (
+                  <button type="button" className="app-btn app-btn-secondary app-btn-sm lib-use-template"
+                    aria-label={`Dùng mẫu ${template.name}`}
+                    onClick={() => openAction("use", template.id, template.name)}>
+                    Dùng mẫu
+                  </button>
+                ) : undefined}
                 onOpen={() => recordAccess("template", template.id)}
                 menuActions={[
                   {
                     label: "Đổi tên",
-                    onSelect: () => startRename("template", template.id, template.name),
+                    onSelect: () => openAction("template", template.id, template.name),
                     disabled: busyTemplateId === template.id,
                   },
                   {
@@ -401,6 +394,9 @@ export function LibraryPage() {
             </div>
           ))}
         </div>
+        {Boolean(templates?.length) && sortedTemplates?.length === 0 && (
+          <p className="app-muted" role="status">Không có mẫu biểu khớp với tìm kiếm hoặc bộ lọc.</p>
+        )}
         {templates?.length === 0 && (
           <p className="app-muted">Chưa có Mẫu biểu nào. Chọn “Thêm mẫu biểu” để tạo mới.</p>
         )}

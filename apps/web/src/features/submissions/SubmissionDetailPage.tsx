@@ -3,7 +3,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 
 import type { RenderFormat, ReviewDecision, SubmissionDetail } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
-import { fetchSubmissionDetail } from "./api";
+import { fetchSubmissionDetail, fetchSubmissionFieldLabels } from "./api";
 import { readSubmissionBack } from "./assignmentLinks";
 import {
   exportSubmission,
@@ -31,6 +31,10 @@ export function SubmissionDetailPage() {
     parsedSubmissionId > 0;
 
   const [detail, setDetail] = useState<SubmissionDetail | null>(null);
+  const [snapshotLabels, setSnapshotLabels] = useState<{
+    submissionId: number;
+    labels: Record<string, string>;
+  } | null>(null);
   const [feedback, setFeedback] = useState("");
   const [reloadNonce, setReloadNonce] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -43,20 +47,29 @@ export function SubmissionDetailPage() {
     if (!validParams) {
       return;
     }
-    let cancelled = false;
+    const request = new AbortController();
 
     async function fetchFreshDetail() {
       try {
-        const loaded = await fetchSubmissionDetail(parsedSubmissionId);
-        if (cancelled) return;
+        const loaded = await fetchSubmissionDetail(parsedSubmissionId, request.signal);
+        if (request.signal.aborted) return;
         if (loaded.submission.task_id !== parsedTaskId) {
           setDetail(null);
           setErrorMessage("Không tìm thấy bài nộp thuộc công việc này.");
           return;
         }
         setDetail(loaded);
+        if (!demoMode && Object.keys(loaded.submission.field_values_snapshot).length > 0) {
+          void fetchSubmissionFieldLabels(parsedSubmissionId, request.signal)
+            .then((labels) => {
+              if (!request.signal.aborted) setSnapshotLabels({ submissionId: parsedSubmissionId, labels });
+            })
+            .catch(() => {
+              // Historical snapshots can still display their recorded field keys.
+            });
+        }
       } catch (error) {
-        if (!cancelled) {
+        if (!request.signal.aborted) {
           setDetail(null);
           setErrorMessage(
             error instanceof ApiError ? error.message : "Không thể tải chi tiết bài nộp.",
@@ -66,10 +79,8 @@ export function SubmissionDetailPage() {
     }
 
     void fetchFreshDetail();
-    return () => {
-      cancelled = true;
-    };
-  }, [parsedSubmissionId, parsedTaskId, reloadNonce, validParams]);
+    return () => request.abort();
+  }, [demoMode, parsedSubmissionId, parsedTaskId, reloadNonce, validParams]);
 
   useEffect(() => {
     return () => {
@@ -180,6 +191,7 @@ export function SubmissionDetailPage() {
       {currentDetail ? (
         <SubmissionDetailView
           detail={currentDetail}
+          fieldLabels={snapshotLabels?.submissionId === parsedSubmissionId ? snapshotLabels.labels : undefined}
           feedback={feedback}
           onFeedbackChange={setFeedback}
           onReviewDecision={(decision) => void handleReview(decision)}

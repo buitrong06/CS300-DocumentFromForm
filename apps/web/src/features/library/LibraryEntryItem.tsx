@@ -29,6 +29,7 @@ export interface LibraryEntryItemProps {
   onOpen?: () => void;
   /** Singular noun for the preview alt text, e.g. "Mẫu biểu" or "Tài liệu". */
   previewKindLabel?: string;
+  primaryAction?: ReactNode;
 }
 
 interface LibraryEntryItemState {
@@ -165,6 +166,7 @@ export class LibraryEntryItem extends Component<LibraryEntryItemProps, LibraryEn
   }
 
   private selectAction(action: LibraryEntryAction): void {
+    this.menuRoot?.querySelector("button")?.focus();
     this.setState({ menuOpen: false });
     action.onSelect();
   }
@@ -216,7 +218,7 @@ export class LibraryEntryItem extends Component<LibraryEntryItemProps, LibraryEn
   }
 
   render(): ReactNode {
-    const { to, title, statusLabel, statusTone, updatedAt, onOpen } = this.props;
+    const { to, title, statusLabel, statusTone, updatedAt, onOpen, primaryAction } = this.props;
     return (
       <article className="lib-entry">
         <Link className="lib-entry-preview" to={to} tabIndex={-1} aria-hidden="true" onClick={onOpen}>
@@ -230,6 +232,7 @@ export class LibraryEntryItem extends Component<LibraryEntryItemProps, LibraryEn
             <span className={`app-chip app-chip-${statusTone} lib-entry-status`}>{statusLabel}</span>
             <span className="lib-entry-date">Cập nhật {formatUpdatedAt(updatedAt)}</span>
           </div>
+          {primaryAction}
         </div>
         {this.renderMenu()}
       </article>

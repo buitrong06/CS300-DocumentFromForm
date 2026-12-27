@@ -13,7 +13,7 @@ import {
   uploadTemplate,
 } from "../../template-authoring/api";
 import type { TemplateDraft, TemplateSummary } from "../../template-authoring/formGeneration";
-import { click, createTestView, typeText } from "../../workspaces/__tests__/dom";
+import { click, createTestView, mockDialogMethods, typeText } from "../../workspaces/__tests__/dom";
 import { LibraryPage } from "../LibraryPage";
 import { listPendingPersonalImports } from "../api";
 
@@ -59,6 +59,7 @@ const sampleTemplate: TemplateSummary = {
 };
 
 describe("LibraryPage", () => {
+  mockDialogMethods();
   const view = createTestView();
 
   beforeEach(() => {
@@ -148,7 +149,7 @@ describe("LibraryPage", () => {
 
     await openDraftMenu();
     await click(view.button("Đổi tên"));
-    const input = view.element<HTMLInputElement>('input[aria-label="Tên mới"]');
+    const input = view.element<HTMLInputElement>('dialog[open] input');
     await typeText(input, "  Bản nháp đã đổi tên  ");
     await click(view.button("Lưu"));
 
@@ -163,7 +164,7 @@ describe("LibraryPage", () => {
     await renderLibrary();
     await openDraftMenu();
     await click(view.button("Đổi tên"));
-    const input = view.element<HTMLInputElement>('input[aria-label="Tên mới"]');
+    const input = view.element<HTMLInputElement>('dialog[open] input');
     await typeText(input, "Tên mới");
     await click(view.button("Lưu"));
 
@@ -299,7 +300,7 @@ describe("LibraryPage", () => {
     const forms = view.element('[aria-labelledby="lib-forms-heading"]');
     await click(forms.querySelector<HTMLButtonElement>(".lib-entry-menu-trigger")!);
     await click(view.button("Đổi tên"));
-    const input = view.element<HTMLInputElement>('input[aria-label="Tên mới"]');
+    const input = view.element<HTMLInputElement>('dialog[open] input');
     await typeText(input, "  Tờ trình mới  ");
     await click(view.button("Lưu"));
 
@@ -353,11 +354,13 @@ describe("LibraryPage", () => {
     await click(view.button("Đang cấu hình (1)"));
     const forms = view.element('[aria-labelledby="lib-forms-heading"]');
     expect(forms.textContent).toContain("Công văn nháp");
+    expect(forms.querySelector(".lib-use-template")).toBeNull();
     expect(forms.textContent).not.toContain("Tờ trình cơ quan");
 
     await click(view.button("Tất cả (2)"));
     const search = view.element<HTMLInputElement>('input[aria-label="Tìm kiếm mẫu biểu hoặc bản nháp"]');
     await typeText(search, "tháng 12");
+    expect(forms.textContent).toContain("Không có mẫu biểu khớp với tìm kiếm hoặc bộ lọc.");
     expect(view.container.textContent).toContain("Bản nháp tháng 12");
     expect(view.container.textContent).not.toContain("Tờ trình cơ quan");
   });

@@ -57,6 +57,19 @@ Frontend typecheck, lint, build, and all 312 Vitest tests passed. All 21 relevan
 
 Backend Ruff, all 576 pytest tests on isolated PostgreSQL 16, and mypy for `app` and the Template lifecycle tests passed. Repository-wide mypy reported the same 16 errors in five test files on this branch and the `6ab0eda` baseline.
 
+### UX screen refinements phase 3
+
+| Scope | Verified behavior | Evidence |
+| :--- | :--- | :--- |
+| Library actions (UX-09, UC-C02, UC-C03) | Published reusable Templates expose “Dùng mẫu”. The dialog keeps the title on failure. Rename opens at the selected card and restores focus to its menu trigger. Search and status filters distinguish no matches from an empty library. | Vitest covers filtering and rename. Chromium exercised keyboard focus, a failed create request, retry with the same title, and the return to the Library at 390 px. |
+| Task and Workspace navigation (UX-10, UX-12, UC-B01–UC-B03) | The Task heading appears above one authorized tab row with arrow-key navigation. Subtask creation explains the three field scopes. The coordinator filter uses the assigner ID, the Inbox bell marks the active page, and Workspace actions use capabilities, active tab and member count. | Chromium covered tab focus and mobile width, scoped Subtask creation, and cards with matching display names and distinct IDs. Vitest covered Workspace action priority. |
+| Draft checks and dialogs (UX-11, UX-13, UC-A07, UC-A09, UC-B04) | Blocking checks open the findings list and focus the affected field. Draft export stays available when the saved Draft fails final-export checks. Semantic checks are available for saved Draft values with eligible criteria. Submit and Test Mode support Escape and return focus. | Chromium covered the export gate, focus movement, dialog focus cycles and scoped Submit after a failed save. Vitest covered current and stale advisory AI results. |
+| Template review and Submission labels (UX-05, UX-06, UC-A03, UC-A05, UC-B05) | Source preview retains its position while switching review panels. Unresolved counts appear by the publish control and the source picker uses “Thể thức”. An authorized Submission lookup resolves labels from the recorded Template version and includes only snapshot fields. Keys remain available as a fallback for historical data. | Chromium exercised DOCX review at 1360 × 900 and 390 × 844 and opened an older Subtask Submission. The PostgreSQL API regression covers omitted fields, a legacy key, and a request by an outsider. |
+
+Frontend typecheck, lint, build, and 313 Vitest tests passed. All 28 Playwright scenarios across the Phase 3, Phase 2, Apply/Inbox, and mobile workflow suites passed with Chromium and an isolated PostgreSQL 16 database.
+
+Backend Ruff, mypy for `app`, and all 577 pytest tests passed. Repository-wide mypy reported the same 16 existing errors in five test files recorded in Phase 2.
+
 ### Workflow stabilization
 
 | Scope | Verified behavior | Evidence |

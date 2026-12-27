@@ -2,7 +2,7 @@
 
 **Plan hợp nhất** · Mốc audit `main` tại `6ab0eda`, ngày 26/12/2026. Báo cáo giữ mã `UX-01`–`UX-14` để tra cứu. Các mục `UX-15`–`UX-18` bổ sung phát hiện từ [audit độc lập](../test/ux-audit-independent.md) và [bản đối chiếu](../test/ux-audit-comparison.md).
 
-**Tiến độ.** Đợt 1 và Đợt 2 đã triển khai trên branch `trong-update-ux`. Xem phạm vi đã xác minh tại [Đợt 1](IMPLEMENTATION_STATUS.md#ux-stabilization-phase-1) và [Đợt 2](IMPLEMENTATION_STATUS.md#ux-workflow-connections-phase-2).
+**Tiến độ.** Đã triển khai Đợt 1–3 trên branch `trong-update-ux`. Commit `cfcf2fc` chứa Đợt 1–2. Kết quả kiểm thử theo từng đợt nằm trong nhật ký triển khai. [Đợt 1](IMPLEMENTATION_STATUS.md#ux-stabilization-phase-1) · [Đợt 2](IMPLEMENTATION_STATUS.md#ux-workflow-connections-phase-2) · [Đợt 3](IMPLEMENTATION_STATUS.md#ux-screen-refinements-phase-3)
 
 ## 1. Quyết định ưu tiên
 

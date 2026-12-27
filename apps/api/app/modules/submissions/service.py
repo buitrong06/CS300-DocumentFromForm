@@ -455,6 +455,28 @@ def list_assignment_submissions(
         )
 
 
+def get_submission_field_labels(
+    db: Session,
+    user_id: int,
+    submission_id: int,
+) -> dict[str, str]:
+    """Resolve labels against the exact template version used for the visible snapshot."""
+    with db.begin():
+        submission = get_visible_submission(db, user_id, submission_id)
+        if submission is None:
+            raise_api_error(
+                status.HTTP_404_NOT_FOUND,
+                "SUBMISSION_NOT_FOUND",
+                "Submission not found.",
+            )
+        snapshot_keys = submission.field_values_snapshot.keys()
+        return {
+            field.field_key: field.label
+            for field in fields_for_template(db, submission.template_id)
+            if field.field_key in snapshot_keys
+        }
+
+
 def get_submission_detail(
     db: Session,
     user_id: int,

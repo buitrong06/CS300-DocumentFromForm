@@ -75,6 +75,10 @@ export function fetchAssignmentSubmissions(
 }
 
 /** UC-B05: `GET /api/submissions/{submission_id}`. */
+export function fetchSubmissionFieldLabels(submissionId: EntityId, signal: AbortSignal) {
+  return apiJson<Record<string, string>>(`/api/submissions/${submissionId}/field-labels`, { signal });
+}
+
 export function fetchSubmissionDetail(submissionId: EntityId, signal?: AbortSignal): Promise<SubmissionDetail> {
   return apiJson<SubmissionDetail>(`/api/submissions/${submissionId}`, signal ? { signal } : undefined);
 }

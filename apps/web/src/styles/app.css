@@ -319,7 +319,8 @@
 }
 
 .app-notif-bell:hover,
-.app-notif-bell[aria-expanded="true"] {
+.app-notif-bell[aria-expanded="true"],
+.app-notif-bell[aria-current="page"] {
   background: var(--bg-surface-hover);
   color: var(--text-primary);
 }

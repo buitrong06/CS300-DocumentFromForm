@@ -25,6 +25,7 @@ from app.modules.submissions.schemas import (
 from app.modules.submissions.service import (
     create_submission,
     get_submission_detail,
+    get_submission_field_labels,
     list_assignment_submissions,
     review_submission,
 )
@@ -92,6 +93,15 @@ def read_submission_detail(
     db: Database,
 ) -> SubmissionDetail:
     return get_submission_detail(db, user_id, submission_id)
+
+
+@router.get("/submissions/{submission_id}/field-labels")
+def read_submission_field_labels(
+    submission_id: int,
+    user_id: CurrentUserId,
+    db: Database,
+) -> dict[str, str]:
+    return get_submission_field_labels(db, user_id, submission_id)
 
 
 @router.post(

@@ -278,8 +278,13 @@ export function CreateSubtaskForm({
         )}
       </fieldset>
 
-      <fieldset className="app-recipient-list">
+      <fieldset className="app-recipient-list" aria-describedby="subtask-scope-guide">
         <legend>Phạm vi trường dữ liệu</legend>
+        <ul id="subtask-scope-guide" className="app-muted">
+          <li><strong>Được sửa</strong> — Người nhận điền trường này và đưa vào bài nộp.</li>
+          <li><strong>Chỉ xem tham khảo</strong> — Chia sẻ giá trị hiện tại để người nhận đọc.</li>
+          <li><strong>Ẩn</strong> — Không chia sẻ trường hay giá trị của trường.</li>
+        </ul>
         <div style={{ display: "grid", gap: 8 }}>
           {options.fields.map((field) => {
             const canEdit = field.allowed_access_modes.includes("editable");
@@ -290,7 +295,7 @@ export function CreateSubtaskForm({
                 className="app-toolbar-between app-scope-row"
               >
                 <span>
-                  <strong>{field.label}</strong> ({field.field_key})
+                  <strong>{field.label}</strong>
                 </span>
                 <select
                   className="app-input"
@@ -304,8 +309,8 @@ export function CreateSubtaskForm({
                   }
                 >
                   <option value="hidden">Ẩn</option>
-                  <option value="readonly">Chỉ đọc (ngữ cảnh cố định)</option>
-                  {canEdit && <option value="editable">Cho phép điền</option>}
+                  <option value="readonly">Chỉ xem tham khảo</option>
+                  {canEdit && <option value="editable">Được sửa</option>}
                 </select>
               </div>
             );

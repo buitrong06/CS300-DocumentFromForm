@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { presetDetailFixture } from "../../presets/__tests__/fixtures";
-import { click, createTestView, typeText } from "../../workspaces/__tests__/dom";
+import { click, createTestView, mockDialogMethods, typeText } from "../../workspaces/__tests__/dom";
 import {
   createOneOffDraft,
   createPresetTemplate,
@@ -91,6 +91,7 @@ function makeDraftTemplate(status: "proposed" | "rejected" | "accepted"): Templa
 }
 
 describe("TemplateImportPage", () => {
+  mockDialogMethods();
   const view = createTestView();
 
   beforeEach(() => {
@@ -114,7 +115,7 @@ describe("TemplateImportPage", () => {
     // Internal requirement IDs are not shown to Template creators.
     expect(html).not.toMatch(/UC-[ABC]\d/);
     expect(html).toContain("Tải DOCX");
-    expect(html).toContain("Tạo từ Preset");
+    expect(html).toContain("Tạo từ thể thức");
     expect(html).toContain("Chọn tệp DOCX");
     expect(html).toContain("Không đối chiếu");
     expect(html).toContain("Đối chiếu thể thức");
@@ -151,7 +152,7 @@ describe("TemplateImportPage", () => {
     );
     await act(async () => { await Promise.resolve(); });
 
-    expect(view.container.querySelector("button[aria-pressed='true']")?.textContent).toContain("Tạo từ Preset");
+    expect(view.container.querySelector("button[aria-pressed='true']")?.textContent).toContain("Tạo từ thể thức");
     expect(view.container.querySelector<HTMLSelectElement>("select")?.value).toBe("8");
   });
 
@@ -193,9 +194,8 @@ describe("TemplateImportPage", () => {
     expect(view.container.querySelector(".doc-source-preview")).not.toBeNull();
     expect(view.container.textContent).not.toContain("Thiết lập Field");
     expect(view.container.querySelector(".doc-field-row.active")).toBeNull();
-    expect(
-      view.container.querySelector(".doc-authoring-grid")?.classList.contains("is-selecting"),
-    ).toBe(true);
+    const preview = view.element(".doc-source-preview");
+    expect(preview.previousElementSibling).toBe(view.element(".doc-fields-panel"));
 
     // State 2: clicking an entry hides the field list and opens the field configuration.
     await click(view.element<HTMLButtonElement>(".doc-field-row"));
@@ -203,9 +203,8 @@ describe("TemplateImportPage", () => {
     expect(view.container.querySelector(".doc-field-editor")).not.toBeNull();
     expect(view.container.querySelector(".doc-fields-panel")).toBeNull();
     expect(view.container.textContent).not.toContain("Field phát hiện");
-    expect(
-      view.container.querySelector(".doc-authoring-grid")?.classList.contains("is-configuring"),
-    ).toBe(true);
+    expect(view.element(".doc-source-preview")).toBe(preview);
+    expect(preview.previousElementSibling).toBe(view.element(".doc-field-editor"));
     // The document preview stays visible in State 2.
     expect(view.container.querySelector(".doc-source-preview")).not.toBeNull();
 
@@ -217,9 +216,8 @@ describe("TemplateImportPage", () => {
     expect(
       view.container.querySelector('.doc-field-row[aria-pressed="true"]'),
     ).not.toBeNull();
-    expect(
-      view.container.querySelector(".doc-authoring-grid")?.classList.contains("is-selecting"),
-    ).toBe(true);
+    expect(view.element(".doc-source-preview")).toBe(preview);
+    expect(preview.previousElementSibling).toBe(view.element(".doc-fields-panel"));
   });
 
   it("opens the field configuration panel from the document preview (State 1 -> State 2)", async () => {
@@ -250,9 +248,7 @@ describe("TemplateImportPage", () => {
     expect(view.container.textContent).toContain("Thiết lập Field");
     expect(view.container.querySelector(".doc-field-editor")).not.toBeNull();
     expect(view.container.querySelector(".doc-fields-panel")).toBeNull();
-    expect(
-      view.container.querySelector(".doc-authoring-grid")?.classList.contains("is-configuring"),
-    ).toBe(true);
+    expect(view.element(".doc-source-preview").previousElementSibling).toBe(view.element(".doc-field-editor"));
   });
 
   it("saves the pending review and returns to the Biểu mẫu library via the top-left button", async () => {
@@ -329,7 +325,7 @@ describe("TemplateImportPage", () => {
     });
 
     expect(view.button("Xuất bản Mẫu biểu").disabled).toBe(false);
-    expect(view.container.textContent).toContain("Đã duyệt hết Field");
+    expect(view.container.textContent).toContain("Đã duyệt hết trường");
   });
 
   it("replaces publish with immediate personal Draft creation for one-off personal documents", async () => {
@@ -787,8 +783,8 @@ describe("TemplateImportPage", () => {
 
     const grid = view.element(".doc-authoring-grid");
     // Two-column State 1: field list + document preview, no configuration panel.
-    expect(grid.classList.contains("is-selecting")).toBe(true);
-    expect(grid.classList.contains("has-editor")).toBe(false);
+    expect(grid.firstElementChild).toBe(view.element(".doc-fields-panel"));
+    expect(grid.querySelector(".doc-field-editor")).toBeNull();
     expect(view.element(".doc-fields-panel")).toBeTruthy();
     expect(view.element(".doc-source-preview")).toBeTruthy();
 
@@ -802,22 +798,22 @@ describe("TemplateImportPage", () => {
 
     // Clicking a detected field row swaps to State 2: preview + configuration panel.
     await click(view.element<HTMLButtonElement>(".doc-field-row"));
-    expect(grid.classList.contains("is-configuring")).toBe(true);
+    expect(grid.firstElementChild).toBe(view.element(".doc-field-editor"));
     expect(view.container.textContent).toContain("Thiết lập Field");
     expect(view.container.querySelector(".doc-fields-panel")).toBeNull();
     expect(view.container.textContent).not.toContain("Field phát hiện");
 
     // The manual-add footer button returns to State 2 with the manual editor open.
     await click(view.element<HTMLButtonElement>('button[aria-label="Quay lại danh sách Field"]'));
-    expect(grid.classList.contains("is-selecting")).toBe(true);
+    expect(grid.firstElementChild).toBe(view.element(".doc-fields-panel"));
     await click(view.button("+ Thêm Field thủ công"));
     expect(view.container.textContent).toContain("Thêm Field thủ công");
 
     // Chế độ test opens as a dialog drawer and closes cleanly
     await click(view.button("Chế độ test"));
-    expect(view.container.querySelector('[role="dialog"]')?.textContent).toContain("Chế độ test");
+    expect(view.container.querySelector("dialog[open]")?.textContent).toContain("Chế độ test");
     await click(view.element<HTMLButtonElement>('[aria-label="Đóng chế độ test"]'));
-    expect(view.container.querySelector('[role="dialog"]')).toBeNull();
+    expect(view.container.querySelector("dialog[open]")).toBeNull();
   });
 
   it("shows compliance deviations and refreshes the source preview after normalize", async () => {

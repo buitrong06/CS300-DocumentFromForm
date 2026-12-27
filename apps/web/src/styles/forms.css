@@ -522,9 +522,7 @@
   }
 }
 
-/* Two equal columns that fill the row in both authoring states:
-   State 1 (is-selecting) = field selection + form preview;
-   State 2 (is-configuring) = form preview (left) + field configuration (right). */
+/* Keep the source preview beside both review panels. */
 .doc-authoring-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
@@ -532,18 +530,7 @@
   align-items: stretch;
 }
 
-/* The preview is always the 2nd DOM child. State 1 has field list (1st) + preview
-   (2nd); State 2 hides the field list so preview (2nd) + config (3rd) take the two
-   tracks — preview 2fr, configuration 1fr. */
-.doc-authoring-grid.is-selecting {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-}
-
-.doc-authoring-grid.is-configuring {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-}
-
-/* Minimal motion: the newly shown panel fades in so the column swap is legible. */
+/* Animate the newly mounted list or field configuration panel. */
 .doc-authoring-grid>.doc-review-panel {
   animation: doc-panel-in 140ms ease-out;
 }
@@ -1098,6 +1085,15 @@
   color: #15803d;
 }
 
+button.doc-gate-pill {
+  border: 0;
+  cursor: pointer;
+}
+
+button.doc-gate-pill:hover {
+  text-decoration: underline;
+}
+
 .doc-gate-pill.is-blocked {
   background: #fef2f2;
   color: #b91c1c;
@@ -1356,26 +1352,27 @@
   border-color: #fca5a5;
 }
 
-.doc-test-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  justify-content: flex-end;
+.doc-test-drawer::backdrop {
   background: rgb(15 23 42 / 36%);
 }
 
 .doc-test-drawer {
-  display: flex;
-  flex-direction: column;
+  margin: 0 0 0 auto;
+  inset: 0 0 0 auto;
+  max-width: 100vw;
   width: min(460px, 100vw);
   height: 100dvh;
   max-height: 100dvh;
+  flex-direction: column;
   border-radius: 0;
   border-right: 0;
   border-top: 0;
   border-bottom: 0;
   box-shadow: -8px 0 28px rgb(15 23 42 / 14%);
+}
+
+.doc-test-drawer[open] {
+  display: flex;
 }
 
 .doc-test-drawer .doc-review-scroll {
@@ -1688,17 +1685,12 @@
     overflow: hidden;
   }
 
-  .doc-authoring-grid,
-  .doc-authoring-grid.is-selecting {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  .doc-authoring-grid {
     align-items: stretch;
     grid-auto-rows: minmax(0, 1fr);
     max-height: calc(100dvh - 11rem);
   }
 
-  .doc-authoring-grid.is-configuring {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
 
   .doc-authoring-grid>.doc-review-panel {
     display: flex;
@@ -1716,26 +1708,12 @@
   }
 }
 
-@media (max-width: 1260px) {
-
-  .doc-authoring-grid,
-  .doc-authoring-grid.is-selecting {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  }
-
-  .doc-authoring-grid.is-configuring {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
-}
-
 @media (max-width: 760px) {
   .app-main {
     padding: 18px 12px;
   }
 
   .doc-authoring-grid,
-  .doc-authoring-grid.is-selecting,
-  .doc-authoring-grid.is-configuring,
   .app-source-options {
     grid-template-columns: 1fr;
   }

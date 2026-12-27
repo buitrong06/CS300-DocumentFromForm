@@ -20,7 +20,7 @@ export interface CreateTaskResponse {
 }
 
 /** A Task row plus the assigner name the list routes return, so the card needs no extra call. */
-export type TaskCardItem = TaskSummary & { assigner_display_name?: string | null };
+export type TaskCardItem = TaskSummary & { assigner_id?: EntityId; assigner_display_name?: string | null };
 
 export interface MyAssignmentItem {
   task: TaskCardItem;

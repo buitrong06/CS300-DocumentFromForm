@@ -15,6 +15,7 @@ export interface PersonalDocumentsBarProps {
   onAddClick: () => void;
   busyDraftId: number | null;
   children?: ReactNode;
+  searchActive?: boolean;
 }
 
 /**
@@ -30,6 +31,7 @@ export function PersonalDocumentsBar({
   onAddClick,
   busyDraftId,
   children,
+  searchActive,
 }: PersonalDocumentsBarProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [fadeLeft, setFadeLeft] = useState(false);
@@ -203,7 +205,7 @@ export function PersonalDocumentsBar({
       )}
       {drafts?.length === 0 && !children && (
         <p className="lib-empty-hint">
-          Chưa có tài liệu cá nhân nào. Chọn <strong>Thêm tài liệu</strong> để bắt đầu.
+          {searchActive ? "Không có tài liệu cá nhân khớp với tìm kiếm." : <>Chưa có tài liệu cá nhân nào. Chọn <strong>Thêm tài liệu</strong> để bắt đầu.</>}
         </p>
       )}
       {children}

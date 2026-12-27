@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { NavBackState } from "../../app/navigation";
@@ -45,7 +45,23 @@ export function SubmitAssignmentAction({
   const [failure, setFailure] = useState<Failure | null>(null);
   const [submitted, setSubmitted] = useState<SubmissionSnapshot | null>(null);
 
-  if (!canSubmit && !submitted) return null;
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const successLinkRef = useRef<HTMLAnchorElement>(null);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialogOpen || !dialog) return;
+    dialog.showModal();
+    cancelRef.current?.focus();
+    return () => dialog.close();
+  }, [dialogOpen]);
+
+  useLayoutEffect(() => {
+    if (submitted) successLinkRef.current?.focus();
+  }, [submitted]);
+
+  if (!canSubmit && !submitted && !dialogOpen) return null;
 
   async function handleConfirm() {
     if (pending) return;
@@ -93,6 +109,7 @@ export function SubmitAssignmentAction({
           <p role="status">Đã nộp bài thành công ({submitted.public_code}).</p>
           <div className="app-toolbar">
             <Link
+              ref={successLinkRef}
               className="app-btn app-btn-secondary app-btn-sm"
               to={`/app/tasks/${submitted.task_id}/submissions/${submitted.id}`}
               state={draftReturn && submissionLinkState(draftReturn)}
@@ -106,49 +123,61 @@ export function SubmitAssignmentAction({
         </div>
       )}
 
-      {dialogOpen ? (
-        <div className="submit-backdrop">
-          <div className="submit-dialog" role="dialog" aria-modal="true" aria-label="Xác nhận nộp bài">
-            <h2>Xác nhận nộp bài</h2>
-            <p>
-              {scopeDescription
-                ? `Phạm vi nộp: ${scopeDescription}.`
-                : "Hệ thống sẽ chụp bản nháp hiện tại thành một bài nộp bất biến."}{" "}
-              Bạn vẫn có thể tiếp tục chỉnh sửa bản nháp sau khi nộp.
-            </p>
+      <dialog ref={dialogRef} className="submit-dialog" aria-label="Xác nhận nộp bài"
+        onKeyDown={(event) => {
+          if (event.key !== "Tab" || pending) return;
+          const cancel = cancelRef.current;
+          const confirm = event.currentTarget.querySelector<HTMLButtonElement>(".submit-dialog-actions .doc-primary");
+          if (event.shiftKey && event.target === cancel) {
+            event.preventDefault();
+            confirm?.focus();
+          } else if (!event.shiftKey && event.target === confirm) {
+            event.preventDefault();
+            cancel?.focus();
+          }
+        }}
+        onCancel={(event) => {
+          event.preventDefault();
+          closeDialog();
+        }}>
+        <h2>Xác nhận nộp bài</h2>
+        <p>
+          {scopeDescription
+            ? `Phạm vi nộp: ${scopeDescription}.`
+            : "Hệ thống sẽ chụp bản nháp hiện tại thành một bài nộp bất biến."}{" "}
+          Bạn vẫn có thể tiếp tục chỉnh sửa bản nháp sau khi nộp.
+        </p>
 
-            {failure ? (
-              <div className="submit-alert" role="alert">
-                <p>{failure.message}</p>
-                {failure.validation?.gate.blocking_codes.length ? (
-                  <ul>
-                    {failure.validation.findings
-                      .filter((finding) => finding.status === "failed")
-                      .map((finding) => (
-                        <li key={finding.code}>{finding.message}</li>
-                      ))}
-                  </ul>
-                ) : null}
-                {failure.needsReload ? <p>Vui lòng tải lại bản nháp rồi thử nộp lại.</p> : null}
-              </div>
+        {failure ? (
+          <div className="submit-alert" role="alert">
+            <p>{failure.message}</p>
+            {failure.validation?.gate.blocking_codes.length ? (
+              <ul>
+                {failure.validation.findings
+                  .filter((finding) => finding.status === "failed")
+                  .map((finding) => (
+                    <li key={finding.code}>{finding.message}</li>
+                  ))}
+              </ul>
             ) : null}
-
-            <div className="submit-dialog-actions">
-              <button type="button" className="doc-secondary" onClick={closeDialog} disabled={pending}>
-                Hủy
-              </button>
-              <button
-                type="button"
-                className="doc-primary"
-                onClick={() => void handleConfirm()}
-                disabled={pending}
-              >
-                {pending ? "Đang nộp…" : failure?.retryable ? "Thử lại" : "Xác nhận nộp"}
-              </button>
-            </div>
+            {failure.needsReload ? <p>Vui lòng tải lại bản nháp rồi thử nộp lại.</p> : null}
           </div>
+        ) : null}
+
+        <div className="submit-dialog-actions">
+          <button ref={cancelRef} type="button" className="doc-secondary" onClick={closeDialog} disabled={pending}>
+            Hủy
+          </button>
+          <button
+            type="button"
+            className="doc-primary"
+            onClick={() => void handleConfirm()}
+            disabled={pending}
+          >
+            {pending ? "Đang nộp…" : failure?.retryable ? "Thử lại" : "Xác nhận nộp"}
+          </button>
         </div>
-      ) : null}
+      </dialog>
     </div>
   );
 }

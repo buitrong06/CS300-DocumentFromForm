@@ -106,16 +106,6 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
           </>
         ) : null
       }
-      inviteAction={
-        workspace.capabilities.can_manage_members ? (
-          <Link
-            to={workspaceTabHref(workspace.id, "members")}
-            className="app-btn app-btn-primary"
-          >
-            + Mời thành viên
-          </Link>
-        ) : null
-      }
     >
       {tab === "overview" && (
         <WorkspaceOverview
