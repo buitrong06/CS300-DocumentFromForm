@@ -17,8 +17,8 @@ export async function createDraft(templateId: number, title: string): Promise<Dr
   });
 }
 
-export async function listDrafts(): Promise<DraftSummary[]> {
-  return apiJson<DraftSummary[]>("/api/drafts");
+export async function listDrafts(signal?: AbortSignal): Promise<DraftSummary[]> {
+  return apiJson<DraftSummary[]>("/api/drafts", signal ? { signal } : undefined);
 }
 
 export async function getDraft(draftId: number): Promise<DraftEditor> {

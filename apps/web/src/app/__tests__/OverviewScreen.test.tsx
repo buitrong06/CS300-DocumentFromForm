@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,6 +17,8 @@ const mockListMyAssignments = vi.fn();
 const mockListNotifications = vi.fn();
 const mockListWorkspaces = vi.fn();
 const mockListDrafts = vi.fn();
+const mockListTemplates = vi.fn();
+const mockListPendingPersonalImports = vi.fn();
 
 vi.mock('../../features/tasks/api', () => ({
   listMyAssignments: (...args: unknown[]) => mockListMyAssignments(...args),
@@ -32,6 +34,14 @@ vi.mock('../../features/workspaces/api', () => ({
 
 vi.mock('../../features/document-filling/api', () => ({
   listDrafts: (...args: unknown[]) => mockListDrafts(...args),
+}));
+
+vi.mock('../../features/template-authoring/api', () => ({
+  listTemplates: (...args: unknown[]) => mockListTemplates(...args),
+}));
+
+vi.mock('../../features/library/api', () => ({
+  listPendingPersonalImports: (...args: unknown[]) => mockListPendingPersonalImports(...args),
 }));
 
 function assignmentItem(id: number, status: MyAssignmentItem['assignment']['status'], overdue: boolean): MyAssignmentItem {
@@ -54,6 +64,8 @@ describe('OverviewScreen', () => {
     mockListNotifications.mockResolvedValue({ items: [], next_cursor: null });
     mockListWorkspaces.mockResolvedValue({ items: [], next_cursor: null });
     mockListDrafts.mockResolvedValue([]);
+    mockListTemplates.mockResolvedValue([]);
+    mockListPendingPersonalImports.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -172,6 +184,50 @@ describe('OverviewScreen', () => {
     });
     expect(screen.getByText('Chưa có thông báo mới.')).toBeTruthy();
     expect(screen.getByText('Chưa có bản nháp cá nhân nào.')).toBeTruthy();
+    const starter = await screen.findByRole('navigation', { name: 'Bắt đầu với DocFill' });
+    expect(within(starter).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Soạn văn bản cá nhân', 'Tạo Mẫu biểu', 'Lập Không gian làm việc',
+    ]);
+  });
+
+  it.each([
+    ['mẫu biểu', mockListTemplates],
+    ['tài liệu đang chuẩn bị', mockListPendingPersonalImports],
+  ])('waits for the library and keeps the normal Overview when it contains %s', async (_label, list) => {
+    let resolveLibrary!: (items: { id: number }[]) => void;
+    list.mockReturnValueOnce(new Promise((resolve) => { resolveLibrary = resolve; }));
+    mockListMyAssignments.mockResolvedValue({ items: [], next_cursor: null });
+    render(<MemoryRouter><OverviewScreen /></MemoryRouter>);
+
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('navigation', { name: 'Bắt đầu với DocFill' })).toBeNull();
+    await act(async () => resolveLibrary([{ id: 7 }]));
+    expect(screen.getByRole('link', { name: 'Giao việc mới' })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Bắt đầu với DocFill' })).toBeNull();
+  });
+
+  it('does not verify an empty account from a partial Workspace page', async () => {
+    mockListMyAssignments.mockResolvedValue({ items: [], next_cursor: null });
+    mockListWorkspaces.mockResolvedValue({ items: [], next_cursor: 'next' });
+    render(<MemoryRouter><OverviewScreen /></MemoryRouter>);
+
+    await screen.findByText('Chưa thấy không gian làm việc trong trang đã tải.');
+    expect(mockListTemplates).not.toHaveBeenCalled();
+    expect(screen.queryByRole('navigation', { name: 'Bắt đầu với DocFill' })).toBeNull();
+  });
+
+  it('shows a partial dashboard error and checks the starter state after a retry', async () => {
+    mockListMyAssignments.mockResolvedValue({ items: [], next_cursor: null });
+    mockListDrafts.mockRejectedValueOnce(new Error('Offline'));
+    render(<MemoryRouter><OverviewScreen /></MemoryRouter>);
+
+    const alert = await screen.findByRole('alert');
+    expect(screen.getByText('Chưa tải được bản nháp cá nhân.')).toBeTruthy();
+    expect(screen.queryByText('Chưa có bản nháp cá nhân nào.')).toBeNull();
+    expect(mockListTemplates).not.toHaveBeenCalled();
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByRole('navigation', { name: 'Bắt đầu với DocFill' })).toBeTruthy();
   });
 
   it('excludes cancelled assignments from the active action queue and links KPI tiles', async () => {

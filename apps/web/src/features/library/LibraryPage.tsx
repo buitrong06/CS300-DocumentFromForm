@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
+import { PERSONAL_DOCUMENT_ENTRY, useFocusFragment } from "../../app/entryFragments";
 import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
 import { FloatingNotification, SkeletonList } from "../../shared/ui";
 import { createDraft, deleteDraft, listDrafts, renameDraft } from "../document-filling/api";
@@ -18,6 +19,7 @@ type LibraryAction = { kind: "draft" | "template" | "use"; id: number; title: st
 
 /** Template library (UC-A05) and the way back into a saved Draft (UC-A06 step 5). */
 export function LibraryPage() {
+  useFocusFragment(PERSONAL_DOCUMENT_ENTRY);
   const personaRevision = useDevPersonaRevision();
   const navigate = useNavigate();
   const addDocumentInput = useRef<HTMLInputElement>(null);

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { WORKSPACE_CREATE_ENTRY, useFocusFragment } from "../../app/entryFragments";
 import { useDemoMode } from "../../app/demoMode";
 import { ApiError } from "../../shared/api/http";
 import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
@@ -14,6 +15,7 @@ import { toMockWorkspace, toWorkspace } from "./view/adapters";
 import { useMockPages } from "../../shared/demo/mockData";
 
 export function WorkspacesPage() {
+  useFocusFragment(WORKSPACE_CREATE_ENTRY);
   if (useDemoMode()) return <WorkspacesPageMock />;
 
   return <WorkspacesPageReal />;

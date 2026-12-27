@@ -8,7 +8,7 @@ Implemented the PA04 vertical slice for:
 - UC-A06: create and reopen a personal DocumentDraft; typed inputs; 750 ms optimistic autosave; explicit save/retry/conflict state; minimal rich text for `long_text` (paragraph, bold, italic, bullet list, ordered list).
 - UC-A09: authoritative DOCX/PDF render; PDF preview; marked draft export; deterministic final-export gate; immutable FileArtifact and RenderSnapshot persistence.
 
-The live route is `/templates/new`. `/prototype` remains labelled mock/reference UI and is not PA04 implementation evidence.
+The current authoring route is `/app/forms/new`. The PA04 bookmark `/templates/new` redirects there. The historical `/prototype` path follows the current default route.
 
 ## UC gap pass (2026-11-26)
 

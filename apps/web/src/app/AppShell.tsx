@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { matchPath, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { LegacyRedirect } from "./LegacyRedirect";
 import { NotificationBell } from "./NotificationBell";
 import { PageHeader } from "./PageHeader";
 import { Sidebar } from "./Sidebar";
@@ -220,10 +221,10 @@ export function AppShell() {
                 <Route path="overview" element={<OverviewScreen />} />
                 <Route path="forms" element={<LibraryPage />} />
                 <Route path="forms/new" element={<TemplatePage />} />
-                <Route path="forms/extract" element={<Navigate to="/app/forms/new" replace />} />
-                <Route path="forms/config" element={<Navigate to="/app/forms" replace />} />
-                <Route path="forms/checklist" element={<Navigate to="/app/forms" replace />} />
-                <Route path="forms/finalize" element={<Navigate to="/app/forms" replace />} />
+                <Route path="forms/extract" element={<LegacyRedirect to="/app/forms/new" />} />
+                <Route path="forms/config" element={<LegacyRedirect to="/app/forms" />} />
+                <Route path="forms/checklist" element={<LegacyRedirect to="/app/forms" />} />
+                <Route path="forms/finalize" element={<LegacyRedirect to="/app/forms" />} />
                 <Route path="forms/:templateId" element={<TemplatePage />} />
                 <Route path="drafts/:draftId" element={<DraftPage />} />
                 <Route path="workspaces" element={<WorkspacesPage />} />
@@ -231,9 +232,9 @@ export function AppShell() {
                 <Route path="workspaces/:workspaceId/tasks/new" element={<WorkspaceTaskForm />} />
                 <Route path="tasks" element={<MyTasksPage />} />
                 <Route path="tasks/assign" element={<AssignTaskScreen />} />
-                <Route path="tasks/fill" element={<Navigate to="/app/tasks" replace />} />
-                <Route path="tasks/check" element={<Navigate to="/app/tasks" replace />} />
-                <Route path="tasks/export" element={<Navigate to="/app/tasks" replace />} />
+                <Route path="tasks/fill" element={<LegacyRedirect to="/app/tasks" />} />
+                <Route path="tasks/check" element={<LegacyRedirect to="/app/tasks" />} />
+                <Route path="tasks/export" element={<LegacyRedirect to="/app/tasks" />} />
                 <Route
                   path="tasks/:taskId/submissions/:submissionId"
                   element={<SubmissionDetailPage />}
@@ -243,9 +244,9 @@ export function AppShell() {
                 <Route path="presets/import" element={<PresetImportPage />} />
                 <Route path="presets/:presetId" element={<PresetDetailPage />} />
                 {/* The group screen now lives inside each Workspace: keep old bookmarks working. */}
-                <Route path="team" element={<Navigate to="/app/workspaces" replace />} />
+                <Route path="team" element={<LegacyRedirect to="/app/workspaces" />} />
                 <Route path="inbox" element={<InboxPage />} />
-                <Route path="workspace" element={<Navigate to="/app/workspaces" replace />} />
+                <Route path="workspace" element={<LegacyRedirect to="/app/workspaces" />} />
                 <Route path="profile" element={<ProfileScreen />} />
                 <Route path="*" element={<Navigate to="/app/overview" replace />} />
               </Routes>

@@ -2,6 +2,7 @@ import { ChevronLeft20Regular, ChevronRight20Regular } from "@fluentui/react-ico
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
+import { PERSONAL_DOCUMENT_ENTRY } from "../../app/entryFragments";
 import type { DraftSummary } from "../document-filling/types";
 import { LibraryEntryItem } from "./LibraryEntryItem";
 import { SortControls } from "./SortControls";
@@ -100,7 +101,7 @@ export function PersonalDocumentsBar({
       {gridView ? (
         <div className="lib-forms-grid" role="list" aria-label="Bản nháp cá nhân">
           <div className="lib-forms-grid-item" role="listitem">
-            <AddEntryButton onClick={onAddClick} title="Thêm tài liệu" hint="Tải lên DOCX cá nhân" />
+            <AddEntryButton id={PERSONAL_DOCUMENT_ENTRY} onClick={onAddClick} title="Thêm tài liệu" hint="Tải lên DOCX cá nhân" />
           </div>
           {sortedDrafts?.map((draft) => (
             <div className="lib-forms-grid-item" role="listitem" key={draft.id}>
@@ -164,7 +165,7 @@ export function PersonalDocumentsBar({
             tabIndex={0}
           >
             <div className="lib-hscroll-item" role="listitem">
-              <AddEntryButton onClick={onAddClick} title="Thêm tài liệu" hint="Tải lên DOCX cá nhân" />
+              <AddEntryButton id={PERSONAL_DOCUMENT_ENTRY} onClick={onAddClick} title="Thêm tài liệu" hint="Tải lên DOCX cá nhân" />
             </div>
             {!drafts && (
               <div className="lib-hscroll-item" role="listitem">
@@ -214,6 +215,7 @@ export function PersonalDocumentsBar({
 }
 
 interface AddEntryButtonProps {
+  id?: string;
   onClick?: () => void;
   to?: string;
   title: string;
@@ -224,7 +226,7 @@ interface AddEntryButtonProps {
  * Add-document entry: a blank page with a plus, matching a document's footprint.
  * Rendered as a button (flows that open a file picker / menu) or a link.
  */
-export function AddEntryButton({ onClick, to, title, hint }: AddEntryButtonProps) {
+export function AddEntryButton({ id, onClick, to, title, hint }: AddEntryButtonProps) {
   const content = (
     <>
       <span className="lib-add-preview" aria-hidden="true">
@@ -246,7 +248,7 @@ export function AddEntryButton({ onClick, to, title, hint }: AddEntryButtonProps
     );
   }
   return (
-    <button type="button" className="lib-add-entry" onClick={onClick} title={title}>
+    <button id={id} type="button" className="lib-add-entry" onClick={onClick} title={title}>
       {content}
     </button>
   );

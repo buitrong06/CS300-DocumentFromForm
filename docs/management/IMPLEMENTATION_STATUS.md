@@ -70,6 +70,15 @@ Frontend typecheck, lint, build, and 313 Vitest tests passed. All 28 Playwright 
 
 Backend Ruff, mypy for `app`, and all 577 pytest tests passed. Repository-wide mypy reported the same 16 existing errors in five test files recorded in Phase 2.
 
+### UX Overview entry and route cleanup phase 4
+
+| Scope | Verified behavior | Evidence |
+| :--- | :--- | :--- |
+| Overview starter actions (UX-02, UC-A02, UC-B01, UC-C01) | A verified empty account sees actions for personal documents, templates, and Workspace creation. Template-only accounts and pending personal imports keep the ordinary Overview. Incomplete or failed data loads have their own messages. The personal and Workspace links focus the existing controls. Template creation retains its return to Overview. | Chromium compared the same empty fixture before and after at 390 × 844. Browser scenarios with the seeded API covered the three destinations, a Workspace creation, an established account, and a failed Template request followed by successful retry. Vitest covered pending checks, incomplete pagination, and partial failures. |
+| Prototype cleanup and route compatibility (UX-14, UX-15) | Removed 11 unreferenced prototype screens and two prototype-only modules. Old bookmarks retain their destination, query and fragment. Dev root still enters Template creation. The Firebase root and auth guard preserve their login and Overview behavior. | Chromium covered the old URLs, dev root, wildcards and the Draft navigation guard. Vitest covered the Firebase loading, authenticated and anonymous states using a simulated auth context, including the protected return destination. |
+
+Frontend typecheck, lint, build, and all 320 Vitest tests passed. All 33 Playwright scenarios across the Phase 4, Phase 3, Phase 2, Apply/Inbox and mobile workflow suites passed with Chromium and an isolated PostgreSQL 16 database.
+
 ### Workflow stabilization
 
 | Scope | Verified behavior | Evidence |

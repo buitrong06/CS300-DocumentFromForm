@@ -7,35 +7,13 @@ import {
   TaskListSquareLtr24Regular,
 } from "@fluentui/react-icons";
 
-/** URL paths and navigation metadata for the Figma-matched application under /app/*. */
-export type FigmaRoutePath =
-  | '/app'
-  | '/app/overview'
-  | '/app/forms'
-  | '/app/forms/new'
-  | '/app/forms/extract'
-  | '/app/forms/config'
-  | '/app/forms/checklist'
-  | '/app/forms/finalize'
-  | '/app/tasks'
-  | '/app/tasks/assign'
-  | '/app/tasks/fill'
-  | '/app/tasks/check'
-  | '/app/tasks/export'
-  | '/app/presets'
-  | '/app/inbox'
-  | '/app/workspace'
-  | '/app/workspaces'
-  | '/app/profile'
-  | '/app/login';
-
 export type SidebarNavGroup = 'work' | 'documents';
 
 export interface SidebarNavItem {
   id: 'overview' | 'workspaces' | 'forms' | 'tasks' | 'inbox' | 'presets';
   label: string;
   icon: FluentIcon;
-  path: FigmaRoutePath;
+  path: '/app/overview' | '/app/workspaces' | '/app/forms' | '/app/tasks' | '/app/inbox' | '/app/presets';
   matchPrefixes: string[];
   group: SidebarNavGroup;
 }

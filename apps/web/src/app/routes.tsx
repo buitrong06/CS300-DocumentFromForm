@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
 
 import { ForgotPasswordPage } from "../features/auth/ForgotPasswordPage";
 import { LoginPage } from "../features/auth/LoginPage";
@@ -8,11 +8,11 @@ import { SignUpPage } from "../features/auth/SignUpPage";
 import { useAuth } from "../features/auth/useAuth";
 import { SkeletonList } from "../shared/ui";
 import { AppShell } from "./AppShell";
+import { LegacyRedirect } from "./LegacyRedirect";
 
 function LegacyDocumentRoute({ section }: { section: "forms" | "drafts" }) {
   const { id } = useParams();
-  const { search, hash } = useLocation();
-  return <Navigate to={{ pathname: `/app/${section}/${id}`, search, hash }} replace />;
+  return <LegacyRedirect to={`/app/${section}/${id}`} />;
 }
 
 function DefaultEntryRedirect() {
@@ -36,10 +36,10 @@ export function AppRoutes() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignUpPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/app/login" element={<Navigate to="/login" replace />} />
-        <Route path="/library" element={<Navigate to="/app/forms" replace />} />
-        <Route path="/templates/new" element={<Navigate to="/app/forms/new" replace />} />
-        <Route path="/templates/import" element={<Navigate to="/app/forms/new" replace />} />
+        <Route path="/app/login" element={<LegacyRedirect to="/login" />} />
+        <Route path="/library" element={<LegacyRedirect to="/app/forms" />} />
+        <Route path="/templates/new" element={<LegacyRedirect to="/app/forms/new" />} />
+        <Route path="/templates/import" element={<LegacyRedirect to="/app/forms/new" />} />
         <Route path="/templates/:id" element={<LegacyDocumentRoute section="forms" />} />
         <Route path="/drafts/:id" element={<LegacyDocumentRoute section="drafts" />} />
         <Route

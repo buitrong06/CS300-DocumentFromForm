@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 
+import { WORKSPACE_CREATE_ENTRY } from "../../../app/entryFragments";
 import type { WorkspaceRole } from "../../../shared/api/contracts";
 import { roleLabel } from "../components/labels";
 import { WorkspaceRow, type WorkspaceRowView } from "../components/WorkspaceRow";
@@ -111,6 +112,7 @@ export function WorkspacesListView({
               className="app-input"
               required
               maxLength={255}
+              id={WORKSPACE_CREATE_ENTRY}
               aria-label="Tên không gian làm việc mới"
               placeholder="Tên không gian mới. Ví dụ: Phòng hành chính"
               value={create.value}

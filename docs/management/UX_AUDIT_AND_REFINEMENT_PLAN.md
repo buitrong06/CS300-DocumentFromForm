@@ -2,7 +2,7 @@
 
 **Plan hợp nhất** · Mốc audit `main` tại `6ab0eda`, ngày 26/12/2026. Báo cáo giữ mã `UX-01`–`UX-14` để tra cứu. Các mục `UX-15`–`UX-18` bổ sung phát hiện từ [audit độc lập](../test/ux-audit-independent.md) và [bản đối chiếu](../test/ux-audit-comparison.md).
 
-**Tiến độ.** Đã triển khai Đợt 1–3 trên branch `trong-update-ux`. Commit `cfcf2fc` chứa Đợt 1–2. Kết quả kiểm thử theo từng đợt nằm trong nhật ký triển khai. [Đợt 1](IMPLEMENTATION_STATUS.md#ux-stabilization-phase-1) · [Đợt 2](IMPLEMENTATION_STATUS.md#ux-workflow-connections-phase-2) · [Đợt 3](IMPLEMENTATION_STATUS.md#ux-screen-refinements-phase-3)
+**Tiến độ.** Đã triển khai Đợt 1–4 trên branch `trong-update-ux`. Commit `cfcf2fc` chứa Đợt 1–2, commit `4fe5f19` chứa Đợt 3. Kết quả kiểm thử theo từng đợt nằm trong nhật ký triển khai. [Đợt 1](IMPLEMENTATION_STATUS.md#ux-stabilization-phase-1) · [Đợt 2](IMPLEMENTATION_STATUS.md#ux-workflow-connections-phase-2) · [Đợt 3](IMPLEMENTATION_STATUS.md#ux-screen-refinements-phase-3) · [Đợt 4](IMPLEMENTATION_STATUS.md#ux-overview-entry-and-route-cleanup-phase-4)
 
 ## 1. Quyết định ưu tiên
 
@@ -149,7 +149,17 @@ Dựng payload từ phiên bản server mới và các giá trị đã hợp nh�
 #### UX-06 và UX-02 · Nhãn ở bước tạo mẫu và điểm vào demo
 
 - Đợt 3 đổi nhãn `FormattingPreset` ở bước 1 thành “Thể thức”, đổi lựa chọn trống thành “Chọn thể thức” và đồng bộ thông báo khi danh sách thể thức rỗng. Giữ thuật ngữ kỹ thuật `FormattingPreset` trong mã và hợp đồng dữ liệu. [TemplateImportPage.tsx](../../apps/web/src/features/template-authoring/TemplateImportPage.tsx#L1017) · [Thông báo danh sách rỗng](../../apps/web/src/features/template-authoring/TemplateImportPage.tsx#L274)
-- Đợt 1 giữ `/` → `/app/forms/new` trong chế độ dev để tách thay đổi hạ tầng điều hướng khỏi thay đổi điểm vào. Demo tổng thể mở trực tiếp `/app/overview`. Nếu Đợt 4 cần đổi mặc định của dev sang Tổng quan, chốt riêng và kiểm tra `/`, URL không khớp, auth redirect và đường vào trực tiếp của các bài kiểm thử/demo tạo mẫu. [DefaultEntryRedirect](../../apps/web/src/app/routes.tsx#L18)
+- Đợt 4 giữ `/` và URL ngoài `/app` không khớp route ở chế độ dev trỏ tới `/app/forms/new`. Điểm vào này được dùng để thử nhanh luồng tạo mẫu. Demo toàn ứng dụng mở `/app/overview`. Với Firebase, `/` đưa người dùng đã đăng nhập tới Tổng quan và người chưa đăng nhập tới trang đăng nhập. [DefaultEntryRedirect](../../apps/web/src/app/routes.tsx#L18)
+
+### Kết quả đối chiếu Đợt 4
+
+| Hạng mục | Quan sát và quyết định |
+| --- | --- |
+| **UX-02 · Bắt đầu từ Tổng quan** | Trên cùng fixture tài khoản trống ở 390 × 844, banner cũ có “Tạo biểu mẫu mới”, “Giao việc mới” và “Thư viện mẫu”. Banner mới cho chọn theo mục đích. “Soạn văn bản cá nhân” mở Thư viện và đặt focus vào “Thêm tài liệu”. Người dùng bấm thêm một lần để mở trình chọn DOCX. “Tạo Mẫu biểu” mở bộ chọn nguồn và có đường về Tổng quan. “Lập Không gian làm việc” đặt focus vào ô nhập tên trên form đang dùng. |
+| **UX-02 · Dữ liệu khởi đầu** | Hiện các lối mới sau khi xác nhận Assignment, thông báo, Không gian làm việc, bản nháp cá nhân, mẫu dùng lại và lần nhập DOCX đang chuẩn bị đều trống. Các danh sách có phân trang phải hết trang. Khi có dữ liệu, Tổng quan dùng các thao tác hàng ngày. Lỗi tải có thông báo và nút thử lại. |
+| **UX-14 · Màn hình và URL tương thích** | Soát import, bài kiểm thử và route trước khi bỏ 11 màn hình prototype cùng hai mô-đun chỉ được các màn hình đó dùng. Các bookmark của Thư viện, Mẫu biểu, Bản nháp, nhóm route cấu hình và xử lý công việc cũ, `team` và `workspace` vẫn tới màn hình hiện hành. Chuyển hướng giữ query và fragment. |
+| **Các đề xuất có tác động rộng** | Giữ bước chọn Không gian làm việc vì quyền giao việc và số trang cần được xác định trước khi tự chọn. Tiếp tục rà Binding từng trường và xác nhận từng quyền chia sẻ để người giao thấy rõ dữ liệu sẽ được chia sẻ. Bố cục hiện tại đã qua kiểm tra chiều rộng 390 px và chu trình focus, nên giữ điều hướng mobile hiện có. |
+
 
 ### Điểm cần làm rõ khi triển khai
 
@@ -173,7 +183,7 @@ Các kết quả dưới đây là tiêu chí cho lần triển khai. Mốc audi
 | **V-07** | UX-18, UX-09 | Tải DOCX cá nhân → sửa cấu hình → lưu và rời → reload và mở lại từ khu vực cá nhân → tạo Draft. Người khác không mở được lần nhập. Mẫu một lần không xuất hiện trong bộ chọn giao việc. Thẻ mẫu dùng lại tạo Draft đúng mẫu và giữ tên khi API lỗi | Chromium xác nhận thiếu lối mở lại trong fixture. Cần E2E cho quyền và truy vấn |
 | **V-08** | UX-08 | Sau Submit, mở đúng Submission mới và quay về Draft. Sau Apply, mở Draft đúng phiên bản mới và quay lại tab nguồn cho cả hai loại điều phối. Thử Draft đích đang mở ở tab khác, xung đột và xác nhận ghi đè | Lối chuyển tiếp đề xuất, cần xác minh qua các vai trò và hợp đồng thật |
 | **V-09** | UX-05, UX-10–UX-13 | Ở 1360 × 900 và 390 × 844, rà Field mà preview giữ vị trí. Tab có focus dự đoán được, hộp thoại Submit đóng bằng `Esc` và trả focus. Kiểm tra chuyển tới Field lỗi, điều kiện AI, và lọc đúng khi hai người trùng tên | Chromium quan sát độ cao đầu trang, tab lặp, mũi tên và `Esc` của Submit. Các điểm khác suy từ mã |
-| **V-10** | UX-02, UX-06, UX-14, UX-15 | Thử trạng thái khởi đầu cho tài khoản mới, đã dùng và tải lỗi. Kiểm tra nhãn “Thể thức” ở bước 1. Sau khi chuyển Data Router, kiểm tra `/` trong dev và Firebase, demo tại `/app/overview`, auth guard, URL cũ, query/hash, wildcard và đích quay về. Lặp lại nhóm tương thích khi đổi mặc định dev hoặc dọn màn hình | Đã xác nhận redirect dev và nhãn hiện tại trong mã. Các thay đổi dự kiến cần test tương thích và walkthrough |
+| **V-10** | UX-02, UX-06, UX-14, UX-15 | Thử trạng thái khởi đầu cho tài khoản mới, đã dùng và tải lỗi. Kiểm tra nhãn “Thể thức” ở bước 1. Sau khi chuyển Data Router, kiểm tra `/` trong dev và Firebase, demo tại `/app/overview`, auth guard, URL cũ, query/hash, wildcard và đích quay về. Lặp lại nhóm tương thích khi đổi mặc định dev hoặc dọn màn hình | Đợt 4 đối chứng trên cùng fixture ở 390 × 844. Chromium kiểm thử lối bắt đầu, retry và bookmark. Kiểm thử frontend mô phỏng phiên Firebase để kiểm tra đích đầu và đích quay lại. |
 | **V-11** | Bất biến nghiệp vụ | Chạy UI–API–PostgreSQL trên DB thử nghiệm. Xác nhận Submit/Final Export theo trường được phép, Draft Export khi chưa đạt, AI chỉ cảnh báo, thiếu quyền bị từ chối, Submission bất biến, review bản cũ bị từ chối, Apply lưu nguồn và không thay đổi trạng thái Việc cha | 56 kiểm thử frontend và build là mốc baseline. Tích hợp backend, kết xuất và kiểm tra quyền end-to-end là phần nghiệm thu sau triển khai |
 
 Sau mỗi đợt, chạy bộ phù hợp với thay đổi. Với frontend dùng `npm run typecheck`, `npm run lint`, `npm test` và `npm run build`. Khi thay đổi backend hoặc contract, chạy thêm `ruff check .`, `mypy .`, `pytest` và các kịch bản UI/API liên quan. Xác minh mobile, bàn phím, trạng thái chậm/lỗi, deep link và quay lại trước khi đánh dấu hoàn thành. [Quy trình browser E2E](../../apps/web/e2e/README.md) · [Theo dõi triển khai](IMPLEMENTATION_STATUS.md)

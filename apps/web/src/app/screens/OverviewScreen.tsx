@@ -11,13 +11,15 @@ import {
   MailInbox20Regular,
   Send20Regular,
 } from '@fluentui/react-icons';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { listNotifications } from '../../features/apply-inbox/api';
 import { eventLabel } from '../../features/apply-inbox/eventLabels';
 import { useAuth } from '../../features/auth/useAuth';
 import { listDrafts } from '../../features/document-filling/api';
+import { listPendingPersonalImports } from '../../features/library/api';
+import { listTemplates } from '../../features/template-authoring/api';
 import { revisionSubmissionHref, submissionLinkState } from '../../features/submissions/assignmentLinks';
 import type { DraftSummary } from '../../features/document-filling/types';
 import { listMyAssignments } from '../../features/tasks/api';
@@ -28,6 +30,7 @@ import type { AssignmentStatus, NotificationView, Page, WorkspaceView } from '..
 import { useDevPersonaRevision } from '../../shared/api/useDevPersonaRevision';
 import { SkeletonList, StatusIndicator } from '../../shared/ui';
 import type { NavBackState } from '../navigation';
+import { PERSONAL_DOCUMENT_ENTRY, WORKSPACE_CREATE_ENTRY } from '../entryFragments';
 import './OverviewScreen.css';
 
 const STATUS_LABEL: Record<AssignmentStatus, string> = {
@@ -52,6 +55,24 @@ interface AssignmentLoad {
   personaRevision: number;
   page: Page<MyAssignmentItem> | null;
   status: 'loading' | 'ready' | 'error';
+}
+
+interface DashboardLoad {
+  personaRevision: number;
+  revision: number;
+  notifications: Page<NotificationView> | null;
+  workspaces: Page<WorkspaceView> | null;
+  drafts: DraftSummary[] | null;
+}
+
+interface TemplateCheck {
+  personaRevision: number;
+  revision: number;
+  status: 'empty' | 'has-content' | 'error';
+}
+
+function resultValue<T>(result: PromiseSettledResult<T>): T | null {
+  return result.status === 'fulfilled' ? result.value : null;
 }
 
 const OVERVIEW_BACK_STATE: NavBackState = {
@@ -94,13 +115,8 @@ export function OverviewScreen() {
   const [assignmentLoad, setAssignmentLoad] = useState<AssignmentLoad | null>(null);
   const [assignmentRetry, setAssignmentRetry] = useState(0);
   const [dashboardRetry, setDashboardRetry] = useState(0);
-  const [notifications, setNotifications] = useState<NotificationView[]>([]);
-  const [workspaces, setWorkspaces] = useState<WorkspaceView[]>([]);
-  const [totalWorkspaces, setTotalWorkspaces] = useState(0);
-  const [drafts, setDrafts] = useState<DraftSummary[]>([]);
-  const [totalDrafts, setTotalDrafts] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [dashboard, setDashboard] = useState<DashboardLoad | null>(null);
+  const [templateCheck, setTemplateCheck] = useState<TemplateCheck | null>(null);
 
   useEffect(() => {
     const request = new AbortController();
@@ -134,44 +150,33 @@ export function OverviewScreen() {
     };
   }, [assignmentRetry, personaRevision]);
 
-  const loadDashboard = useCallback(async (signal: AbortSignal) => {
-    setLoading(true);
-    setLoadFailed(false);
-    const [notifRes, wsRes, draftRes] = await Promise.allSettled([
-      listNotifications({ limit: 4 }),
-      listWorkspaces(null),
-      listDrafts(),
-    ]);
-
-    if (signal.aborted) return;
-    if (notifRes.status === 'fulfilled') {
-      setNotifications(notifRes.value.items);
-    }
-    if (wsRes.status === 'fulfilled') {
-      setTotalWorkspaces(wsRes.value.items.length);
-      setWorkspaces(wsRes.value.items.slice(0, 6));
-    }
-    if (draftRes.status === 'fulfilled') {
-      setTotalDrafts(draftRes.value.length);
-      setDrafts(draftRes.value.slice(0, 4));
-    }
-
-    const allFailed =
-      notifRes.status === 'rejected' &&
-      wsRes.status === 'rejected' &&
-      draftRes.status === 'rejected';
-    setLoadFailed(allFailed);
-    setLoading(false);
-  }, []);
-
   useEffect(() => {
     const request = new AbortController();
-    const timer = window.setTimeout(() => void loadDashboard(request.signal), 0);
-    return () => {
-      window.clearTimeout(timer);
-      request.abort();
-    };
-  }, [dashboardRetry, loadDashboard, personaRevision]);
+    void Promise.allSettled([
+      listNotifications({ limit: 4 }),
+      listWorkspaces(null, request.signal),
+      listDrafts(request.signal),
+    ]).then(([notifications, workspaces, drafts]) => {
+      if (request.signal.aborted) return;
+      setDashboard({
+        personaRevision,
+        revision: dashboardRetry,
+        notifications: resultValue(notifications),
+        workspaces: resultValue(workspaces),
+        drafts: resultValue(drafts),
+      });
+    });
+    return () => request.abort();
+  }, [dashboardRetry, personaRevision]);
+
+  const currentDashboard = dashboard?.personaRevision === personaRevision && dashboard.revision === dashboardRetry
+    ? dashboard : null;
+  const loading = currentDashboard === null;
+  const notifications = currentDashboard?.notifications?.items ?? [];
+  const workspaces = currentDashboard?.workspaces?.items ?? [];
+  const drafts = currentDashboard?.drafts ?? [];
+  const dashboardError = currentDashboard !== null &&
+    (!currentDashboard.notifications || !currentDashboard.workspaces || !currentDashboard.drafts);
 
   const currentAssignmentLoad = assignmentLoad?.personaRevision === personaRevision ? assignmentLoad : null;
   const assignmentPage = currentAssignmentLoad?.page ?? null;
@@ -179,6 +184,34 @@ export function OverviewScreen() {
   const assignmentError = currentAssignmentLoad?.status === 'error';
   const assignments = assignmentPage?.items ?? [];
   const hasMoreAssignments = Boolean(assignmentPage?.next_cursor);
+
+  const canCheckTemplates = currentAssignmentLoad?.status === 'ready' && !hasMoreAssignments &&
+    assignments.length === 0 && currentDashboard?.notifications?.next_cursor === null &&
+    notifications.length === 0 && currentDashboard.workspaces?.next_cursor === null &&
+    workspaces.length === 0 && currentDashboard.drafts?.length === 0;
+
+  useEffect(() => {
+    if (!canCheckTemplates) return;
+    const request = new AbortController();
+    void Promise.all([listTemplates(request.signal), listPendingPersonalImports(request.signal)])
+      .then(([templates, personalImports]) => {
+        if (request.signal.aborted) return;
+        setTemplateCheck({
+          personaRevision, revision: dashboardRetry,
+          status: templates.length || personalImports.length ? 'has-content' : 'empty',
+        });
+      })
+      .catch(() => {
+        if (!request.signal.aborted) {
+          setTemplateCheck({ personaRevision, revision: dashboardRetry, status: 'error' });
+        }
+      });
+    return () => request.abort();
+  }, [canCheckTemplates, dashboardRetry, personaRevision]);
+
+  const templateStatus = canCheckTemplates && templateCheck?.personaRevision === personaRevision &&
+    templateCheck.revision === dashboardRetry ? templateCheck.status : null;
+  const showGettingStarted = templateStatus === 'empty';
 
   const pendingCount = assignments.filter((item) =>
     ACTIONABLE_STATUSES.has(item.assignment.status),
@@ -197,58 +230,76 @@ export function OverviewScreen() {
   const canShowEmptyQueue = currentAssignmentLoad?.status === 'ready' && !hasMoreAssignments;
   const bannerTone =
     !assignmentError && hasUrgentAssignments ? ' is-urgent' : !assignmentError && pendingCount > 0 ? ' is-active' : '';
+  const summary = showGettingStarted
+    ? 'Bạn muốn bắt đầu bằng tài liệu cá nhân, mẫu biểu dùng lại hay công việc nhóm?'
+    : assignmentLoading
+      ? 'Đang tải danh sách công việc của bạn…'
+      : assignmentError
+        ? 'Chưa cập nhật được công việc. Bạn có thể thử lại ở hàng chờ.'
+        : hasMoreAssignments
+          ? 'Tổng quan hiển thị một phần công việc. Mở Việc của tôi để xem đầy đủ.'
+          : hasUrgentAssignments
+            ? `Bạn có ${overdueCount} việc quá hạn và ${revisionCount} việc cần sửa.`
+            : pendingCount > 0
+              ? `Bạn có ${pendingCount} việc được giao đang chờ hoàn thành.`
+              : 'Không có việc quá hạn hay tồn đọng. Bạn có thể tạo biểu mẫu mới hoặc kiểm tra thông báo.';
 
   return (
     <div className="ov-root">
       <section className={`ov-banner${bannerTone}`} aria-label="Tóm tắt công việc hôm nay">
         <div className="ov-banner-copy">
-          <div className="ov-eyebrow">
-            {assignmentLoading
-              ? 'ĐANG TẢI CÔNG VIỆC'
-              : assignmentError
-                ? 'CÔNG VIỆC CHƯA CẬP NHẬT'
-                : hasUrgentAssignments
-                ? 'CẦN ƯU TIÊN XỬ LÝ'
-                : pendingCount > 0
-                  ? 'HÀNG CHỜ HÔM NAY'
-                  : 'SẴN SÀNG LÀM VIỆC'}
-          </div>
-          <h2 className="ov-headline">Xin chào, {greetingName}</h2>
-          <p className="ov-summary">
-            {assignmentLoading
-              ? 'Đang tải danh sách công việc của bạn…'
-              : assignmentError
-                ? 'Chưa cập nhật được công việc. Bạn có thể thử lại ở hàng chờ.'
-                : hasMoreAssignments
-                  ? 'Tổng quan hiển thị một phần công việc. Mở Việc của tôi để xem đầy đủ.'
+          {!showGettingStarted && (
+            <div className="ov-eyebrow">
+              {assignmentLoading
+                ? 'ĐANG TẢI CÔNG VIỆC'
+                : assignmentError
+                  ? 'CÔNG VIỆC CHƯA CẬP NHẬT'
                   : hasUrgentAssignments
-                    ? `Bạn có ${overdueCount} việc quá hạn và ${revisionCount} việc cần sửa.`
-                    : pendingCount > 0
-                      ? `Bạn có ${pendingCount} việc được giao đang chờ hoàn thành.`
-                      : 'Không có việc quá hạn hay tồn đọng. Bạn có thể tạo biểu mẫu mới hoặc kiểm tra thông báo.'}
-          </p>
+                    ? 'CẦN ƯU TIÊN XỬ LÝ'
+                    : pendingCount > 0 ? 'HÀNG CHỜ HÔM NAY' : 'SẴN SÀNG LÀM VIỆC'}
+            </div>
+          )}
+          <h2 className="ov-headline">Xin chào, {greetingName}</h2>
+          <p className="ov-summary">{summary}</p>
         </div>
-        <div className="ov-banner-actions">
-          <Link
-            to="/app/forms/new"
-            className={`app-btn ${canShowEmptyQueue && pendingCount === 0 && !hasUrgentAssignments ? 'app-btn-primary' : 'app-btn-secondary'} ov-action-btn`}
-          >
-            <DocumentAdd20Regular aria-hidden="true" />
-            <span>Tạo biểu mẫu mới</span>
-          </Link>
-          <Link
-            to="/app/tasks/assign"
-            state={OVERVIEW_BACK_STATE}
-            className="app-btn app-btn-secondary ov-action-btn"
-          >
-            <Send20Regular aria-hidden="true" />
-            <span>Giao việc mới</span>
-          </Link>
-          <Link to="/app/forms" className="app-btn app-btn-secondary ov-action-btn">
-            <Library20Regular aria-hidden="true" />
-            <span>Thư viện mẫu</span>
-          </Link>
-        </div>
+        {showGettingStarted ? (
+          <nav className="ov-banner-actions" aria-label="Bắt đầu với DocFill">
+            <Link to={`/app/forms#${PERSONAL_DOCUMENT_ENTRY}`} className="app-btn app-btn-primary ov-action-btn">
+              <DocumentEdit20Regular aria-hidden="true" />
+              Soạn văn bản cá nhân
+            </Link>
+            <Link to="/app/forms/new" state={OVERVIEW_BACK_STATE} className="app-btn app-btn-secondary ov-action-btn">
+              <DocumentAdd20Regular aria-hidden="true" />
+              Tạo Mẫu biểu
+            </Link>
+            <Link to={`/app/workspaces#${WORKSPACE_CREATE_ENTRY}`} className="app-btn app-btn-secondary ov-action-btn">
+              <Desk20Regular aria-hidden="true" />
+              Lập Không gian làm việc
+            </Link>
+          </nav>
+        ) : (
+          <div className="ov-banner-actions">
+            <Link
+              to="/app/forms/new"
+              className={`app-btn ${canShowEmptyQueue && !dashboardError && templateStatus !== 'error' && pendingCount === 0 && !hasUrgentAssignments ? 'app-btn-primary' : 'app-btn-secondary'} ov-action-btn`}
+            >
+              <DocumentAdd20Regular aria-hidden="true" />
+              <span>Tạo biểu mẫu mới</span>
+            </Link>
+            <Link
+              to="/app/tasks/assign"
+              state={OVERVIEW_BACK_STATE}
+              className="app-btn app-btn-secondary ov-action-btn"
+            >
+              <Send20Regular aria-hidden="true" />
+              <span>Giao việc mới</span>
+            </Link>
+            <Link to="/app/forms" className="app-btn app-btn-secondary ov-action-btn">
+              <Library20Regular aria-hidden="true" />
+              <span>Thư viện mẫu</span>
+            </Link>
+          </div>
+        )}
       </section>
 
       <section className="ov-kpi-grid" aria-label="Số liệu nhanh" aria-describedby={hasMoreAssignments || assignmentError ? 'ov-assignment-kpi-note' : undefined}>
@@ -301,7 +352,7 @@ export function OverviewScreen() {
             </span>
             <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
           </div>
-          <div className="ov-kpi-value">{totalDrafts}</div>
+          <div className="ov-kpi-value">{currentDashboard?.drafts ? drafts.length : '—'}</div>
           <div className="ov-kpi-label">Bản nháp cá nhân</div>
         </Link>
 
@@ -312,7 +363,7 @@ export function OverviewScreen() {
             </span>
             <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
           </div>
-          <div className="ov-kpi-value">{totalWorkspaces}</div>
+          <div className="ov-kpi-value">{currentDashboard?.workspaces ? `${workspaces.length}${currentDashboard.workspaces.next_cursor ? '+' : ''}` : '—'}</div>
           <div className="ov-kpi-label">Không gian hoạt động</div>
         </Link>
       </section>
@@ -323,10 +374,10 @@ export function OverviewScreen() {
         </p>
       )}
 
-      {loadFailed && (
+      {(dashboardError || templateStatus === 'error') && (
         <div className="ov-panel" role="alert">
           <div className="ov-empty">
-            <p>Không tải được thông báo, bản nháp và không gian làm việc.</p>
+            <p>{dashboardError ? 'Chưa tải được một phần dữ liệu Tổng quan.' : 'Chưa kiểm tra được các mẫu biểu và tài liệu đang chuẩn bị.'}</p>
             <button
               type="button"
               className="app-btn app-btn-secondary"
@@ -494,8 +545,10 @@ export function OverviewScreen() {
                 Mở hộp thư
               </Link>
             </div>
-            {loading && notifications.length === 0 ? (
+            {loading ? (
               <SkeletonList rows={2} label="Đang tải thông báo…" />
+            ) : !currentDashboard?.notifications ? (
+              <p className="ov-empty">Chưa tải được thông báo.</p>
             ) : notifications.length === 0 ? (
               <div className="ov-empty">
                 <p>Chưa có thông báo mới.</p>
@@ -537,15 +590,17 @@ export function OverviewScreen() {
                 Quản lý
               </Link>
             </div>
-            {loading && drafts.length === 0 ? (
+            {loading ? (
               <SkeletonList rows={2} label="Đang tải bản nháp…" />
+            ) : !currentDashboard?.drafts ? (
+              <p className="ov-empty">Chưa tải được bản nháp cá nhân.</p>
             ) : drafts.length === 0 ? (
               <div className="ov-empty">
                 <p>Chưa có bản nháp cá nhân nào.</p>
               </div>
             ) : (
               <ul className="ov-list">
-                {drafts.map((draft) => (
+                {drafts.slice(0, 4).map((draft) => (
                   <li key={draft.id} className="ov-row ov-row--compact">
                     <div className="ov-row-main">
                       <Link
@@ -578,13 +633,19 @@ export function OverviewScreen() {
                 Tất cả
               </Link>
             </div>
-            {workspaces.length === 0 && !loading ? (
+            {loading ? (
+              <SkeletonList rows={2} label="Đang tải không gian làm việc…" />
+            ) : !currentDashboard?.workspaces ? (
+              <p className="ov-empty">Chưa tải được không gian làm việc.</p>
+            ) : workspaces.length === 0 ? (
               <div className="ov-empty">
-                <p>Bạn chưa tham gia không gian làm việc nào.</p>
+                <p>{currentDashboard.workspaces.next_cursor
+                  ? 'Chưa thấy không gian làm việc trong trang đã tải.'
+                  : 'Bạn chưa tham gia không gian làm việc nào.'}</p>
               </div>
             ) : (
               <div className="ov-ws-list">
-                {workspaces.map((ws) => (
+                {workspaces.slice(0, 6).map((ws) => (
                   <Link
                     key={ws.id}
                     to={`/app/workspaces/${ws.id}`}

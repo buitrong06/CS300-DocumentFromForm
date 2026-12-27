@@ -153,7 +153,9 @@ export function TemplateImportPage() {
   const location = useLocation();
   const backState = readNavBackState(location.state);
   const taskBackTo = backState?.backTo?.match(/^\/app\/workspaces\/[1-9]\d*\/tasks\/new(?:[?#].*)?$/)?.[0];
-  const backTo = taskBackTo ?? "/app/forms";
+  const overviewBackTo = backState?.backTo === "/app/overview" ? backState.backTo : null;
+  const backTo = taskBackTo ?? overviewBackTo ?? "/app/forms";
+  const authoringBack = taskBackTo || overviewBackTo ? backState : null;
   const [searchParams] = useSearchParams();
   const initialPreset = !templateId ? searchParams.get("preset") : null;
   const fileInput = useRef<HTMLInputElement>(null);
@@ -578,7 +580,7 @@ export function TemplateImportPage() {
       const presetId = uploadPresetId ? Number(uploadPresetId) : undefined;
       const created = await uploadTemplate(file, presetId ? { presetId } : undefined);
       // The route remounts per Template id and loads it there.
-      navigate(`/app/forms/${created.id}`, { replace: true, state: taskBackTo ? backState : undefined });
+      navigate(`/app/forms/${created.id}`, { replace: true, state: authoringBack ?? undefined });
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -700,7 +702,7 @@ export function TemplateImportPage() {
           : {}),
       });
       // The route remounts per Template id and loads it there.
-      navigate(`/app/forms/${created.id}`, { replace: true, state: taskBackTo ? backState : undefined });
+      navigate(`/app/forms/${created.id}`, { replace: true, state: authoringBack ?? undefined });
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -799,7 +801,7 @@ export function TemplateImportPage() {
    * unsaved Field review or an unapplied preset frame — then return to the
    * Biểu mẫu library. If the save fails the page stays put and shows the error.
    */
-  async function saveAndBackToLibrary(): Promise<void> {
+  async function saveAndGoBack(): Promise<void> {
     if (!template) return;
     if (template.status === "draft") {
       if (template.source_type === "preset") {
@@ -808,7 +810,7 @@ export function TemplateImportPage() {
         return;
       }
     }
-    navigate(backTo, { state: taskBackTo ? backState?.backState : undefined });
+    navigate(backTo, { state: authoringBack?.backState });
   }
 
   async function openTestMode(): Promise<void> {
@@ -934,11 +936,11 @@ export function TemplateImportPage() {
             <Link
               className="app-back"
               to={backTo}
-              state={taskBackTo ? backState?.backState : undefined}
+              state={authoringBack?.backState}
               aria-disabled={busy || undefined}
               onClick={(event) => { if (busy) event.preventDefault(); }}
             >
-              ← {taskBackTo ? "Giao việc mới" : "Thư viện tài liệu"}
+              ← {taskBackTo ? "Giao việc mới" : overviewBackTo ? "Tổng quan" : "Thư viện tài liệu"}
             </Link>
           }
         />
@@ -1223,9 +1225,9 @@ export function TemplateImportPage() {
             type="button"
             className="app-back doc-save-back"
             disabled={busy}
-            onClick={() => void saveAndBackToLibrary()}
+            onClick={() => void saveAndGoBack()}
           >
-            ← {taskBackTo ? "Lưu và quay lại giao việc" : "Lưu và quay lại thư viện"}
+            ← {taskBackTo ? "Lưu và quay lại giao việc" : overviewBackTo ? "Lưu và quay lại Tổng quan" : "Lưu và quay lại thư viện"}
           </button>
         }
         sub={

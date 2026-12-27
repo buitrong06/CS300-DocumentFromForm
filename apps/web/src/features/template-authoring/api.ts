@@ -177,8 +177,8 @@ export async function testCheckTemplate(
   });
 }
 
-export async function listTemplates(): Promise<TemplateSummary[]> {
-  return apiJson<TemplateSummary[]>("/api/templates");
+export async function listTemplates(signal?: AbortSignal): Promise<TemplateSummary[]> {
+  return apiJson<TemplateSummary[]>("/api/templates", signal ? { signal } : undefined);
 }
 
 export async function renameTemplate(templateId: number, name: string): Promise<TemplateSummary> {
