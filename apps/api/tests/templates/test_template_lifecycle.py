@@ -452,3 +452,60 @@ def test_publish_template_refreshes_locked_state_when_fields_cleared_concurrentl
         saved = db.get(DocumentTemplate, template_id)
         assert saved is not None
         assert saved.status == "draft"
+
+
+def test_personal_document_validation_covers_required_fields_and_types_only(
+    client: TestClient,
+) -> None:
+    """UC-C01 TC04 — a personal doc with no checklist reports required/type findings only."""
+    source = docx_with_body("<w:p><w:r><w:t>Ngày ký: {{ngày ký}}</w:t></w:r></w:p>")
+    uploaded = client.post(
+        "/api/templates/uploaded-docx?one_off=true",
+        content=source,
+        headers={"Content-Type": DOCX_MEDIA_TYPE, "X-Filename": quote("doc-ca-nhan.docx")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    created = uploaded.json()
+    review = created["review"]
+    candidate = dict(review["candidates"][0])
+    candidate["status"] = CandidateStatus.ACCEPTED
+    candidate["rules"] = {**candidate["rules"], "required": True}
+    saved = client.put(
+        f"/api/templates/{created['id']}/field-review",
+        json={"revision": review["revision"], "candidates": [candidate]},
+    )
+    assert saved.status_code == 200, saved.text
+
+    draft_resp = client.post(
+        f"/api/templates/{created['id']}/one-off-draft",
+        json={"title": "Đơn cá nhân"},
+    )
+    assert draft_resp.status_code == 201, draft_resp.text
+    draft_id = draft_resp.json()["draft"]["id"]
+
+    # Empty required date field -> required finding only (no checklist semantic criteria).
+    empty = client.get(f"/api/drafts/{draft_id}").json()
+    findings = empty["validation"]["findings"]
+    assert findings, "expected a required finding for the empty date field"
+    assert all(f["kind"] in ("required", "automatic_rule", "semantic_criterion") for f in findings)
+    assert [f for f in findings if f["kind"] == "semantic_criterion"] == []
+    assert any(f["code"].startswith("required.") for f in findings)
+    assert empty["validation"]["gate"]["final_export_allowed"] is False
+
+    # An invalid date is rejected on save as a type validation error (422), never stored.
+    rejected = client.put(
+        f"/api/drafts/{draft_id}",
+        json={"expected_version": 1, "field_values": {candidate["id"]: "99/99/2026"}},
+    )
+    assert rejected.status_code == 422, rejected.text
+    assert "ngày hợp lệ theo định dạng YYYY-MM-DD" in rejected.json()["detail"]
+
+    # A valid date clears the required finding; still no semantic criterion findings.
+    accepted = client.put(
+        f"/api/drafts/{draft_id}",
+        json={"expected_version": 1, "field_values": {candidate["id"]: "2026-12-27"}},
+    )
+    assert accepted.status_code == 200, accepted.text
+    view = accepted.json()
+    assert not any(f["kind"] == "semantic_criterion" for f in view["validation"]["findings"])
+    assert view["validation"]["gate"]["final_export_allowed"] is True

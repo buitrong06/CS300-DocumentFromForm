@@ -170,6 +170,36 @@ describe("UC-B07 discussion", () => {
     expect(listTaskComments).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the typed message and offers a retry when Send fails (UC-B07 TC04)", async () => {
+    vi.mocked(createTaskComment).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    vi.mocked(createTaskComment).mockResolvedValueOnce(fieldComment);
+    await view.render(
+      <MemoryRouter initialEntries={[route]}>
+        <TaskDiscussion {...props} canViewDiscussion />
+      </MemoryRouter>,
+    );
+    const input = view.element<HTMLTextAreaElement>("textarea");
+    await typeText(input, "Xin hỏi về định mức chi");
+    await click(view.button("Gửi bình luận"));
+
+    expect(createTaskComment).toHaveBeenCalledTimes(1);
+    expect(view.showToast).toHaveBeenCalledWith(
+      "Không thể gửi bình luận.",
+      "Failed to fetch",
+      "error",
+    );
+    expect(input.value).toBe("Xin hỏi về định mức chi");
+
+    // The retry path asks to reload the history first, then re-posts the same message.
+    await click(view.button("Kiểm tra lịch sử trước khi gửi lại"));
+    await click(view.button("Gửi bình luận"));
+    expect(createTaskComment).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(createTaskComment).mock.calls[1]).toEqual([
+      50, 40, "Xin hỏi về định mức chi", [],
+    ]);
+    expect(input.value).toBe("");
+  });
+
   it("renders TaskDiscussionMock when demo mode is enabled", async () => {
     vi.mocked(useDemoMode).mockReturnValue(true);
     await view.render(

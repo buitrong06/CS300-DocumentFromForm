@@ -49,7 +49,10 @@ export default defineConfig({
       url: WEB_BASE,
       timeout: 60_000,
       reuseExistingServer: !process.env.CI,
-      env: { VITE_API_BASE: "http://localhost:8000", VITE_AUTH_MODE: "dev" },
+      env: {
+        VITE_API_BASE: process.env.E2E_API_BASE ?? API_BASE,
+        VITE_AUTH_MODE: "dev",
+      },
     },
   ],
 });

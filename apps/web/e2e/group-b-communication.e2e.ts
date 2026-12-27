@@ -22,13 +22,17 @@ test.describe("Workspaces & Members", () => {
     const page = await openAs(browser, "ws-admin", "/app/workspaces");
     await expect(page.getByRole("link", { name: "Ban Tổ chức" })).toBeVisible();
 
-    await page.getByLabel("Tên không gian làm việc").fill("Nhóm Truyền thông E2E");
-    await page.getByRole("button", { name: "Tạo không gian làm việc" }).click();
+    await page.getByLabel("Tên không gian làm việc mới").fill("Nhóm Truyền thông E2E");
+    await page.getByRole("button", { name: "Tạo", exact: true }).click();
     await expect(page).toHaveURL(/\/app\/workspaces\/\d+$/);
-    await expect(page.getByRole("heading", { name: "Nhóm Truyền thông E2E" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Chi tiết Workspace" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Đường dẫn điều hướng" })).toContainText(
+      "Nhóm Truyền thông E2E",
+    );
 
     await page.getByRole("tab", { name: "Thành viên" }).click();
-    await expect(page.getByRole("region", { name: "Thành viên" })).toContainText("Admin An");
+    await expect(page.getByRole("tab", { name: "Thành viên" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("region", { name: "Thành viên", exact: true })).toContainText("Admin An");
     await page.context().close();
   });
 
@@ -99,13 +103,13 @@ test.describe("Submissions History", () => {
 test.describe("Two-Channel Task Discussion", () => {
   test("shared and private channels isolate messages between siblings", async ({ browser }) => {
     const assignerPage = await openAs(browser, "ws-assigner", "/app/tasks/1?tab=discussion");
-    await assignerPage.getByLabel("Bình luận").fill("Thông báo chung E2E");
+    await assignerPage.getByRole("textbox", { name: "Bình luận" }).fill("Thông báo chung E2E");
     await assignerPage.getByRole("button", { name: "Gửi bình luận" }).click();
     await expect(assignerPage.getByText("Thông báo chung E2E")).toBeVisible();
 
-    await assignerPage.getByLabel("Kênh thảo luận").selectOption("1");
+    await assignerPage.locator("select.dsc-channel-select").selectOption("1");
     await expect(assignerPage).toHaveURL(/assignmentId=1/);
-    await assignerPage.getByLabel("Bình luận").fill("Tin riêng cho Chi E2E");
+    await assignerPage.getByRole("textbox", { name: "Bình luận" }).fill("Tin riêng cho Chi E2E");
     await assignerPage.getByRole("button", { name: "Gửi bình luận" }).click();
     await expect(assignerPage.getByText("Tin riêng cho Chi E2E")).toBeVisible();
     await assignerPage.context().close();

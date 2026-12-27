@@ -9,12 +9,12 @@ test("an assignee can open their live draft directly from the mobile task card",
   await page.addInitScript(() => localStorage.setItem("docfill.dev_persona_uid", "ws-assignee-a"));
   await page.goto("/app/tasks");
 
-  const card = page.getByRole("listitem").filter({
+  const card = page.getByRole("row").filter({
     has: page.getByRole("link", { name: ROOT_TASK, exact: true }),
   });
   await expect(card).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  await card.getByRole("link", { name: "Điền biểu mẫu" }).click();
+  await card.getByRole("link", { name: "Mở bản nháp" }).click();
   await expect(page).toHaveURL(/\/app\/drafts\/1$/);
 });
 
@@ -31,5 +31,6 @@ test("a Workspace task keeps its back link when switching tabs on mobile", async
   await expect(page.getByRole("region", { name: "Lịch sử bài nộp" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.getByRole("link", { name: `← ${SUPERIOR_WORKSPACE}`, exact: true }).click();
-  await expect(page.getByRole("tab", { name: "Công việc", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/\/app\/workspaces\/\d+$/);
+  await expect(page.getByRole("tab", { name: "Tổng quan", exact: true })).toHaveAttribute("aria-selected", "true");
 });
