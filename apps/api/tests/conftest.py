@@ -30,6 +30,7 @@ _DB_FIXTURES = {
     "workflow_sessions",
     "workflow_client",
     "workflow_scenario",
+    "auth_sessions",
 }
 
 
