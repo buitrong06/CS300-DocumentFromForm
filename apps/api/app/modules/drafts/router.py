@@ -13,6 +13,8 @@ from app.modules.drafts.schemas import (
     DraftSavePayload,
     DraftSummary,
     RenameDraftRequest,
+    SemanticCheckRequest,
+    SemanticCheckView,
 )
 from app.modules.drafts.service import (
     DraftConflictError,
@@ -21,9 +23,11 @@ from app.modules.drafts.service import (
     get_editor_view,
     list_personal_drafts,
     rename_personal_draft,
+    run_draft_semantic_check,
     save_draft,
     soft_delete_personal_draft,
 )
+from app.modules.llm.dependencies import SemanticServiceDep
 
 router = APIRouter(prefix="/api", tags=["drafts"])
 
@@ -116,3 +120,23 @@ def delete_document_draft(
     deleted = soft_delete_personal_draft(db, owner_id, draft_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Draft not found")
+
+
+@router.post("/drafts/{draft_id}/semantic-check", response_model=SemanticCheckView)
+def run_semantic_check(
+    draft_id: int,
+    owner_id: CurrentUserId,
+    db: Database,
+    semantic_service: SemanticServiceDep,
+    payload: SemanticCheckRequest | None = None,
+) -> SemanticCheckView:
+    result = run_draft_semantic_check(
+        db,
+        owner_id,
+        draft_id,
+        payload or SemanticCheckRequest(),
+        semantic_service,
+    )
+    if result is None:
+        raise HTTPException(status_code=404, detail="Draft not found")
+    return result

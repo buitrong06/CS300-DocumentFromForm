@@ -555,10 +555,13 @@
     padding: 12px 24px 16px;
   }
 
+  /* The page header bleeds over the body padding with negative margins, so an
+     overflow:hidden wrapper here would clip its background to the content box
+     and leave a canvas-colored gap at the top/sides. The fixed editor viewport
+     already clips the shell, and the inner panels scroll themselves. */
   .app-shell.is-editor-route .app-page-enter {
     flex: 1;
     min-height: 0;
-    overflow: hidden;
   }
 
   .app-shell.is-editor-route .app-page-header {
@@ -566,6 +569,14 @@
     min-height: 60px;
     padding: 8px 24px;
     margin: -12px -24px 12px;
+    /* Sticky clamps to the containing block's top (offset by the body padding),
+       which would also clip the header's -12px top bleed. The editor viewport
+       does not scroll, so the header does not need to stick. */
+    position: static;
+  }
+
+  .app-page-body > .app-page-header {
+    margin: -24px -32px 10px;
   }
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
-import { FloatingNotification, SkeletonList } from "../../shared/ui";
+import { SkeletonList, useAppToast } from "../../shared/ui";
 import { deleteDraft, listDrafts, renameDraft } from "../document-filling/api";
 import type { DraftSummary } from "../document-filling/types";
 import { deleteTemplate, listTemplates, renameTemplate, uploadTemplate } from "../template-authoring/api";
@@ -22,10 +22,10 @@ type RenameTarget =
 export function LibraryPage() {
   const personaRevision = useDevPersonaRevision();
   const navigate = useNavigate();
+  const { showToast } = useAppToast();
   const addDocumentInput = useRef<HTMLInputElement>(null);
   const [templates, setTemplates] = useState<TemplateSummary[] | null>(null);
   const [drafts, setDrafts] = useState<DraftSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
   const [renamingTitle, setRenamingTitle] = useState("");
   const [editingTitle, setEditingTitle] = useState("");
@@ -45,15 +45,19 @@ export function LibraryPage() {
         setDrafts(loadedDrafts);
       })
       .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : "Không thể tải thư viện.");
+        if (active)
+          showToast(
+            "Không thể tải thư viện.",
+            cause instanceof Error ? cause.message : undefined,
+            "error",
+          );
       });
     return () => {
       active = false;
     };
-  }, [personaRevision]);
+  }, [personaRevision, showToast]);
 
   function startRename(kind: "draft" | "template", id: number, currentTitle: string) {
-    setError(null);
     setRenameTarget({ kind, id });
     setRenamingTitle(currentTitle);
     setEditingTitle(currentTitle);
@@ -69,10 +73,9 @@ export function LibraryPage() {
     if (!renameTarget) return;
     const trimmed = editingTitle.trim();
     if (!trimmed) {
-      setError("Tên tài liệu không được để trống.");
+      showToast("Tên tài liệu không được để trống.", undefined, "error");
       return;
     }
-    setError(null);
     if (renameTarget.kind === "draft") {
       const draft = drafts?.find((item) => item.id === renameTarget.id);
       if (!draft) return;
@@ -84,7 +87,11 @@ export function LibraryPage() {
         );
         cancelRename();
       } catch (cause: unknown) {
-        setError(cause instanceof Error ? cause.message : "Không thể đổi tên bản nháp.");
+        showToast(
+          "Không thể đổi tên bản nháp.",
+          cause instanceof Error ? cause.message : undefined,
+          "error",
+        );
       } finally {
         setBusyDraftId(null);
       }
@@ -100,7 +107,11 @@ export function LibraryPage() {
       );
       cancelRename();
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Không thể đổi tên mẫu biểu.");
+      showToast(
+        "Không thể đổi tên mẫu biểu.",
+        cause instanceof Error ? cause.message : undefined,
+        "error",
+      );
     } finally {
       setBusyTemplateId(null);
     }
@@ -111,7 +122,6 @@ export function LibraryPage() {
       return;
     }
     setBusyDraftId(draft.id);
-    setError(null);
     try {
       await deleteDraft(draft.id);
       setDrafts((current) => (current ? current.filter((item) => item.id !== draft.id) : current));
@@ -119,7 +129,11 @@ export function LibraryPage() {
         cancelRename();
       }
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Không thể xóa bản nháp.");
+      showToast(
+        "Không thể xóa bản nháp.",
+        cause instanceof Error ? cause.message : undefined,
+        "error",
+      );
     } finally {
       setBusyDraftId(null);
     }
@@ -130,7 +144,6 @@ export function LibraryPage() {
       return;
     }
     setBusyTemplateId(template.id);
-    setError(null);
     try {
       await deleteTemplate(template.id);
       setTemplates((current) =>
@@ -140,7 +153,11 @@ export function LibraryPage() {
         cancelRename();
       }
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Không thể xóa mẫu biểu.");
+      showToast(
+        "Không thể xóa mẫu biểu.",
+        cause instanceof Error ? cause.message : undefined,
+        "error",
+      );
     } finally {
       setBusyTemplateId(null);
     }
@@ -148,13 +165,14 @@ export function LibraryPage() {
 
   async function handlePersonalImport(file: File) {
     setImportingPersonalDoc(true);
-    setError(null);
     try {
       const created = await uploadTemplate(file, { oneOff: true });
       navigate(`/app/forms/${created.id}`);
     } catch (cause: unknown) {
-      setError(
-        cause instanceof Error ? cause.message : "Không thể phân tích tài liệu DOCX cá nhân.",
+      showToast(
+        "Không thể phân tích tài liệu DOCX cá nhân.",
+        cause instanceof Error ? cause.message : undefined,
+        "error",
       );
     } finally {
       setImportingPersonalDoc(false);
@@ -212,11 +230,6 @@ export function LibraryPage() {
 
   return (
     <>
-      <FloatingNotification
-        message={error}
-        intent="error"
-        onDismiss={() => setError(null)}
-      />
       <input
         ref={addDocumentInput}
         type="file"
@@ -315,7 +328,7 @@ export function LibraryPage() {
             Đang cấu hình ({draftCount})
           </button>
         </div>
-        {!templates && !error && <SkeletonList rows={4} label="Đang tải…" />}
+        {!templates && <SkeletonList rows={4} label="Đang tải…" />}
         <div className="lib-forms-grid" role="list" aria-label="Mẫu biểu">
           <div className="lib-forms-grid-item" role="listitem">
             <AddEntryButton

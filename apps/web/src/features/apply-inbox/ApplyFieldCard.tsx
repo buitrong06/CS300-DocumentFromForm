@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 
 import type { ApplyMode } from "../../shared/api/contracts";
-import { FloatingNotification } from "../../shared/ui";
+import { useAppToast } from "../../shared/ui";
 import { applyField } from "./api";
 import {
   buildApplyRequest,
@@ -17,8 +17,6 @@ import { APPLY_MODE_LABELS, type ApplyFieldOption, type ApplyTargetDraft } from 
 import { combinedDraftText, displayValue } from "./valueText";
 
 const MODES: ApplyMode[] = ["direct", "combine", "rewrite"];
-
-type Notice = { kind: "success" | "error" | "conflict"; text: string };
 
 export interface ApplyFieldCardProps {
   field: ApplyFieldOption;
@@ -39,7 +37,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
   const [textEdited, setTextEdited] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const { showToast } = useAppToast();
 
   const mustConfirm = needsOverwriteConfirmation(field);
   const incoming = incomingValue(field, mode, selectedIds, text);
@@ -63,18 +61,22 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
 
   async function submit() {
     setBusy(true);
-    setNotice(null);
     try {
       const result = await applyField(buildApplyRequest({ field, target, mode, selectedIds, text }));
       setConfirmed(false);
-      setNotice({
-        kind: "success",
-        text: `Đã áp dụng vào bản nháp (phiên bản ${result.draft_version}).`,
-      });
+      showToast(
+        `Đã áp dụng vào bản nháp (phiên bản ${result.draft_version}).`,
+        undefined,
+        "success",
+      );
       onChanged();
     } catch (cause) {
       const failure = describeApplyError(cause);
-      setNotice({ kind: failure.kind === "conflict" ? "conflict" : "error", text: failure.message });
+      showToast(
+        failure.kind === "conflict" ? "Xung đột phiên bản." : "Không thể áp dụng.",
+        failure.message,
+        failure.kind === "conflict" ? "warning" : "error",
+      );
       // The target moved: reload it and force a fresh confirmation against the new value.
       if (failure.kind === "conflict") {
         setConfirmed(false);
@@ -178,11 +180,6 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
         >
           {busy ? "Đang áp dụng…" : "Áp dụng vào bản nháp"}
         </button>
-        <FloatingNotification
-          message={notice?.text ?? null}
-          intent={notice?.kind === "success" ? "success" : "error"}
-          onDismiss={() => setNotice(null)}
-        />
       </div>
     </article>
   );

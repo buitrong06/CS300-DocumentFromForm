@@ -6,7 +6,7 @@ import { readNavBackState, type NavBackState } from "../../app/navigation";
 import { useAuth } from "../auth/useAuth";
 import { MockBadge, MockNote } from "../../shared/demo/MockBadge";
 import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
-import { SkeletonDetail } from "../../shared/ui";
+import { SkeletonDetail, useAppToast } from "../../shared/ui";
 
 import type {
   AssignmentStatus,
@@ -74,7 +74,7 @@ export function TaskDetailPage() {
   const [members, setMembers] = useState<WorkspaceMemberView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const { showToast } = useAppToast();
   const [busyAction, setBusyAction] = useState(false);
 
   const [reassignTargetId, setReassignTargetId] = useState<EntityId | null>(null);
@@ -162,13 +162,13 @@ export function TaskDetailPage() {
 
   const handleCancelTask = async () => {
     setBusyAction(true);
-    setActionError(null);
     try {
       await cancelTask(detail.task.id);
       setConfirmCancel(null);
+      showToast("Đã hủy công việc.", undefined, "success");
       await loadData();
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : "Không thể hủy công việc.");
+      showToast("Không thể hủy công việc.", err instanceof Error ? err.message : undefined, "error");
     } finally {
       setBusyAction(false);
     }
@@ -176,13 +176,13 @@ export function TaskDetailPage() {
 
   const handleCancelAssignment = async (assignmentId: EntityId) => {
     setBusyAction(true);
-    setActionError(null);
     try {
       await cancelAssignment(assignmentId);
       setConfirmCancel(null);
+      showToast("Đã hủy phân công.", undefined, "success");
       await loadData();
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : "Không thể hủy phân công.");
+      showToast("Không thể hủy phân công.", err instanceof Error ? err.message : undefined, "error");
     } finally {
       setBusyAction(false);
     }
@@ -191,14 +191,18 @@ export function TaskDetailPage() {
   const handleReassignSubmit = async () => {
     if (!reassignTargetId || !newAssigneeId) return;
     setBusyAction(true);
-    setActionError(null);
     try {
       await reassignAssignment(reassignTargetId, Number(newAssigneeId));
       setReassignTargetId(null);
       setNewAssigneeId("");
+      showToast("Đã giao lại phân công.", undefined, "success");
       await loadData();
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : "Không thể giao lại phân công.");
+      showToast(
+        "Không thể giao lại phân công.",
+        err instanceof Error ? err.message : undefined,
+        "error",
+      );
     } finally {
       setBusyAction(false);
     }
@@ -253,54 +257,6 @@ export function TaskDetailPage() {
             {detail.task.kind === "subtask" ? "Việc con được chia" : "Công việc gốc"}
           </span>
         </div>
-        <div className="tsk-workflow-hints">
-          <span>Luồng thao tác:</span>
-          {detail.my_assignment && detail.my_assignment.draft_id !== null && detail.task.status === "active" && detail.my_assignment.status !== "cancelled" && (
-            <Link
-              to={`/app/drafts/${detail.my_assignment.draft_id}`}
-              state={taskReturnState}
-              className="tsk-step-link"
-            >
-              1. Điền nháp &amp; Nộp
-            </Link>
-          )}
-          {detail.capabilities.can_create_subtask && (
-            <button
-              type="button"
-              className="tsk-step-btn"
-              onClick={() => switchTab("subtasks")}
-            >
-              Chia việc con
-            </button>
-          )}
-          {detail.capabilities.can_view_submissions && (
-            <button
-              type="button"
-              className="tsk-step-btn"
-              onClick={() => switchTab("submissions")}
-            >
-              Xem &amp; Duyệt bài nộp
-            </button>
-          )}
-          {detail.capabilities.can_apply && (
-            <button
-              type="button"
-              className="tsk-step-btn"
-              onClick={() => switchTab("apply")}
-            >
-              Tích hợp kết quả
-            </button>
-          )}
-          {detail.capabilities.can_view_discussion && (
-            <button
-              type="button"
-              className="tsk-step-btn"
-              onClick={() => switchTab("discussion")}
-            >
-              Thảo luận
-            </button>
-          )}
-        </div>
       </div>
 
       <div role="tablist" aria-label="Mục công việc" className="app-toolbar tsk-tabs">
@@ -322,7 +278,6 @@ export function TaskDetailPage() {
         ))}
       </div>
 
-      {actionError && <p role="alert">{actionError}</p>}
       {demoMode && (
         <MockNote>
           Hủy việc và giao lại cần máy chủ thật, nên bị khóa trong chế độ dữ liệu minh hoạ.

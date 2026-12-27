@@ -11,7 +11,7 @@ import {
   type OpenedSubmissionPreview,
 } from "./submissionDetail";
 import { SubmissionDetailView } from "./SubmissionDetailView";
-import { SkeletonDetail } from "../../shared/ui";
+import { SkeletonDetail, useAppToast } from "../../shared/ui";
 
 import { useDemoMode } from "../../app/demoMode";
 import { SubmissionDetailPageMock } from "./SubmissionDetailPage.mock";
@@ -32,7 +32,8 @@ export function SubmissionDetailPage() {
   const [feedback, setFeedback] = useState("");
   const [reloadNonce, setReloadNonce] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { showToast } = useAppToast();
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewRef = useRef<OpenedSubmissionPreview | null>(null);
   const demoMode = useDemoMode();
@@ -49,14 +50,14 @@ export function SubmissionDetailPage() {
         if (cancelled) return;
         if (loaded.submission.task_id !== parsedTaskId) {
           setDetail(null);
-          setErrorMessage("Không tìm thấy bài nộp thuộc công việc này.");
+          setLoadError("Không tìm thấy bài nộp thuộc công việc này.");
           return;
         }
         setDetail(loaded);
       } catch (error) {
         if (!cancelled) {
           setDetail(null);
-          setErrorMessage(
+          setLoadError(
             error instanceof ApiError ? error.message : "Không thể tải chi tiết bài nộp.",
           );
         }
@@ -86,12 +87,11 @@ export function SubmissionDetailPage() {
 
   const currentDetail =
     detail && detail.submission.id === parsedSubmissionId ? detail : null;
-  const loading = currentDetail === null && errorMessage === null;
+  const loading = currentDetail === null && loadError === null;
 
   async function handleReview(decision: ReviewDecision) {
     if (!currentDetail || busy) return;
     setBusy(true);
-    setErrorMessage(null);
     const result = await submitReview({
       submissionId: currentDetail.submission.id,
       decision,
@@ -100,6 +100,11 @@ export function SubmissionDetailPage() {
     setBusy(false);
 
     if (result.ok) {
+      showToast(
+        decision === "approved" ? "Đã duyệt bài nộp." : "Đã yêu cầu chỉnh sửa bài nộp.",
+        undefined,
+        "success",
+      );
       setReloadNonce((n) => n + 1);
       return;
     }
@@ -109,20 +114,21 @@ export function SubmissionDetailPage() {
     if (result.reload) {
       setReloadNonce((n) => n + 1);
     }
-    setErrorMessage(result.message);
+    showToast("Không thể gửi kết quả duyệt.", result.message, "error");
   }
 
   async function handleOpenPreview() {
     if (!currentDetail || busy) return;
     setBusy(true);
-    setErrorMessage(null);
     try {
       const opened = await openSubmissionPreview(currentDetail.submission.id);
       previewRef.current = opened;
       setPreviewUrl(opened.objectUrl);
     } catch (error) {
-      setErrorMessage(
-        error instanceof ApiError ? error.message : "Không thể mở bản xem trước PDF.",
+      showToast(
+        "Không thể mở bản xem trước PDF.",
+        error instanceof ApiError ? error.message : undefined,
+        "error",
       );
     } finally {
       setBusy(false);
@@ -132,14 +138,13 @@ export function SubmissionDetailPage() {
   async function handleExport(format: RenderFormat) {
     if (!currentDetail || busy) return;
     setBusy(true);
-    setErrorMessage(null);
     const result = await exportSubmission({
       submissionId: currentDetail.submission.id,
       format,
     });
     setBusy(false);
     if (!result.ok) {
-      setErrorMessage(result.message);
+      showToast("Không thể tải bài nộp.", result.message, "error");
     }
   }
 
@@ -169,9 +174,9 @@ export function SubmissionDetailPage() {
       </nav>
 
       {loading ? <SkeletonDetail label="Đang tải chi tiết bài nộp…" /> : null}
-      {!loading && !currentDetail && errorMessage ? (
+      {!loading && !currentDetail && loadError ? (
         <div className="tsk-alert-notice" role="alert">
-          {errorMessage}
+          {loadError}
         </div>
       ) : null}
 
@@ -185,7 +190,6 @@ export function SubmissionDetailPage() {
           onOpenPreview={() => void handleOpenPreview()}
           previewObjectUrl={previewUrl}
           busy={busy}
-          errorMessage={errorMessage}
         />
       ) : null}
     </section>

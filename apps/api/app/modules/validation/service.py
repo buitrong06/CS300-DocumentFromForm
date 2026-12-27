@@ -164,7 +164,7 @@ def validate_field(
                 FindingKind.SEMANTIC_CRITERION,
                 FindingStatus.UNCERTAIN,
                 f"semantic.{field.field_key}.{criterion.get('id', 'criterion')}",
-                "Kiểm tra ngữ nghĩa chưa được cấu hình trong PA04; đây chỉ là cảnh báo.",
+                "Chưa chạy kiểm tra ngữ nghĩa AI cho tiêu chí này.",
                 criterion=description,
             )
         )

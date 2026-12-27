@@ -1,3 +1,6 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -6,6 +9,7 @@ from app.core.config import get_settings
 from app.core.db import check_db_connection
 from app.modules.auth.router import router as auth_router
 from app.modules.drafts.router import router as drafts_router
+from app.modules.llm.service import SemanticVerificationService
 from app.modules.notifications.router import router as notifications_router
 from app.modules.presets.router import router as presets_router
 from app.modules.rendering.router import router as rendering_router
@@ -18,11 +22,24 @@ from app.modules.templates.router import router as form_generations_router
 from app.modules.templates.template_router import router as templates_router
 from app.modules.workspaces.router import router as workspaces_router
 
+
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    """Initialize app-scoped singletons once per process."""
+    active_settings = get_settings()
+    application.state.semantic_service = SemanticVerificationService.from_settings(
+        active_settings.to_llm_settings(),
+        warmup=active_settings.app_env != "test",
+    )
+    yield
+
+
 settings = get_settings()
 
 app = FastAPI(
     title="Document: Fill and Deliver API",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

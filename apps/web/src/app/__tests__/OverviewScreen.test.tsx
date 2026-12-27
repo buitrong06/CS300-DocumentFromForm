@@ -42,7 +42,7 @@ describe('OverviewScreen', () => {
     cleanup();
   });
 
-  it('renders prioritized assignments, notifications, personal drafts, and workspaces', async () => {
+  it('renders prioritized assignments and notifications without personal drafts or workspace lists', async () => {
     mockListMyAssignments.mockResolvedValue({
       items: [
         {
@@ -131,13 +131,18 @@ describe('OverviewScreen', () => {
       '/app/drafts/42',
     );
     expect(screen.getByRole('link', { name: 'Bạn được giao công việc mới' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Bản nháp cá nhân MHX' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Ban Tổ chức' }).getAttribute('href')).toBe(
-      '/app/workspaces/1',
-    );
+
+    // The personal drafts and workspaces list panels are gone from the dashboard
+    // (the KPI cards that only link to the full pages remain).
+    expect(screen.queryByLabelText('Bản nháp cá nhân')).toBeNull();
+    expect(screen.queryByLabelText('Không gian làm việc')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Quản lý' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Tất cả' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Bản nháp cá nhân MHX' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Ban Tổ chức' })).toBeNull();
   });
 
-  it('renders an actionable empty state when user has no assignments or drafts', async () => {
+  it('renders an actionable empty state when user has no assignments or notifications', async () => {
     mockListMyAssignments.mockResolvedValue({ items: [], next_cursor: null });
     mockListNotifications.mockResolvedValue({ items: [], next_cursor: null });
     mockListWorkspaces.mockResolvedValue({ items: [], next_cursor: null });
@@ -153,10 +158,10 @@ describe('OverviewScreen', () => {
       expect(screen.getByText('Chưa có công việc nào được giao cho bạn.')).toBeTruthy();
     });
     expect(screen.getByText('Chưa có thông báo mới.')).toBeTruthy();
-    expect(screen.getByText('Chưa có bản nháp cá nhân nào.')).toBeTruthy();
+    expect(screen.queryByText('Chưa có bản nháp cá nhân nào.')).toBeNull();
   });
 
-  it('excludes cancelled assignments from the active action queue and links KPI tiles', async () => {
+  it('excludes cancelled assignments from the active action queue, separates the due box, and links KPI tiles', async () => {
     mockListMyAssignments.mockResolvedValue({
       items: [
         {
@@ -245,5 +250,22 @@ describe('OverviewScreen', () => {
     );
     // Shows full draft count (6) rather than sliced preview count (4)
     expect(screen.getByRole('link', { name: /6.*Bản nháp cá nhân/s })).toBeTruthy();
+
+    // Deadline is plain text directly beneath the submit button, not in the metadata row.
+    const dueText = screen.getByText(/^Hạn nộp /);
+    expect(dueText.className).toBe('ov-due');
+    expect(dueText.tagName).toBe('SPAN');
+    const row = dueText.closest('li');
+    expect(row).not.toBeNull();
+    const submitLink = row?.querySelector('a.app-btn');
+    expect(submitLink).not.toBeNull();
+    expect(submitLink?.textContent).toBe('Điền biểu mẫu');
+    const cta = submitLink?.parentElement?.parentElement;
+    expect(cta?.className).toBe('ov-row-cta');
+    expect([...(cta?.children ?? [])]).toEqual([submitLink?.parentElement, dueText]);
+    expect(row?.querySelector('.ov-row-meta')?.textContent).not.toContain('Hạn');
+
+    // No interpunct separators anywhere on the dashboard.
+    expect(row?.textContent).not.toContain('·');
   });
 });

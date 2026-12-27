@@ -138,6 +138,7 @@ class FieldSpec:
     minimum: float | None = None
     maximum: float | None = None
     decimal_places: int | None = None
+    semantic_slot: str | None = None
 
 
 @dataclass
@@ -929,7 +930,14 @@ def _content_block(
     # Kept for callers that omit a composition, including Tờ trình's current two fields.
     if resolved.key == "to_trinh":
         add_field(
-            FieldSpec("noi_dung_de_xuat", "Nội dung đề xuất", FieldType.LONG_TEXT, True, 20)
+            FieldSpec(
+                "noi_dung_de_xuat",
+                "Nội dung đề xuất",
+                FieldType.LONG_TEXT,
+                True,
+                20,
+                semantic_slot="noi_dung",
+            )
         )
         add_field(
             FieldSpec("kinh_phi_du_kien", "Kinh phí dự kiến", FieldType.MONEY, currency="VND")
@@ -1005,6 +1013,7 @@ def _field_spec_from_item(entry: BodyFieldItem) -> FieldSpec:
         minimum=entry.minimum,
         maximum=entry.maximum,
         decimal_places=entry.decimal_places,
+        semantic_slot="noi_dung" if entry.field_type == "long_text" else None,
     )
 
 

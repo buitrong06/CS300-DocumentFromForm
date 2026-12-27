@@ -9,7 +9,13 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.contracts.submissions import SubmissionCreateRequest, SubmissionSnapshot
-from app.contracts.validation import GateDecision, ValidationFinding, ValidationResult
+from app.contracts.validation import (
+    FindingKind,
+    FindingStatus,
+    GateDecision,
+    ValidationFinding,
+    ValidationResult,
+)
 from app.contracts.workspace_workflow import (
     AssignmentStatus,
     AssignmentView,
@@ -27,6 +33,7 @@ from app.core.models import (
     User,
     WorkspaceMember,
 )
+from app.modules.llm.schemas import SEMANTIC_CHECK_RESULT_VERSION
 from app.modules.notifications.events import (
     emit_submission_created,
     emit_submission_reviewed,
@@ -44,6 +51,63 @@ from app.modules.templates.lifecycle import fields_for_template
 from app.modules.validation.service import validate_draft
 from app.shared.errors import FieldError, raise_api_error
 from app.shared.pagination import Page, build_page, decode_cursor
+
+
+def _merge_cached_semantic_findings(
+    validation: ValidationResult,
+    draft: DocumentDraft,
+    *,
+    editable_field_keys: frozenset[str] | set[str],
+) -> ValidationResult:
+    """Attach same-version cached advisory AI findings without calling an LLM."""
+    raw = draft.last_check_result
+    if (
+        not isinstance(raw, dict)
+        or raw.get("result_version") != SEMANTIC_CHECK_RESULT_VERSION
+        or raw.get("draft_version") != draft.version
+    ):
+        return validation
+    raw_findings = raw.get("findings")
+    if not isinstance(raw_findings, list) or not raw_findings:
+        return validation
+    advisory: list[ValidationFinding] = []
+    for item in raw_findings:
+        if not isinstance(item, dict):
+            continue
+        try:
+            parsed = ValidationFinding.model_validate(item)
+        except Exception:
+            continue
+        if (
+            parsed.kind is FindingKind.SEMANTIC_CRITERION
+            and parsed.status is not FindingStatus.FAILED
+            and parsed.field_key in editable_field_keys
+        ):
+            advisory.append(parsed)
+    if not advisory:
+        return validation
+    replaced_fields = {item.field_key for item in advisory}
+    kept = [
+        item
+        for item in validation.findings
+        if not (
+            item.kind is FindingKind.SEMANTIC_CRITERION
+            and item.field_key in replaced_fields
+        )
+    ]
+    merged_findings = [*kept, *advisory]
+    warning_codes = [
+        item.code
+        for item in merged_findings
+        if item.status in {FindingStatus.WARNING, FindingStatus.UNCERTAIN}
+        and item.code not in validation.gate.blocking_codes
+    ]
+    return validation.model_copy(
+        update={
+            "findings": merged_findings,
+            "gate": validation.gate.model_copy(update={"warning_codes": warning_codes}),
+        }
+    )
 
 
 def _normalize_verification_summary(
@@ -257,6 +321,11 @@ def create_submission(
                 "Submission is blocked by validation errors.",
                 validation=validation,
             )
+        validation = _merge_cached_semantic_findings(
+            validation,
+            draft,
+            editable_field_keys=scope.editable_field_keys,
+        )
 
         snapshot_values = {
             key: value

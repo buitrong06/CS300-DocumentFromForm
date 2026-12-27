@@ -60,6 +60,20 @@ export interface DraftState {
   updated_at: string;
 }
 
+export interface SemanticCheckResult {
+  draft_version: number;
+  cache_key: string;
+  provider: string;
+  model: string;
+  guard_provider: string;
+  prompt_version: string;
+  checked_at: string;
+  findings: ValidationFinding[];
+  diagnostics: string[];
+  cached: boolean;
+  is_stale: boolean;
+}
+
 export interface DraftEditor {
   draft: DraftState;
   template_name: string;
@@ -68,6 +82,7 @@ export interface DraftEditor {
   required_complete: number;
   required_total: number;
   assignment_context?: AssignmentEditorContext | null;
+  semantic_check?: SemanticCheckResult | null;
 }
 
 export interface DraftSummary {

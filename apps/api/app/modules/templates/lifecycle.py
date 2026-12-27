@@ -733,14 +733,35 @@ def _as_mapping(value: object) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _draft_semantic_criteria(unruled: object, field_key: str) -> list[dict[str, Any]]:
-    """Draft-time criteria whose `applies_to` names this Field. Other `check_at` values stay off."""
+# Preset slots whose field_key differs from the style/slot key named in
+# `unruled.semantic_criteria[*].applies_to` (e.g. Tờ trình's `noi_dung_de_xuat`
+# vs `noi_dung`, footer `noi_nhan` vs `noi_nhan_item`, Công văn's
+# `trich_yeu_cong_van` vs `trich_yeu`). Keeping alias resolution here ensures
+# already-seeded presets and imported child presets match without a data migration.
+_SEMANTIC_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
+    "noi_dung_de_xuat": ("noi_dung",),
+    "noi_nhan": ("noi_nhan_item",),
+    "trich_yeu_cong_van": ("trich_yeu",),
+}
+
+
+def _draft_semantic_criteria(
+    unruled: object,
+    field_key: str,
+    *,
+    semantic_slot: str | None = None,
+) -> list[dict[str, Any]]:
+    """Draft-time criteria whose `applies_to` matches this Field or its semantic slot."""
+    target_keys: set[str] = {field_key, *_SEMANTIC_FIELD_ALIASES.get(field_key, ())}
+    if semantic_slot:
+        target_keys.add(semantic_slot)
+        target_keys.update(_SEMANTIC_FIELD_ALIASES.get(semantic_slot, ()))
     matched: list[dict[str, Any]] = []
     for item in _as_mapping(unruled).get("semantic_criteria", []):
         if not isinstance(item, dict) or item.get("check_at") != "draft":
             continue
         applies_to = item.get("applies_to")
-        if isinstance(applies_to, list) and field_key in applies_to:
+        if isinstance(applies_to, list) and any(key in applies_to for key in target_keys):
             matched.append(dict(item))
     return matched
 
@@ -784,7 +805,9 @@ def apply_preset_field_defaults(
         if spec.instruction:
             candidate.instructions = [Instruction(text=spec.instruction)]
         if unruled is not None:
-            candidate.semantic_criteria = _draft_semantic_criteria(unruled, spec.key)
+            candidate.semantic_criteria = _draft_semantic_criteria(
+                unruled, spec.key, semantic_slot=spec.semantic_slot
+            )
     if generation.candidates and all(
         candidate.status is not CandidateStatus.PROPOSED for candidate in generation.candidates
     ):

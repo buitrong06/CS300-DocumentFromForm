@@ -2,9 +2,12 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, vi } from "vitest";
 
-export function createTestView() {
+import { AppToastContext } from "../../../shared/ui/toastContext";
+
+export function createTestView(options: { toasts?: boolean } = {}) {
   let container: HTMLDivElement;
   let root: Root;
+  const showToast = vi.fn();
 
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -21,8 +24,15 @@ export function createTestView() {
 
   return {
     get container() { return container; },
+    /** Spies on `showToast` when the view is created with `{ toasts: true }`. */
+    showToast,
     render: async (view: ReactNode) => {
-      await act(async () => root.render(view));
+      const content = options.toasts ? (
+        <AppToastContext.Provider value={{ showToast }}>{view}</AppToastContext.Provider>
+      ) : (
+        view
+      );
+      await act(async () => root.render(content));
     },
     element<T extends Element>(selector: string): T {
       const element = container.querySelector<T>(selector);
@@ -50,4 +60,21 @@ export async function typeText(input: HTMLInputElement | HTMLTextAreaElement, va
 
 export async function click(element: HTMLElement) {
   await act(async () => element.click());
+}
+
+/** Collects `showToast` calls from children rendered inside the harness. */
+export interface ToastSpy {
+  showToast: ReturnType<typeof vi.fn>;
+  Provider: (props: { children: ReactNode }) => ReactNode;
+  reset: () => void;
+}
+
+export function createToastSpy(): ToastSpy {
+  const showToast = vi.fn();
+  function Provider({ children }: { children: ReactNode }) {
+    return (
+      <AppToastContext.Provider value={{ showToast }}>{children}</AppToastContext.Provider>
+    );
+  }
+  return { showToast, Provider, reset: () => showToast.mockClear() };
 }
