@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   ApiError,
+  apiDownload,
   apiJson,
   apiVoid,
   setAuthTokenProvider,
@@ -160,5 +161,36 @@ describe("shared http client", () => {
 
     await expect(apiJson("/api/auth/me")).rejects.toMatchObject({ status: 401 });
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["attachment; filename*=UTF-8''T%E1%BB%9D%20tr%C3%ACnh.docx", "Tờ trình.docx"],
+    [`attachment; filename="fallback.docx"; filename*=UTF-8''th%E1%BA%ADt.docx`, "thật.docx"],
+    ['attachment; filename="to-trinh.pdf"', "to-trinh.pdf"],
+    ["attachment; filename=to-trinh.pdf", "to-trinh.pdf"],
+    ["attachment", null],
+    [null, null],
+  ])("reads the download name from Content-Disposition: %s", async (header, filename) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("bytes", { headers: header ? { "Content-Disposition": header } : {} }),
+    );
+
+    expect((await apiDownload("/api/file")).filename).toBe(filename);
+  });
+
+  it("passes a cancelled request through unchanged", async () => {
+    const aborted = new DOMException("Aborted", "AbortError");
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(aborted);
+
+    await expect(apiJson("/api/x")).rejects.toBe(aborted);
+  });
+
+  it.each([
+    ["FastAPI validation errors", JSON.stringify({ detail: [{ msg: "Lỗi A." }, {}, { msg: "Lỗi B." }] }), "Lỗi A. Lỗi B."],
+    ["a body that is not JSON", "<html>Bad gateway</html>", "Yêu cầu thất bại."],
+  ])("explains %s", async (_name, body, message) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(body, { status: 422 }));
+
+    await expect(apiJson("/api/x")).rejects.toMatchObject({ status: 422, message });
   });
 });

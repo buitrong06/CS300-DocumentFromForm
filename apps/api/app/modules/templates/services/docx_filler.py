@@ -1011,7 +1011,9 @@ class DocxFiller:
                 try:
                     root = etree.fromstring(payload, SAFE_XML_PARSER)
                     for override in list(root):
-                        part_name = override.get("PartName", "")
+                        if not isinstance(override.tag, str):
+                            continue
+                        part_name = override.get("PartName") or ""
                         if any(
                             part_name.endswith(f"/{part.split('/', 1)[1]}")
                             for part in comment_parts
@@ -1027,7 +1029,9 @@ class DocxFiller:
                 try:
                     root = etree.fromstring(payload, SAFE_XML_PARSER)
                     for relationship in list(root):
-                        relationship_type = relationship.get("Type", "").casefold()
+                        if not isinstance(relationship.tag, str):
+                            continue
+                        relationship_type = (relationship.get("Type") or "").casefold()
                         # By type only: a hyperlink or image may have "comment" in its target.
                         if any(token in relationship_type for token in ("/comments", "/people")):
                             root.remove(relationship)
@@ -1043,7 +1047,7 @@ class DocxFiller:
                 root = etree.fromstring(payload, SAFE_XML_PARSER)
             except etree.XMLSyntaxError:
                 continue
-            for element in list(root.iter()):
+            for element in list(root.iter("*")):
                 local_name = etree.QName(element).localname
                 if local_name in {"commentReference", "commentRangeStart", "commentRangeEnd"}:
                     parent = element.getparent()

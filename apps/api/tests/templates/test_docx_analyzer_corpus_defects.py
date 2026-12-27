@@ -8,7 +8,7 @@ import pytest
 
 from app.modules.templates.schemas import DetectionMethod, FieldCandidate, FieldType
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
-from tests.templates.test_docx_analyzer import docx_with_body
+from tests.fixtures.docx import docx_with_body
 
 
 def run(text: str) -> str:

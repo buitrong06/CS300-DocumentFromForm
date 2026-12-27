@@ -63,6 +63,37 @@ describe("UC-B07 discussion", () => {
     expect(mentionsAfterEdit(body, body.replace("Kinh", "Tổng"), [mention])).toEqual([]);
   });
 
+  it("shows plain text for mentions that overlap or run past the comment", () => {
+    const first = { offset: 0, length: 3, type: "field", id: 1 } as const;
+    const overlapping = { offset: 2, length: 3, type: "field", id: 2 } as const;
+    const tooLong = { offset: 4, length: 9, type: "field", id: 3 } as const;
+    const empty = { offset: 3, length: 0, type: "field", id: 4 } as const;
+
+    expect(commentSegments("@ab cd", [tooLong, overlapping, empty, first])).toEqual([
+      { text: "" },
+      { text: "@ab", mention: first },
+      { text: " cd" },
+    ]);
+  });
+
+  it("replaces the selected text and shifts later mentions by code points, not UTF-16 units", () => {
+    const text = "😀 xem abc @Kinh phí";
+    const start = text.indexOf("abc");
+    const later = { offset: 10, length: 9, type: "field", id: 60 } as const;
+    expect(commentSegments(text, [later])[1]?.text).toBe("@Kinh phí");
+
+    const result = insertMention(text, start, start + 3, [later], {
+      type: "submission", label: "SUB-1", id: 12,
+    });
+
+    expect(result.body).toBe("😀 xem @SUB-1  @Kinh phí");
+    expect(result.body.slice(0, result.caret)).toBe("😀 xem @SUB-1 ");
+    expect(commentSegments(result.body, result.mentions).filter((item) => item.mention)).toEqual([
+      { text: "@SUB-1", mention: expect.objectContaining({ type: "submission", id: 12 }) },
+      { text: "@Kinh phí", mention: expect.objectContaining({ type: "field", id: 60 }) },
+    ]);
+  });
+
   it("shows channel choices for an authorized Assignee and honors view capabilities", async () => {
     await view.render(
       <MemoryRouter initialEntries={[route]}><TaskDiscussion {...props} canViewDiscussion /></MemoryRouter>,

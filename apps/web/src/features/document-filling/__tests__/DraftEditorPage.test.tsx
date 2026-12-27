@@ -1,16 +1,18 @@
 // @vitest-environment jsdom
 
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { apiDownload } from "../../../shared/api/http";
-import { getDraft, requestPreview, runSemanticCheck } from "../api";
+import { apiDownload, ApiError } from "../../../shared/api/http";
+import { createSubmission, type SubmissionCreateResponse } from "../../submissions/api";
+import { getDraft, requestPreview, runSemanticCheck, saveDraft } from "../api";
 import { DraftFieldInput } from "../components/DraftFieldInput";
 import { DraftEditorPage } from "../DraftEditorPage";
-import type { SemanticCheckResult } from "../types";
+import type { DraftEditor, SemanticCheckResult } from "../types";
 
 vi.mock("../api", () => ({
   getDraft: vi.fn(),
@@ -19,6 +21,8 @@ vi.mock("../api", () => ({
   exportDraft: vi.fn(),
   runSemanticCheck: vi.fn(),
 }));
+
+vi.mock("../../submissions/api", () => ({ createSubmission: vi.fn() }));
 
 vi.mock("../../../shared/api/http", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../shared/api/http")>();
@@ -537,5 +541,341 @@ describe("DraftEditorPage", () => {
       URL.createObjectURL = origCreate;
       URL.revokeObjectURL = origRevoke;
     }
+  });
+});
+
+describe("DraftEditorPage saving", () => {
+  const editorAt = (version: number, value: string, assigned = false): DraftEditor => ({
+    draft: {
+      id: 42,
+      template_id: 1,
+      title: "Tờ trình mẫu",
+      is_personal: !assigned,
+      field_values: { ten: value },
+      version,
+      updated_at: "2026-12-26T00:00:00Z",
+    },
+    template_name: "Mẫu",
+    fields: [
+      {
+        id: 1,
+        field_key: "ten",
+        label: "Tên",
+        field_type: "short_text",
+        is_required: false,
+        instructions: null,
+        display_order: 0,
+        bindings: [],
+        choice_options: [],
+        automatic_rules: [],
+        semantic_criteria: [],
+      },
+    ],
+    validation: {
+      draft_id: 42,
+      draft_version: version,
+      checked_field_keys: [],
+      findings: [],
+      gate: {
+        final_export_allowed: true,
+        submit_allowed: true,
+        blocking_codes: [],
+        warning_codes: [],
+      },
+    },
+    required_complete: 0,
+    required_total: 0,
+    assignment_context: assigned
+      ? {
+          assignment_id: 9,
+          task_id: 3,
+          workspace_id: 1,
+          can_submit: true,
+          field_access: [{ template_field_id: 1, field_key: "ten", access_mode: "editable" }],
+        }
+      : null,
+  });
+
+  const conflict = () => new ApiError("Draft changed", 409, { code: "DRAFT_VERSION_CONFLICT" });
+  const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const input = () => screen.getByLabelText<HTMLInputElement>(/Tên/);
+  const type = (value: string) => fireEvent.change(input(), { target: { value } });
+  const savedRequests = () => vi.mocked(saveDraft).mock.calls.map(([, request]) => request);
+
+  async function openEditor() {
+    const page = render(
+      <MemoryRouter initialEntries={["/drafts/42"]}>
+        <Routes>
+          <Route path="/drafts/:draftId" element={<DraftEditorPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await wait(10);
+    return page;
+  }
+
+  /** Autosave hits a 409, then the user loads the version saved by someone else. */
+  async function openConflictOnNewVersion() {
+    vi.mocked(getDraft).mockResolvedValueOnce(editorAt(1, "Gốc"));
+    vi.mocked(getDraft).mockResolvedValue(editorAt(7, "Người khác sửa"));
+    vi.mocked(saveDraft).mockRejectedValueOnce(conflict());
+    vi.mocked(saveDraft).mockResolvedValue(editorAt(8, "Của tôi, sửa tiếp"));
+    const page = await openEditor();
+    type("Của tôi");
+    await wait(750);
+    fireEvent.click(screen.getByRole("button", { name: "Tải phiên bản mới" }));
+    await wait();
+    expect(screen.getByText("Bản nháp v7")).toBeTruthy();
+    vi.mocked(saveDraft).mockClear();
+    return page;
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(requestPreview).mockReturnValue(new Promise(() => {}));
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.resetAllMocks();
+  });
+
+  it("saves the latest edit once when the page is left before autosave fires", async () => {
+    vi.mocked(getDraft).mockResolvedValue(editorAt(1, "Gốc"));
+    vi.mocked(saveDraft).mockResolvedValue(editorAt(2, "Vừa gõ"));
+    const page = await openEditor();
+    type("Vừa");
+    type("Vừa gõ");
+    await wait(300);
+
+    page.unmount();
+    await wait(5_000);
+
+    expect(savedRequests()).toEqual([{ expected_version: 1, field_values: { ten: "Vừa gõ" } }]);
+  });
+
+  it("saves edits typed during a running save when the page is left", async () => {
+    vi.mocked(getDraft).mockResolvedValue(editorAt(1, "Gốc"));
+    vi.mocked(saveDraft).mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return editorAt(2, "Lần một");
+    });
+    vi.mocked(saveDraft).mockResolvedValue(editorAt(3, "Lần hai"));
+    const page = await openEditor();
+    type("Lần một");
+    await wait(800);
+    type("Lần hai");
+
+    page.unmount();
+    await wait(5_000);
+
+    expect(savedRequests()).toEqual([
+      { expected_version: 1, field_values: { ten: "Lần một" } },
+      { expected_version: 2, field_values: { ten: "Lần hai" } },
+    ]);
+  });
+
+  it("does not save when an unchanged page is left", async () => {
+    vi.mocked(getDraft).mockResolvedValue(editorAt(1, "Gốc"));
+    const page = await openEditor();
+
+    page.unmount();
+    await wait(5_000);
+
+    expect(saveDraft).not.toHaveBeenCalled();
+  });
+
+  it("does not save when the page is left during a version conflict", async () => {
+    const page = await openConflictOnNewVersion();
+    type("Của tôi, sửa tiếp");
+
+    page.unmount();
+    await wait(5_000);
+
+    expect(saveDraft).not.toHaveBeenCalled();
+  });
+
+  it("overwrites a newer version only after the user chooses to save", async () => {
+    vi.mocked(requestPreview).mockRejectedValue(new Error("Không tạo được PDF"));
+    await openConflictOnNewVersion();
+
+    type("Của tôi, sửa tiếp");
+    await wait(5_000);
+    fireEvent.click(screen.getByRole("button", { name: "Cập nhật preview" }));
+    await wait(5_000);
+    expect(saveDraft).not.toHaveBeenCalled();
+    expect(input().value).toBe("Của tôi, sửa tiếp");
+
+    fireEvent.click(screen.getByRole("button", { name: "Lưu thay đổi của tôi" }));
+    await wait();
+    expect(savedRequests()).toEqual([
+      { expected_version: 7, field_values: { ten: "Của tôi, sửa tiếp" } },
+    ]);
+    expect(screen.queryByRole("button", { name: "Lưu thay đổi của tôi" })).toBeNull();
+  });
+
+  it("reloads the Draft after a stale Submit so the next Submit sends the new version", async () => {
+    vi.mocked(getDraft).mockResolvedValueOnce(editorAt(1, "Gốc", true));
+    vi.mocked(getDraft).mockResolvedValue(editorAt(2, "Sửa ở tab khác", true));
+    vi.mocked(createSubmission).mockRejectedValue(conflict());
+    await openEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Nộp bài" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận nộp" }));
+    await wait();
+    expect(input().value).toBe("Sửa ở tab khác");
+
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận nộp" }));
+    await wait();
+    expect(
+      vi.mocked(createSubmission).mock.calls.map(([request]) => request.expected_draft_version),
+    ).toEqual([1, 2]);
+  });
+
+  it("keeps an edit made while a stale Submit was running", async () => {
+    vi.mocked(getDraft).mockResolvedValueOnce(editorAt(1, "Gốc", true));
+    vi.mocked(getDraft).mockResolvedValue(editorAt(2, "Sửa ở tab khác", true));
+    vi.mocked(createSubmission).mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      throw conflict();
+    });
+    await openEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Nộp bài" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận nộp" }));
+    await wait(100);
+
+    type("Tôi đang gõ");
+    await wait(300);
+
+    expect(input().value).toBe("Tôi đang gõ");
+    expect(screen.getByRole("button", { name: "Lưu thay đổi của tôi" })).toBeTruthy();
+    expect(saveDraft).not.toHaveBeenCalled();
+  });
+
+  const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
+  const submitted = { submission: { public_code: "SUB-1" } } as SubmissionCreateResponse;
+
+  function confirmSubmit() {
+    fireEvent.click(button("Nộp bài"));
+    fireEvent.click(button("Xác nhận nộp"));
+  }
+
+  it("locks final export while the gate is closed but still allows draft export", async () => {
+    const editor = editorAt(1, "Gốc");
+    editor.validation.gate.final_export_allowed = false;
+    vi.mocked(getDraft).mockResolvedValue(editor);
+    await openEditor();
+    fireEvent.click(button("Mở thanh kiểm tra và xuất"));
+
+    expect(button("Tải DOCX bản cuối").disabled).toBe(true);
+    expect(button("Tải PDF bản cuối").disabled).toBe(true);
+    expect(button("Tải DOCX bản nháp").disabled).toBe(false);
+    expect(button("Tải PDF bản nháp").disabled).toBe(false);
+  });
+
+  it("locks every export until the visible text is saved", async () => {
+    vi.mocked(getDraft).mockResolvedValue(editorAt(1, "Gốc"));
+    vi.mocked(saveDraft).mockResolvedValue(editorAt(2, "Mới"));
+    await openEditor();
+    fireEvent.click(button("Mở thanh kiểm tra và xuất"));
+    const exports = () => screen.getAllByRole<HTMLButtonElement>("button", { name: /^Tải (DOCX|PDF)/ });
+
+    type("Mới");
+    expect(exports().map((item) => item.disabled)).toEqual([true, true, true, true]);
+
+    await wait(750);
+    expect(exports().map((item) => item.disabled)).toEqual([false, false, false, false]);
+  });
+
+  it("disables readonly Fields and saves only the editable ones of an assigned Draft", async () => {
+    const withReadonly = (version: number, value: string) => {
+      const editor = editorAt(version, value, true);
+      editor.fields.push({ ...editor.fields[0], id: 2, field_key: "nen", label: "Bối cảnh" });
+      editor.draft.field_values.nen = "Không được sửa";
+      editor.assignment_context!.field_access.push({
+        template_field_id: 2,
+        field_key: "nen",
+        access_mode: "readonly",
+      });
+      return editor;
+    };
+    vi.mocked(getDraft).mockResolvedValue(withReadonly(1, "Gốc"));
+    vi.mocked(saveDraft).mockResolvedValue(withReadonly(2, "Mới"));
+    await openEditor();
+    expect(screen.getByLabelText<HTMLInputElement>(/Bối cảnh/).disabled).toBe(true);
+    expect(input().disabled).toBe(false);
+
+    type("Mới");
+    await wait(750);
+
+    expect(savedRequests()).toEqual([{ expected_version: 1, field_values: { ten: "Mới" } }]);
+  });
+
+  it("refuses to submit while a version conflict is unresolved", async () => {
+    vi.mocked(getDraft).mockResolvedValue(editorAt(1, "Gốc", true));
+    vi.mocked(saveDraft).mockRejectedValueOnce(conflict());
+    vi.mocked(saveDraft).mockResolvedValue(editorAt(2, "Mới", true));
+    vi.mocked(createSubmission).mockResolvedValue(submitted);
+    await openEditor();
+    type("Mới");
+    await wait(750);
+
+    confirmSubmit();
+    await wait();
+
+    expect(screen.getByRole("dialog").textContent).toContain("Hãy xử lý xung đột");
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    expect(createSubmission).not.toHaveBeenCalled();
+  });
+
+  it("does not submit when the last edits cannot be saved", async () => {
+    vi.mocked(getDraft).mockResolvedValue(editorAt(1, "Gốc", true));
+    vi.mocked(saveDraft).mockRejectedValue(new ApiError("Giá trị không hợp lệ", 422));
+    vi.mocked(createSubmission).mockResolvedValue(submitted);
+    await openEditor();
+    type("Sai");
+
+    confirmSubmit();
+    await wait();
+
+    expect(screen.getByRole("dialog").textContent).toContain("Không thể lưu bản nháp trước khi nộp");
+    expect(createSubmission).not.toHaveBeenCalled();
+  });
+
+  it("retries a failed autosave after 2 seconds, then 4, keeping the typed text", async () => {
+    vi.mocked(getDraft).mockResolvedValue(editorAt(1, "Gốc"));
+    vi.mocked(saveDraft).mockRejectedValueOnce(new ApiError("Bận", 503));
+    vi.mocked(saveDraft).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    vi.mocked(saveDraft).mockResolvedValue(editorAt(2, "Mới"));
+    await openEditor();
+    type("Mới");
+    await wait(750);
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+
+    await wait(1_999);
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    await wait(1);
+    expect(saveDraft).toHaveBeenCalledTimes(2);
+    expect(input().value).toBe("Mới");
+
+    await wait(3_999);
+    expect(saveDraft).toHaveBeenCalledTimes(2);
+    await wait(1);
+    expect(saveDraft).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("Bản nháp v2")).toBeTruthy();
+  });
+
+  it("does not retry a value the server rejected until the user edits it", async () => {
+    vi.mocked(getDraft).mockResolvedValue(editorAt(1, "Gốc"));
+    vi.mocked(saveDraft).mockRejectedValue(new ApiError("Giá trị không hợp lệ", 422));
+    await openEditor();
+    type("Sai");
+    await wait(60_000);
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+
+    type("Đúng");
+    await wait(750);
+    expect(saveDraft).toHaveBeenCalledTimes(2);
   });
 });

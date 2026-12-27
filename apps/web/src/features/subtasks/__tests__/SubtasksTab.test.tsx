@@ -43,6 +43,28 @@ describe("previewSubtaskWarnings", () => {
 
     expect(warnings).toEqual([]);
   });
+
+  it("does not warn when the Subtask is due exactly when its parent is", () => {
+    const due = "2026-12-10T10:00:00Z";
+    expect(
+      previewSubtaskWarnings({
+        editableFieldIds: [],
+        siblingSubtasks: [],
+        dueAt: due,
+        parentDueAt: due,
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["an unreadable due date", "không phải ngày", "2026-12-10T10:00:00Z"],
+    ["a parent without a due date", "2026-12-20T10:00", null],
+    ["no due date", "  ", "2026-12-10T10:00:00Z"],
+  ])("does not warn for %s", (_name, dueAt, parentDueAt) => {
+    expect(
+      previewSubtaskWarnings({ editableFieldIds: [], siblingSubtasks: [], dueAt, parentDueAt }),
+    ).toEqual([]);
+  });
 });
 
 describe("SubtasksTab", () => {

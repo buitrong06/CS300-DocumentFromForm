@@ -22,6 +22,4 @@ Environment overrides: `E2E_DATABASE_URL` (default
 `E2E_API_PORT` and `E2E_WEB_PORT`. On Windows the default Python path is
 `apps/api/.venv/Scripts/python.exe`.
 
-`seed_api.py` seeds `tests/fixtures/workspace_workflow.py` plus extra Submissions and events. Until
-TV4 merges `resolve_task_field_scope`, it installs the same test double as
-`apps/api/tests/apply_inbox/conftest.py`, and switches itself off once the real function exists.
+`seed_api.py` seeds `tests/fixtures/workspace_workflow.py` plus extra Submissions and events.
