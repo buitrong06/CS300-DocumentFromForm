@@ -55,7 +55,7 @@ jobs:
       - name: Verify Alembic migration & seed on PostgreSQL 16
         run: alembic upgrade head && alembic check && python -m app.core.seed
       - name: Smoke test real DOCX to PDF rendering
-        run: pytest tests/pa04/test_pdf_rendering.py -q
+        run: pytest tests/rendering/test_pdf_rendering.py -q
       - run: ruff check . && mypy . && pytest
 
   frontend:

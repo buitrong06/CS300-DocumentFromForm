@@ -13,7 +13,7 @@ from app.modules.templates.import_legacy import import_generations
 from app.modules.templates.schemas import CandidateStatus, FieldRules, GenerationPatch, Instruction
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
 from app.modules.templates.store import DOCX_MEDIA_TYPE, FormGenerationStore, RevisionConflict
-from tests.templates.test_docx_analyzer import docx_with_body
+from tests.fixtures.docx import docx_with_body
 
 
 def test_store_persists_canonical_template_fields_and_source(

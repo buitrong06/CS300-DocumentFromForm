@@ -202,7 +202,9 @@ def owned_template(
         .where(DocumentTemplate.id == template_id, DocumentTemplate.owner_id == owner_id)
     )
     if for_update:
-        query = query.with_for_update(of=DocumentTemplate)
+        query = query.with_for_update(of=DocumentTemplate).execution_options(
+            populate_existing=True
+        )
     return db.execute(query).one_or_none()
 
 
@@ -312,7 +314,9 @@ def owned_template_by_slug(
         )
     )
     if for_update:
-        query = query.with_for_update(of=DocumentTemplate)
+        query = query.with_for_update(of=DocumentTemplate).execution_options(
+            populate_existing=True
+        )
     return db.execute(query).one_or_none()
 
 

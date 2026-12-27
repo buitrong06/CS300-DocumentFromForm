@@ -2,7 +2,10 @@
 
 Drives the real UI → API → PostgreSQL for **Apply**, **Inbox**, Task creation from Overview,
 and scoped Subtask creation and Submit.
-It is not part of `npm test` or CI; run it locally.
+Not part of `npm test`; it runs in CI as the `e2e` job (throwaway PostgreSQL on :55432,
+see `.github/workflows/ci.yml`) and locally with the steps below.
+`auth.pw.ts` is a separate config (`playwright.auth.config.ts`) that needs the Firebase
+Auth Emulator and is not run by the `e2e` job.
 
 ```bash
 # 1. Throwaway PostgreSQL — the database name MUST end with "e2e" (the seed script drops all tables).
@@ -22,6 +25,4 @@ Environment overrides: `E2E_DATABASE_URL` (default
 `E2E_API_PORT` and `E2E_WEB_PORT`. On Windows the default Python path is
 `apps/api/.venv/Scripts/python.exe`.
 
-`seed_api.py` seeds `tests/fixtures/workspace_workflow.py` plus extra Submissions and events. Until
-TV4 merges `resolve_task_field_scope`, it installs the same test double as
-`apps/api/tests/apply_inbox/conftest.py`, and switches itself off once the real function exists.
+`seed_api.py` seeds `tests/fixtures/workspace_workflow.py` plus extra Submissions and events.

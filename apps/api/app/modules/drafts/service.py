@@ -624,6 +624,7 @@ def run_draft_semantic_check(
                 select(DocumentDraft)
                 .where(DocumentDraft.id == draft_id, DocumentDraft.deleted_at.is_(None))
                 .with_for_update()
+                .execution_options(populate_existing=True)
             )
             if fresh is None or fresh.version != expected_version:
                 is_stale = True

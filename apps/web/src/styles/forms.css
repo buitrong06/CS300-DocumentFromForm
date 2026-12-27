@@ -1200,14 +1200,66 @@
   margin-left: 8px;
 }
 
+/* Collapsible dropdowns (FieldEditor "Nâng cao", BindingPicker "Đánh dấu vị trí thủ công").
+   Each gets a clear header border like the section separators — no box, no background. */
 .doc-binding-picker {
   margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-default);
 }
 
-.doc-binding-picker summary {
+.doc-binding-picker > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 10px;
   cursor: pointer;
+  color: #2c3d4d;
+  font-size: 16px;
   font-weight: 650;
+  line-height: 1.4;
+  list-style: none;
+}
+
+.doc-binding-picker > summary::-webkit-details-marker {
+  display: none;
+}
+
+.doc-binding-picker > summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 2px 3px 0;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+.doc-binding-picker[open] > summary::before {
+  margin-bottom: 0;
+  transform: rotate(45deg);
+}
+
+.doc-binding-picker > summary:hover {
+  color: var(--brand-primary);
+}
+
+.doc-binding-picker > summary:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.doc-binding-picker[open] > summary {
+  margin-bottom: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-binding-picker > summary::before {
+    transition: none;
+  }
 }
 
 .doc-field-editor .doc-form-grid {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { EntityId } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
@@ -34,26 +34,30 @@ export function ApplyTab({ taskId }: ApplyTabProps) {
 function ApplyTabReal({ taskId }: ApplyTabProps) {
   const [options, setOptions] = useState<ApplyOptions | null>(null);
   const [targetDraftId, setTargetDraftId] = useState<EntityId | null>(null);
+  const [reloadCount, setReloadCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
-  const load = useCallback(
-    async (target: EntityId | null) => {
-      setError(null);
-      try {
-        setOptions(await getApplyOptions(taskId, { targetDraftId: target }));
-      } catch (cause) {
-        setError(loadErrorMessage(cause));
-      }
-    },
-    [taskId],
-  );
-
   useEffect(() => {
-    // Load on mount / when the Task or chosen target changes.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load(targetDraftId);
-  }, [load, targetDraftId]);
+    let current = true;
+    getApplyOptions(taskId, { targetDraftId })
+      .then((loaded) => {
+        if (!current) return;
+        setOptions(loaded);
+        setError(null);
+      })
+      .catch((cause: unknown) => {
+        if (current) setError(loadErrorMessage(cause));
+      });
+    return () => {
+      current = false;
+    };
+  }, [reloadCount, targetDraftId, taskId]);
+
+  function selectTarget(id: EntityId | null) {
+    setError(null);
+    setTargetDraftId(id);
+  }
 
   async function createPersonalDraft() {
     if (!options) return;
@@ -61,7 +65,7 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
     setError(null);
     try {
       const editor = await createDraft(options.template_id, "Bản tổng hợp kết quả");
-      setTargetDraftId(editor.draft.id);
+      selectTarget(editor.draft.id);
     } catch (cause) {
       setError(loadErrorMessage(cause));
     } finally {
@@ -69,7 +73,11 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
     }
   }
 
-  const target = options?.target_draft ?? null;
+  // Until the chosen target has loaded, `options` still describes the previous one: never
+  // show its fields under the new selection, or Apply would write to the wrong Draft.
+  const targetLoaded =
+    options?.mode !== "root_assigner" || (options.target_draft?.id ?? null) === targetDraftId;
+  const target = targetLoaded ? (options?.target_draft ?? null) : null;
 
   return (
     <section className="ai-apply" aria-label="Tích hợp kết quả">
@@ -80,7 +88,7 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
           {error}
         </p>
       )}
-      {!options && !error && <SkeletonList rows={4} label="Đang tải…" />}
+      {(!options || !targetLoaded) && !error && <SkeletonList rows={4} label="Đang tải…" />}
 
       {options?.mode === "root_assigner" && (
         <div className="app-card ai-apply-target">
@@ -91,7 +99,7 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
               style={{ width: "auto" }}
               value={targetDraftId ?? ""}
               onChange={(event) =>
-                setTargetDraftId(event.target.value ? Number(event.target.value) : null)
+                selectTarget(event.target.value ? Number(event.target.value) : null)
               }
             >
               <option value="">— Chọn bản nháp —</option>
@@ -117,7 +125,7 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
         <p className="app-muted">Bản nháp đích: bản nháp của bạn cho công việc này (v{target.version}).</p>
       )}
 
-      {options && !target && options.mode === "root_assigner" && (
+      {options?.mode === "root_assigner" && targetDraftId === null && (
         <p className="app-muted">Hãy chọn hoặc tạo một bản nháp cá nhân để xem các giá trị có thể áp dụng.</p>
       )}
 
@@ -132,7 +140,7 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
             key={field.template_field_id}
             field={field}
             target={target}
-            onChanged={() => void load(targetDraftId)}
+            onChanged={() => setReloadCount((count) => count + 1)}
           />
         ))}
     </section>

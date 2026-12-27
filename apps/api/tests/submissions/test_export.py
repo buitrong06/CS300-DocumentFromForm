@@ -30,15 +30,7 @@ from app.modules.rendering import service as rendering_service
 from app.modules.templates.schemas import CandidateStatus
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
 from app.modules.templates.store import DOCX_MEDIA_TYPE
-from tests.fixtures.workspace_workflow import (
-    WorkflowScenario,
-    auth_headers,
-    workflow_client,
-    workflow_scenario,
-    workflow_sessions,
-)
-
-__all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
+from tests.fixtures.workspace_workflow import WorkflowScenario, auth_headers
 
 PROPOSAL_TEXT = "Trình lãnh đạo phê duyệt."
 FROZEN_BUDGET = "10000000"

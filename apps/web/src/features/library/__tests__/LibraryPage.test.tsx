@@ -351,6 +351,28 @@ describe("LibraryPage", () => {
     expect(view.container.textContent).not.toContain("Tờ trình cơ quan");
   });
 
+  it("filters personal drafts by search text and links each card to the Draft editor (UC-C03 TC01)", async () => {
+    vi.mocked(listDrafts).mockResolvedValue([
+      sampleDraft,
+      { ...sampleDraft, id: 6, title: "Báo cáo tuần 2" },
+    ]);
+    await renderLibrary();
+
+    const personal = () => view.element('[aria-labelledby="lib-personal-heading"] [role="list"]');
+    expect(personal().textContent).toContain("Bản nháp tháng 12");
+    expect(personal().textContent).toContain("Báo cáo tuần 2");
+
+    const search = view.element<HTMLInputElement>('input[aria-label="Tìm kiếm mẫu biểu hoặc bản nháp"]');
+    await typeText(search, "tuần 2");
+    expect(personal().textContent).toContain("Báo cáo tuần 2");
+    expect(personal().textContent).not.toContain("Bản nháp tháng 12");
+
+    const card = Array.from(personal().querySelectorAll("a")).find((link) =>
+      link.textContent?.includes("Báo cáo tuần 2"),
+    );
+    expect(card?.getAttribute("href")).toBe("/app/drafts/6");
+  });
+
   it("shows the personal draft count next to the heading", async () => {
     await renderLibrary();
     expect(view.element("#lib-personal-heading").textContent).toContain("Bản nháp cá nhân (1)");

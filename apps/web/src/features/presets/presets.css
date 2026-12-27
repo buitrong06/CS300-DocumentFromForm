@@ -49,6 +49,9 @@
 .preset-upload { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .preset-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #2c3d4d; }
 .preset-field input, .preset-field select { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border-default); border-radius: 6px; font: inherit; font-weight: 400; background: #fff; }
+.preset-upload input[type="file"] { padding: 3px; cursor: pointer; }
+.preset-upload input::file-selector-button { height: 28px; margin-right: 10px; padding: 0 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: #f8fafc; color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer; }
+.preset-upload input::file-selector-button:hover { background: var(--bg-surface-active); }
 .preset-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin-top: 10px; }
 .preset-input-sm { width: 72px; min-height: 32px; padding: 4px 6px; border: 1px solid var(--border-default); border-radius: 6px; font: inherit; }
 .preset-table select { min-height: 32px; border: 1px solid var(--border-default); border-radius: 6px; font: inherit; background: #fff; }

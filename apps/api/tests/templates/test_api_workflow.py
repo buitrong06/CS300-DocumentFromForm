@@ -18,7 +18,7 @@ from app.modules.templates import router
 from app.modules.templates.schemas import CandidateStatus, FormGeneration
 from app.modules.templates.services.ollama import OllamaSuggester
 from app.modules.templates.store import DOCX_MEDIA_TYPE
-from tests.templates.test_docx_analyzer import docx_with_body
+from tests.fixtures.docx import docx_with_body
 
 ENDPOINT = "/api/form-generations"
 

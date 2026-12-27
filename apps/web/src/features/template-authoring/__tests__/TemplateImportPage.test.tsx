@@ -123,6 +123,24 @@ describe("TemplateImportPage", () => {
     expect(html).toContain("{{tu_khoa}}");
   });
 
+  it("returns to the library when the back button is clicked on a new template", async () => {
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/new"]}>
+        <Routes>
+          <Route path="/app/forms/new" element={<TemplateImportPage />} />
+          <Route path="/app/forms" element={<div>Thư viện biểu mẫu</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await click(view.element<HTMLButtonElement>(".doc-save-back"));
+
+    expect(view.container.textContent).toContain("Thư viện biểu mẫu");
+  });
+
   it("opens the preset tab with the preset selected in the library", async () => {
     vi.mocked(getPresetDetail).mockResolvedValue(presetDetailFixture);
     vi.mocked(getPresetDetail).mockResolvedValue(presetDetailFixture);
@@ -316,6 +334,36 @@ describe("TemplateImportPage", () => {
 
     expect(view.button("Xuất bản Mẫu biểu").disabled).toBe(false);
     expect(view.container.textContent).toContain("Đã duyệt hết Field");
+  });
+
+  it.each([
+    ["does not publish an untested Template when the warning is declined", false, []],
+    ["publishes an untested Template once the warning is accepted", true, [[7]]],
+  ])("%s", async (_name, accepted, publishCalls) => {
+    vi.mocked(getTemplate).mockResolvedValue(makeDraftTemplate("accepted"));
+    vi.mocked(publishTemplate).mockReset();
+    vi.mocked(publishTemplate).mockResolvedValue({
+      ...makeDraftTemplate("accepted"),
+      status: "published",
+    });
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(accepted);
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await click(view.button("Xuất bản Mẫu biểu"));
+
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(confirmSpy.mock.calls[0]?.[0]).toContain("chưa chạy kiểm tra nội dung");
+    expect(vi.mocked(publishTemplate).mock.calls).toEqual(publishCalls);
+    confirmSpy.mockRestore();
   });
 
   it("replaces publish with immediate personal Draft creation for one-off personal documents", async () => {
