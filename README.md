@@ -58,3 +58,19 @@ python -m app.modules.templates.import_legacy ./data/form-generations.sqlite3 --
 ```
 
 The importer reads the SQLite file in read-only mode and preserves generation IDs and revisions. You can rerun it after an interruption. It reports entries whose DOCX is missing or fails its checksum and skips those entries.
+
+### Running Unit Tests
+
+Run all database-free unit tests (backend `pytest -m "not db"`, frontend Vitest, and the testing agent's own harness tests) in one command without PostgreSQL or an LLM API key:
+
+```bash
+python scripts/run_unit_tests.py
+```
+
+On Windows, use the backend virtual environment (`apps/api/.venv/Scripts/python.exe`) together with Windows Node (`npm` / `npx` on `PATH`). The runner sets an unreachable `DATABASE_URL`, strips `GEMINI_API_KEY`, and fails if any suite executes 0 tests.
+
+To generate and verify new unit tests with the Lean testing agent (requires `GEMINI_API_KEY` and `google-genai` installed via `pip install -e ".[llm]"` in `apps/api`):
+
+```bash
+python -m tools.testing_agent
+```

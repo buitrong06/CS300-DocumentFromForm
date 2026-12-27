@@ -1,0 +1,49 @@
+targets:
+  - name: tasks_deadline_and_overdue
+    kind: backend
+    group: service
+    files:
+      - apps/api/app/modules/tasks/service.py
+    functions:
+      - compute_overdue
+      - _validate_due_at
+    specs:
+      - path: docs/analysis-and-design/WORKSPACE_WORKFLOW_CONTRACT.md
+        lines: [150, 154]
+      - path: docs/analysis-and-design/COMMUNICATION_DOMAIN.md
+        heading: "### 8.3. Cancellation, Reassignment, and Overdue Handling"
+    sample_test: apps/api/tests/tasks/test_task_regressions.py
+    output_path: apps/api/tests/unit_agent/test_tasks_deadline_and_overdue.py
+    has_boundaries: true
+    boundary_reason: ""
+    equivalent_mutants: []
+
+  - name: submission_detail_b2_conflict
+    kind: frontend
+    group: frontend
+    files:
+      - apps/web/src/features/submissions/SubmissionDetailPage.tsx
+      - apps/web/src/features/submissions/SubmissionDetailView.tsx
+    functions:
+      - SubmissionDetailPage
+      - SubmissionDetailView
+    specs:
+      - path: docs/analysis-and-design/WORKSPACE_WORKFLOW_CONTRACT.md
+        lines: [199, 203]
+    sample_test: apps/web/src/features/submissions/__tests__/SubmissionDetailPage.test.tsx
+    output_path: apps/web/src/features/submissions/__tests__/SubmissionDetailPage.agent.test.tsx
+    has_boundaries: false
+    boundary_reason: "409 conflict reload state transition has no numeric threshold."
+    manual_mutants:
+      - id: skip_conflict_reload
+        file: apps/web/src/features/submissions/SubmissionDetailPage.tsx
+        find: "if (result.reload) {\n      setReloadNonce((n) => n + 1);\n    }"
+        replace: "if (false && result.reload) {\n      setReloadNonce((n) => n + 1);\n    }"
+      - id: drop_feedback_on_error
+        file: apps/web/src/features/submissions/SubmissionDetailPage.tsx
+        find: "setFeedback(result.feedback);"
+        replace: 'setFeedback("");'
+      - id: skip_task_id_guard
+        file: apps/web/src/features/submissions/SubmissionDetailPage.tsx
+        find: "if (loaded.submission.task_id !== parsedTaskId) {"
+        replace: "if (false && loaded.submission.task_id !== parsedTaskId) {"
