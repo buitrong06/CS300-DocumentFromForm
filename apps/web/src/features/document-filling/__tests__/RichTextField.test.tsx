@@ -19,7 +19,12 @@ const field = (value: string, disabled = false) => (
 const box = () => screen.findByLabelText("Nội dung");
 
 describe("RichTextField", () => {
-  beforeEach(() => onChange.mockReset());
+  beforeEach(() => {
+    onChange.mockReset();
+    // The toolbar scrolls the cursor into view; jsdom has no layout, so it lacks these methods.
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+  });
   afterEach(cleanup);
 
   it("loads plain text and formatted JSON", async () => {
