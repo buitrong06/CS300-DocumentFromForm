@@ -73,3 +73,42 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
       - run: npm run typecheck && npm run lint && npm test && npm run build
+
+  e2e:
+    name: E2E (Playwright, throwaway DB)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: docfill
+          POSTGRES_PASSWORD: docfill
+          POSTGRES_DB: docfill_e2e
+        ports:
+          - "55432:5432"
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 5
+    env:
+      E2E_DATABASE_URL: postgresql://docfill:docfill@127.0.0.1:55432/docfill_e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: API virtualenv
+        working-directory: apps/api
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -e ".[dev]"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install Playwright Chromium
+        working-directory: apps/web
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Run browser E2E (Playwright, local L4 layer)
+        working-directory: apps/web
+        run: npm run e2e
