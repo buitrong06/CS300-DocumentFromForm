@@ -151,7 +151,18 @@ function errorMessage(detail: unknown): string {
 }
 
 async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
-  const response = await fetch(`${API_BASE}${path}`, await withAuthHeaders(init));
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, await withAuthHeaders(init));
+  } catch (error) {
+    // Keep non-ApiError so callers still treat network loss as retryable.
+    if (error instanceof TypeError) {
+      throw new Error("Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng.", {
+        cause: error,
+      });
+    }
+    throw error;
+  }
   if (!response.ok) {
     if (response.status === 401 && unauthorizedHandler) {
       unauthorizedHandler();

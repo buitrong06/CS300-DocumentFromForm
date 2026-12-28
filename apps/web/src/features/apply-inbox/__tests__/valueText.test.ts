@@ -35,6 +35,14 @@ describe("displayValue", () => {
     expect(displayValue('{"type":"doc","content":[')).toBe('{"type":"doc","content":[');
     expect(displayValue('{"foo":1}')).toBe('{"foo":1}');
   });
+
+  it("numbers an ordered list from its own start, as the server does", () => {
+    const items = ["a", "b"].map((text) => ({ type: "listItem", content: [paragraph(text)] }));
+
+    expect(displayValue(doc([{ type: "orderedList", attrs: { start: 3 }, content: items }]))).toBe(
+      "3. a\n4. b",
+    );
+  });
 });
 
 describe("combinedDraftText", () => {

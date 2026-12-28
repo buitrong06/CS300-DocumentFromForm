@@ -9,7 +9,9 @@
     "typecheck": "tsc -b --pretty false && tsc -p e2e --noEmit --pretty false",
     "lint": "eslint src e2e --max-warnings 0",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.include=src/**/*.{ts,tsx} --coverage.exclude=**/__tests__/** --coverage.exclude=**/*.d.ts --coverage.reportsDirectory=coverage/unit --coverage.reporter=json --coverage.reporter=text-summary",
     "e2e": "playwright test",
+    "e2e:coverage": "node e2e/measure/report.mjs",
     "test:e2e": "npx --yes firebase-tools@15 --config ../../firebase.json emulators:exec --only auth --project demo-docfill-e2e \"npx playwright test --config=playwright.auth.config.ts\""
   },
   "dependencies": {
@@ -34,6 +36,7 @@
     "@types/react": "^19.1.10",
     "@types/react-dom": "^19.1.7",
     "@vitejs/plugin-react": "^5.0.2",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.15.0",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
