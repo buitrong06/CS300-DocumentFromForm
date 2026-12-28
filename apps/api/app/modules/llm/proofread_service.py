@@ -20,6 +20,7 @@ from app.modules.llm.schemas import (
     DecisionGuardConfig,
     LLMSettings,
     ProofreadFieldTask,
+    ProofreadLLMStatus,
     RawCorrectionSuggestion,
 )
 
@@ -33,6 +34,7 @@ class ProofreadingResult(BaseModel):
     guard_provider: str
     guard_model: str
     prompt_version: str
+    llm_status: ProofreadLLMStatus = "ok"
     diagnostics: list[str] = Field(default_factory=list)
 
 
@@ -70,7 +72,7 @@ class ProofreadingService:
         guard_cfg: InjectionGuardConfig,
         terms_cfg: InappropriateTermsConfig,
         decision_cfg: DecisionGuardConfig,
-    ) -> tuple[list[ProofreadFieldTask], dict[str, str], list[str]]:
+    ) -> tuple[list[ProofreadFieldTask], dict[str, str], list[str], bool]:
         diagnostics: list[str] = []
         sanitized_for_tier2: dict[str, str] = {}
         for task in tasks:
@@ -83,15 +85,18 @@ class ProofreadingService:
                 )
 
         if not sanitized_for_tier2:
-            return [], {}, diagnostics
+            return [], {}, diagnostics, False
 
         blocked_keys: set[str] = set()
+        guard_failed = False
         try:
             guard_batch = self._guard.classify(sanitized_for_tier2, decision_cfg)
         except Exception as exc:
             diagnostics.append(f"Unexpected injection guard error during proofreading: {exc}")
             guard_batch = None
 
+        if guard_batch is None or guard_batch.failed:
+            guard_failed = True
         if guard_batch is None:
             if decision_cfg.fail_mode == "uncertain":
                 blocked_keys = set(sanitized_for_tier2)
@@ -112,19 +117,16 @@ class ProofreadingService:
             for task in tasks
             if task.field_key in sanitized_for_tier2 and task.field_key not in blocked_keys
         ]
-        return clean_tasks, sanitized_for_tier2, diagnostics
+        return clean_tasks, sanitized_for_tier2, diagnostics, guard_failed
 
     def _run_llm_proofreader(
         self,
         clean_tasks: list[ProofreadFieldTask],
         sanitized_map: dict[str, str],
         max_items_per_batch: int,
-    ) -> tuple[list[RawCorrectionSuggestion], list[str]]:
-        if self._proofreader.provider == "disabled":
-            return [], ["LLM proofreader is disabled; deterministic rules ran."]
-        if not clean_tasks:
-            return [], []
-
+    ) -> tuple[list[RawCorrectionSuggestion], list[str], set[str]]:
+        """Return the raw suggestions, diagnostics, and keys of Fields the LLM really checked."""
+        checked_keys: set[str] = set()
         raw_suggestions: list[RawCorrectionSuggestion] = []
         diagnostics: list[str] = []
         for start in range(0, len(clean_tasks), max_items_per_batch):
@@ -140,8 +142,10 @@ class ProofreadingService:
                 diagnostics.append(f"Unexpected proofreader error: {exc}")
                 continue
             diagnostics.extend(batch_result.diagnostics)
+            if not batch_result.failed:
+                checked_keys.update(task.field_key for task in batch)
             raw_suggestions.extend(batch_result.suggestions)
-        return raw_suggestions, diagnostics
+        return raw_suggestions, diagnostics, checked_keys
 
     def proofread(self, tasks: list[ProofreadFieldTask]) -> ProofreadingResult:
         prompt_cfg = self._registry.get_proofread_prompt()
@@ -164,20 +168,26 @@ class ProofreadingService:
 
         # Layer 2: Optional guarded LLM proofreader.
         diagnostics: list[str] = []
+        llm_status: ProofreadLLMStatus = "disabled"
         if self._proofreader.provider != "disabled":
-            clean_tasks, sanitized_map, guard_diagnostics = self._filter_fields_for_llm(
-                tasks,
-                guard_cfg,
-                terms_cfg,
-                guard_cfg.decision_guard,
+            clean_tasks, sanitized_map, guard_diagnostics, guard_failed = (
+                self._filter_fields_for_llm(tasks, guard_cfg, terms_cfg, guard_cfg.decision_guard)
             )
             diagnostics.extend(guard_diagnostics)
-            raw_llm, llm_diagnostics = self._run_llm_proofreader(
+            raw_llm, llm_diagnostics, checked_keys = self._run_llm_proofreader(
                 clean_tasks,
                 sanitized_map,
                 prompt_cfg.defaults.max_items_per_batch,
             )
             diagnostics.extend(llm_diagnostics)
+
+            unchecked = {task.field_key for task in tasks if task.value.strip()} - checked_keys
+            if not unchecked:
+                llm_status = "ok"
+            elif not checked_keys and (guard_failed or clean_tasks):
+                llm_status = "failed"
+            else:
+                llm_status = "partial"
 
             for task in clean_tasks:
                 candidates_by_field[task.field_key].extend(
@@ -208,5 +218,6 @@ class ProofreadingService:
             guard_provider=self._guard.provider,
             guard_model=self._guard.model,
             prompt_version=prompt_cfg.version,
+            llm_status=llm_status,
             diagnostics=diagnostics,
         )

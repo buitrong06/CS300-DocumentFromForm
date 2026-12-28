@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.contracts.validation import ValidationFinding, ValidationResult
 from app.contracts.workspace_workflow import AssignmentEditorContext
-from app.modules.llm.schemas import CorrectionSuggestion
+from app.modules.llm.schemas import CorrectionSuggestion, ProofreadLLMStatus
 from app.modules.templates.lifecycle import TemplateFieldView
 
 
@@ -99,6 +99,7 @@ class CorrectionSuggestionsView(BaseModel):
     model: str
     guard_provider: str
     prompt_version: str
+    llm_status: ProofreadLLMStatus = "ok"
     checked_at: datetime
     suggestions: list[CorrectionSuggestion] = Field(default_factory=list)
     diagnostics: list[str] = Field(default_factory=list)

@@ -34,6 +34,7 @@ import {
 } from "./state";
 import type {
   DraftEditor,
+  ProofreadLLMStatus,
   RenderSnapshot,
   SemanticCheckResult,
   TrackedSuggestionItem,
@@ -105,6 +106,7 @@ export function DraftEditorPage() {
   const [correctionLoading, setCorrectionLoading] = useState(false);
   const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [correctionStale, setCorrectionStale] = useState(false);
+  const [correctionLLMStatus, setCorrectionLLMStatus] = useState<ProofreadLLMStatus>("ok");
   const [correctionPanelOpen, setCorrectionPanelOpen] = useState(false);
   const editorRef = useRef<DraftEditor | null>(null);
   const valuesRef = useRef<Record<string, string>>({});
@@ -408,6 +410,7 @@ export function DraftEditorPage() {
       );
       assignCorrectionItems(tracked);
       setCorrectionStale(response.is_stale);
+      setCorrectionLLMStatus(response.llm_status);
       setCorrectionPanelOpen(true);
       if (response.is_stale) {
         showToast(
@@ -415,7 +418,11 @@ export function DraftEditorPage() {
           "Vui lòng chạy lại sau khi lưu xong.",
           "info",
         );
-      } else if (tracked.length === 0) {
+      } else if (
+        tracked.length === 0 &&
+        response.llm_status !== "failed" &&
+        response.llm_status !== "partial"
+      ) {
         showToast("Không phát hiện lỗi nhỏ cần đề xuất sửa.", undefined, "success");
       }
     } catch (error) {
@@ -1010,6 +1017,7 @@ export function DraftEditorPage() {
         {correctionPanelOpen && correctionItems !== null && (
           <CorrectionSuggestionsPanel
             items={correctionItems}
+            llmStatus={correctionLLMStatus}
             isStale={correctionStale}
             onFocusField={focusDraftField}
             onAcceptAllSafe={handleAcceptAllSafeSuggestions}

@@ -162,6 +162,10 @@ class LocalGuardFieldResult(BaseModel):
     skip_llm: bool = False
 
 
+# "partial": a guard or a failed batch kept some Fields away from the LLM.
+ProofreadLLMStatus = Literal["disabled", "ok", "partial", "failed"]
+
+
 class ProofreadFieldTask(BaseModel):
     """One editable draft field submitted for proofreading."""
 

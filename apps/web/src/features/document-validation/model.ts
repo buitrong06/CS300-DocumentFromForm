@@ -32,12 +32,16 @@ export interface CorrectionSuggestion {
   sensitive_entity_reasons: SensitiveEntityReason[];
 }
 
+/** Whether the LLM really checked the text; "partial" means some Fields were left out. */
+export type ProofreadLLMStatus = "disabled" | "ok" | "partial" | "failed";
+
 export interface CorrectionSuggestionsResult {
   draft_version: number;
   provider: string;
   model: string;
   guard_provider: string;
   prompt_version: string;
+  llm_status: ProofreadLLMStatus;
   checked_at: string;
   suggestions: CorrectionSuggestion[];
   diagnostics: string[];

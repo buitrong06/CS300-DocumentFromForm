@@ -777,6 +777,7 @@ def run_draft_correction_suggestions(
         model=result.model,
         guard_provider=result.guard_provider,
         prompt_version=result.prompt_version,
+        llm_status=result.llm_status,
         checked_at=checked_at,
         suggestions=safe_suggestions,
         diagnostics=list(result.diagnostics),

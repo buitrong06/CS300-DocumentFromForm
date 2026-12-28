@@ -11,6 +11,7 @@ from app.modules.llm.adapters.null import NullInjectionGuard, NullProofreader
 from app.modules.llm.adapters.ollama import OllamaProofreader
 from app.modules.llm.config_loader import LLMConfigRegistry
 from app.modules.llm.factory import build_proofreader
+from app.modules.llm.ports import InjectionGuardPort, ProofreaderPort
 from app.modules.llm.proofread_service import ProofreadingService
 from app.modules.llm.schemas import (
     DecisionGuardConfig,
@@ -266,3 +267,36 @@ def test_proofread_adapters_and_factory() -> None:
     )
     assert failed_res.failed is True
     assert failed_res.suggestions == []
+
+
+def _status(
+    proofreader: ProofreaderPort,
+    *values: str,
+    guard: InjectionGuardPort | None = None,
+) -> str:
+    svc = ProofreadingService(
+        registry=LLMConfigRegistry(),
+        proofreader=proofreader,
+        injection_guard=guard or NullInjectionGuard(),
+    )
+    tasks = [
+        ProofreadFieldTask(field_key=f"f{i}", label=f"F{i}", field_type="short_text", value=value)
+        for i, value in enumerate(values)
+    ]
+    return svc.proofread(tasks).llm_status
+
+
+class FailingGuard(FlaggingGuard):
+    def classify(self, fields: dict[str, str], config: DecisionGuardConfig) -> GuardBatchResult:
+        raise RuntimeError("guard is down")
+
+
+def test_result_tells_whether_the_llm_really_checked_the_text() -> None:
+    """An empty suggestion list means "no errors" only when the LLM actually answered."""
+    clean = "Đề xuất cấp phòng"
+    assert _status(StubProofreader([]), clean) == "ok"
+    assert _status(NullProofreader(), clean) == "disabled"
+    assert _status(StubProofreader([], fail=True), clean) == "failed"
+    assert _status(StubProofreader([]), clean, guard=FailingGuard(set())) == "failed"
+    assert _status(StubProofreader([]), clean, clean, guard=FlaggingGuard({"f1"})) == "partial"
+    assert _status(StubProofreader([]), "") == "ok"

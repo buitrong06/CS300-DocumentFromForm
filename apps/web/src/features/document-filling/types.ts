@@ -4,6 +4,7 @@ import type {
   CorrectionSource,
   CorrectionSuggestion,
   CorrectionSuggestionsResult,
+  ProofreadLLMStatus,
   SensitiveEntityReason,
 } from "../document-validation";
 
@@ -12,6 +13,7 @@ export type {
   CorrectionSource,
   CorrectionSuggestion,
   CorrectionSuggestionsResult,
+  ProofreadLLMStatus,
   SensitiveEntityReason,
 };
 

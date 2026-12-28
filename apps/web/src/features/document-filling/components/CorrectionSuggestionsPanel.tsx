@@ -1,7 +1,13 @@
-import type { TrackedSuggestionItem } from "../types";
+import type { ProofreadLLMStatus, TrackedSuggestionItem } from "../types";
+
+const INCOMPLETE_CHECK_NOTICES: Partial<Record<ProofreadLLMStatus, string>> = {
+  failed: "AI chưa soát được bản nháp này, mới chỉ soát theo quy tắc có sẵn. Hãy thử lại sau.",
+  partial: "AI chưa soát hết các trường. Hãy tự rà soát lại hoặc thử lại sau.",
+};
 
 export function CorrectionSuggestionsPanel({
   items,
+  llmStatus,
   isStale,
   onFocusField,
   onAcceptAllSafe,
@@ -9,6 +15,7 @@ export function CorrectionSuggestionsPanel({
   onDismiss,
 }: {
   items: TrackedSuggestionItem[];
+  llmStatus: ProofreadLLMStatus;
   isStale: boolean;
   onFocusField: (fieldKey: string) => void;
   onAcceptAllSafe: () => void;
@@ -20,6 +27,7 @@ export function CorrectionSuggestionsPanel({
   const sensitivePending = pending.filter((item) => item.is_sensitive_entity);
   const acceptedCount = items.filter((item) => item.status === "accepted").length;
   const rejectedCount = items.filter((item) => item.status === "rejected").length;
+  const incompleteNotice = INCOMPLETE_CHECK_NOTICES[llmStatus];
   const staleCount = items.filter((item) => item.status === "stale").length;
 
   return (
@@ -68,10 +76,18 @@ export function CorrectionSuggestionsPanel({
         </p>
       )}
 
-      {items.length === 0 ? (
-        <p className="doc-suggestions-empty" role="status">
-          Không phát hiện lỗi nhỏ cần đề xuất sửa.
+      {incompleteNotice && (
+        <p className="doc-suggestions-stale" role="status">
+          {incompleteNotice}
         </p>
+      )}
+
+      {items.length === 0 ? (
+        !incompleteNotice && (
+          <p className="doc-suggestions-empty" role="status">
+            Không phát hiện lỗi nhỏ cần đề xuất sửa.
+          </p>
+        )
       ) : (
         <>
           <div className="doc-suggestions-summary" role="status">

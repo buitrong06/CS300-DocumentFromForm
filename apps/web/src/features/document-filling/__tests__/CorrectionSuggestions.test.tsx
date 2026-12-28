@@ -107,6 +107,7 @@ function makeEditor(overrides: Partial<DraftEditor> = {}): DraftEditor {
 
 function makeSuggestionsResponse(
   suggestions: CorrectionSuggestionsResult["suggestions"],
+  llmStatus: CorrectionSuggestionsResult["llm_status"] = "disabled",
 ): CorrectionSuggestionsResult {
   return {
     draft_version: 2,
@@ -114,6 +115,7 @@ function makeSuggestionsResponse(
     model: "none",
     guard_provider: "disabled",
     prompt_version: "1.0.0",
+    llm_status: llmStatus,
     checked_at: "2026-12-28T03:01:00Z",
     suggestions,
     diagnostics: [],
@@ -327,5 +329,19 @@ describe("UC-A08 Review Correction Suggestions in DraftEditorPage", () => {
       },
       { timeout: 2000 },
     );
+  });
+
+  it.each([
+    ["failed", /AI chưa soát được/],
+    ["partial", /AI chưa soát hết/],
+  ] as const)("does not claim the text is clean when the AI check %s", async (status, notice) => {
+    vi.mocked(getDraft).mockResolvedValue(makeEditor());
+    vi.mocked(requestCorrectionSuggestions).mockResolvedValue(makeSuggestionsResponse([], status));
+
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Gợi ý sửa lỗi" }));
+
+    expect(await screen.findByText(notice)).toBeTruthy();
+    expect(screen.queryByText("Không phát hiện lỗi nhỏ cần đề xuất sửa.")).toBeNull();
   });
 });
