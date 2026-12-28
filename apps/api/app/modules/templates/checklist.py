@@ -78,17 +78,33 @@ _UPPERCASE_RE = re.compile(r"(?:viết\s*hoa|in\s*hoa)\s*(?:toàn\s*bộ|hết|t
 _ENDS_DOT_RE = re.compile(r'kết\s*thúc\s*bằng\s*(?:dấu\s*chấm|["“\']?\.["”\']?)', re.IGNORECASE)
 
 _NUM_TOKEN = r"[-+]?\d+(?:[.,]\d+)*"
+_SCALES = {
+    "nghìn": 1_000,
+    "ngàn": 1_000,
+    "triệu": 1_000_000,
+    "tr": 1_000_000,
+    "tỷ": 1_000_000_000,
+    "tỉ": 1_000_000_000,
+}
+_SCALE_WORD = rf"(?:{'|'.join(_SCALES)})\b"
+_AMOUNT = rf"({_NUM_TOKEN})(?![\d.,]*\d)(?:\s*({_SCALE_WORD}))?"
+# "1 tỷ 200 triệu", "5 nghìn tỷ", "2 triệu rưỡi": more than one number or scale word.
+# "10 chữ số", "20 ký tự": the number counts digits or characters, it is not the value.
+_NOT_A_PLAIN_AMOUNT_RE = re.compile(
+    rf"\s*(?:\d|{_SCALE_WORD}|rưỡi|chữ\s*số|số\s*thập\s*phân|decimal|ký\s*tự|ki\s*tu|char)",
+    re.IGNORECASE,
+)
 _NUM_RANGE_RE = re.compile(
-    rf"(?:từ|from)\s+({_NUM_TOKEN})\s*(?:đến|tới|-|–|to)\s+({_NUM_TOKEN})",
+    rf"(?:từ|from)\s+{_AMOUNT}\s*(?:đến|tới|-|–|to)\s+{_AMOUNT}",
     re.IGNORECASE,
 )
 _NUM_MIN_RE = re.compile(
-    rf"(?:tối\s*thiểu|ít\s*nhất|>=|lớn\s*hơn\s*hoặc\s*bằng|at\s*least|min(?:imum)?)\s*({_NUM_TOKEN})",
+    rf"(?:tối\s*thiểu|ít\s*nhất|>=|lớn\s*hơn\s*hoặc\s*bằng|at\s*least|min(?:imum)?)\s*{_AMOUNT}",
     re.IGNORECASE,
 )
 _NUM_MAX_RE = re.compile(
     rf"(?:tối\s*đa|không\s*(?:vượt\s*)?quá|<=|nhỏ\s*hơn\s*hoặc\s*bằng|at\s*most|max(?:imum)?)"
-    rf"\s*({_NUM_TOKEN})",
+    rf"\s*{_AMOUNT}",
     re.IGNORECASE,
 )
 _NON_NEGATIVE_RE = re.compile(r"\b(?:không\s*âm|số\s*không\s*âm)\b", re.IGNORECASE)
@@ -206,6 +222,38 @@ def _parse_vn_number(raw: str) -> int | float | None:
     return int(dec) if dec == dec.to_integral_value() else float(dec)
 
 
+def _parse_amount(number: str, scale: str | None) -> int | float | None:
+    value = _parse_vn_number(number)
+    if value is None or scale is None:
+        return value
+    scaled = Decimal(str(value)) * _SCALES[scale.casefold()]
+    return int(scaled) if scaled == scaled.to_integral_value() else float(scaled)
+
+
+def _extract_amount_bounds(clause: str) -> list[tuple[str, int | float]]:
+    """Read minimum/maximum amounts; an amount that is not fully understood gives no bound."""
+
+    def is_plain(match: re.Match[str]) -> bool:
+        return _NOT_A_PLAIN_AMOUNT_RE.match(clause, match.end()) is None
+
+    rng = _NUM_RANGE_RE.search(clause)
+    if rng is not None:
+        if not is_plain(rng):
+            return []
+        low_number, low_scale, high_number, high_scale = rng.groups()
+        low, high = _parse_amount(low_number, low_scale), _parse_amount(high_number, high_scale)
+        if low_scale is None and high_scale is not None and low is not None and abs(low) < 1_000:
+            low = _parse_amount(low_number, high_scale)  # "từ 1 đến 5 triệu"
+        bounds = [("minimum", low), ("maximum", high)]
+    else:
+        bounds = [
+            (rule_type, _parse_amount(*match.groups()))
+            for rule_type, pattern in (("minimum", _NUM_MIN_RE), ("maximum", _NUM_MAX_RE))
+            if (match := pattern.search(clause)) is not None and is_plain(match)
+        ]
+    return [(rule_type, value) for rule_type, value in bounds if value is not None]
+
+
 def _parse_date_token(raw: str) -> str | None:
     parts = re.split(r"[-/]", raw.strip())
     if len(parts) != 3:
@@ -277,30 +325,10 @@ def _extract_rules_from_clause(field_type: str, clause: str) -> list[AutomaticRu
                 AutomaticRuleItem(rule_type="format", value="ends:.", source_text=clause)
             )
     elif field_type in {"number", "amount_of_money"}:
-        rng = _NUM_RANGE_RE.search(clause)
-        if rng:
-            lo, hi = _parse_vn_number(rng.group(1)), _parse_vn_number(rng.group(2))
-            if lo is not None:
-                found.append(AutomaticRuleItem(rule_type="minimum", value=lo, source_text=clause))
-            if hi is not None:
-                found.append(AutomaticRuleItem(rule_type="maximum", value=hi, source_text=clause))
-        else:
-            mn = _NUM_MIN_RE.search(clause)
-            if mn:
-                lo = _parse_vn_number(mn.group(1))
-                if lo is not None:
-                    found.append(
-                        AutomaticRuleItem(rule_type="minimum", value=lo, source_text=clause)
-                    )
-            elif _NON_NEGATIVE_RE.search(clause):
-                found.append(AutomaticRuleItem(rule_type="minimum", value=0, source_text=clause))
-            mx = _NUM_MAX_RE.search(clause)
-            if mx:
-                hi = _parse_vn_number(mx.group(1))
-                if hi is not None:
-                    found.append(
-                        AutomaticRuleItem(rule_type="maximum", value=hi, source_text=clause)
-                    )
+        for rule_type, amount in _extract_amount_bounds(clause):
+            found.append(AutomaticRuleItem(rule_type=rule_type, value=amount, source_text=clause))
+        if not found and _NON_NEGATIVE_RE.search(clause):
+            found.append(AutomaticRuleItem(rule_type="minimum", value=0, source_text=clause))
         dec = _DECIMAL_PLACES_RE.search(clause)
         if dec:
             found.append(
@@ -324,6 +352,21 @@ def _extract_rules_from_clause(field_type: str, clause: str) -> list[AutomaticRu
             if iso:
                 found.append(AutomaticRuleItem(rule_type="max_date", value=iso, source_text=clause))
     return found
+
+
+def _parts_without_rule(field_type: str, clause: str) -> list[str]:
+    """Return the comma-separated parts of a clause that its automatic rules do not cover."""
+    parts = [part.strip() for part in re.split(r",\s+", clause) if part.strip()]
+    rules_by_part = {part: _extract_rules_from_clause(field_type, part) for part in parts}
+    covered = {(r.rule_type, r.value) for rules in rules_by_part.values() for r in rules}
+    whole = {(r.rule_type, r.value) for r in _extract_rules_from_clause(field_type, clause)}
+    if covered != whole:  # the rule needs the full clause, so the clause cannot be split
+        return []
+    return [
+        part
+        for part, rules in rules_by_part.items()
+        if not rules and not _REQUIRED_ONLY_RE.match(part)
+    ]
 
 
 def _is_display_only_rule(raw: dict[str, Any]) -> bool:
@@ -396,6 +439,7 @@ def propose_field_checklist(
     seen_criteria = {item.criterion.casefold() for item in criteria}
     used_ids = {item.id for item in criteria}
     skipped_required: list[str] = []
+    from_instructions: set[str] = set()
 
     def next_criterion_id(prefix: str) -> str:
         idx = 1
@@ -410,15 +454,20 @@ def propose_field_checklist(
             skipped_required.append(clause)
             continue
         extracted = _extract_rules_from_clause(field.field_type, clause)
-        if extracted:
-            for rule in extracted:
-                rules_by_type.setdefault(rule.rule_type, rule)
-        elif clause.casefold() not in seen_criteria:
-            seen_criteria.add(clause.casefold())
+        for rule in extracted:
+            # The first clause wins, but the current instruction replaces a previously saved rule.
+            if rule.rule_type not in from_instructions:
+                from_instructions.add(rule.rule_type)
+                rules_by_type[rule.rule_type] = rule
+        qualitative = _parts_without_rule(field.field_type, clause) if extracted else [clause]
+        for text in qualitative:
+            if text.casefold() in seen_criteria:
+                continue
+            seen_criteria.add(text.casefold())
             criteria.append(
                 SemanticCriterionItem(
                     id=next_criterion_id("instr"),
-                    criterion=clause,
+                    criterion=text,
                     source="instruction",
                 )
             )

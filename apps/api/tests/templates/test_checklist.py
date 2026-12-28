@@ -425,3 +425,65 @@ def test_date_vn_long_date_display_format_is_hidden_and_preserved_on_save(
         refreshed = db.query(TemplateField).filter_by(template_id=tid, field_key=date_key).one()
         assert {"rule_type": "format", "value": "vn_long_date"} in refreshed.automatic_rules
         assert {"rule_type": "min_date", "value": "2026-01-01"} in refreshed.automatic_rules
+
+
+@pytest.mark.parametrize(
+    ("instruction", "expected"),
+    [
+        ("Không quá 50 triệu đồng", {("maximum", 50_000_000)}),
+        ("Tối đa 1,5 tỷ đồng", {("maximum", 1_500_000_000)}),
+        ("Tối thiểu 500 nghìn đồng", {("minimum", 500_000)}),
+        ("Từ 1 đến 5 triệu", {("minimum", 1_000_000), ("maximum", 5_000_000)}),
+        ("Từ 500.000 đến 2 triệu", {("minimum", 500_000), ("maximum", 2_000_000)}),
+        ("Không quá 50.000.000 đồng", {("maximum", 50_000_000)}),
+        ("Tối đa 2 chữ số thập phân", {("decimal_places", 2)}),
+    ],
+)
+def test_amount_rules_understand_vietnamese_scale_words(
+    instruction: str, expected: set[tuple[str, int]]
+) -> None:
+    proposed = propose_field_checklist(_fake_field("kinh_phi", "amount_of_money", instruction))
+    assert {(r.rule_type, r.value) for r in proposed.automatic_rules} == expected
+    assert proposed.semantic_criteria == []
+
+
+@pytest.mark.parametrize(
+    "instruction",
+    [
+        "Không quá 1 tỷ 200 triệu đồng",
+        "Không quá 5 nghìn tỷ đồng",
+        "Tối đa 2 triệu rưỡi",
+        "Tối đa 10 chữ số",
+    ],
+)
+def test_amounts_that_cannot_be_read_safely_stay_semantic(instruction: str) -> None:
+    """A wrong number blocks Final Export, so an unclear amount must not become a rule."""
+    proposed = propose_field_checklist(_fake_field("kinh_phi", "amount_of_money", instruction))
+    assert proposed.automatic_rules == []
+    assert [c.criterion for c in proposed.semantic_criteria] == [instruction]
+
+
+def test_qualitative_half_of_a_mixed_clause_is_kept() -> None:
+    proposed = propose_field_checklist(
+        _fake_field("noi_dung", "long_text", "Tối đa 200 ký tự, văn phong trang trọng")
+    )
+    assert [(r.rule_type, r.value) for r in proposed.automatic_rules] == [("max_length", 200)]
+    assert [c.criterion for c in proposed.semantic_criteria] == ["văn phong trang trọng"]
+
+
+def test_propose_again_follows_the_changed_instruction() -> None:
+    proposed = propose_field_checklist(
+        _fake_field(
+            "noi_dung",
+            "long_text",
+            "Tối đa 50 ký tự",
+            automatic_rules=[
+                {"rule_type": "max_length", "value": 100},
+                {"rule_type": "min_length", "value": 5},
+            ],
+        )
+    )
+    assert {(r.rule_type, r.value) for r in proposed.automatic_rules} == {
+        ("max_length", 50),
+        ("min_length", 5),
+    }
