@@ -95,6 +95,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install LibreOffice Writer for the PDF preview and export scenarios
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-writer poppler-utils
       - name: API virtualenv
         working-directory: apps/api
         run: |

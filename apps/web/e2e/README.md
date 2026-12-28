@@ -25,6 +25,7 @@ docker run -d --name docfill-e2e-db -e POSTGRES_USER=docfill -e POSTGRES_PASSWOR
 # 2. Once: API virtualenv (apps/api/.venv) and a browser
 (cd ../api && python -m venv .venv && .venv/bin/pip install -e ".[dev]")
 npx playwright install chromium        # or: export PW_CHROMIUM_PATH=/path/to/chrome
+# The PDF scenarios (UC-A09) also need LibreOffice Writer on this machine.
 
 # 3. PDF renderer: the UC-A09 scenarios need real PDFs (or a local LibreOffice, then skip this)
 (cd ../.. && docker compose up -d renderer) && export RENDER_SERVICE_URL=http://127.0.0.1:3100
