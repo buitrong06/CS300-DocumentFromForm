@@ -8,7 +8,11 @@ import { type BrowserContext, chromium, type Page } from "@playwright/test";
  * Imported by playwright.config.ts. With `E2E_COVERAGE=1` every page any scenario opens records
  * its V8 coverage into coverage/system/, for `npm run e2e:coverage`. Without it this does nothing.
  */
-const OUT = path.resolve(import.meta.dirname, "../../coverage/system");
+const OUT = path.resolve(
+  import.meta.dirname,
+  "../..",
+  process.env.E2E_COVERAGE_DIR ?? "coverage/system",
+);
 export const measuring = Boolean(process.env.E2E_COVERAGE);
 
 /** Runs the API command (the part after the Python executable) under coverage.py when measuring. */
