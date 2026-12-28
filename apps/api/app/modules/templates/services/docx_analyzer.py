@@ -37,7 +37,19 @@ UNDERSCORE_RE = re.compile(r"_{3,}")
 # it is the prose ellipsis.
 DOTTED_RE = re.compile(
     r"(?:[.…·]\s*){3,}"
-    r"|(?:(?<=[:：])|(?<=[:：]\s)|(?<=ngày )|(?<=Ngày )|(?<=tháng )|(?<=năm ))…+(?![\w…/])"
+    r"|(?:(?<=[:：])|(?<=[:：]\s)|(?<=ngày )|(?<=Ngày )|(?<=tháng )|(?<=năm )"
+    r"|(?<=Phòng)|(?<=cơ sở)|(?<=\(thứ))…+(?![\w…/])"
+    # "…giờ…phút": the blank comes before its unit.
+    r"|…+(?=\s?(?:giờ|phút)(?!\w))"
+    r"|…+\s?/\s?…+\s?/\s?(?:19|20)\d{2}"
+)
+# Blanks that end the previous label. Narrower than DOTTED_RE: a lone "…" elsewhere
+# stays part of the label, which curated template labels rely on.
+LABEL_BOUNDARY_RE = re.compile(
+    r"(?:[.…·]\s*){3,}"
+    r"|(?:(?<=Phòng)|(?<=cơ sở))…+"
+    r"|…+(?=\s?(?:giờ|phút)(?!\w))"
+    r"|…+\s?/\s?…+\s?/\s?(?:19|20)\d{2}"
 )
 CHECKBOX_RE = re.compile(r"[□☐☑☒▢■□]")
 BOXED_CHARACTER_RE = re.compile(r"☐{6,}")
@@ -1342,6 +1354,9 @@ class DocxAnalyzer:
         return label
 
     def _extract_label_and_hint(self, text: str, start: int) -> tuple[str | None, str | None]:
+        unit = re.match(r"…+\s?(giờ|phút)(?!\w)", text[start:])
+        if unit:
+            return self._normal_label(unit.group(1).capitalize()), None
         prefix = text[:start].rstrip()
         prefix = prefix.rstrip("\t ")
         prefix = re.sub(r"[:：\-–]\s*$", "", prefix)
@@ -1350,9 +1365,13 @@ class DocxAnalyzer:
         # A blank is a boundary: only the nearest label segment belongs to it.
         tail = re.split(r"[\n;\t]", prefix)[-1].strip()
         tail = re.sub(r"(?:[.…·]\s*){2,}$", "", tail).strip()
-        previous_blanks = list(re.finditer(r"(?:[.…·]\s*){3,}|_{3,}", tail))
+        previous_blanks = sorted(
+            [*LABEL_BOUNDARY_RE.finditer(tail), *UNDERSCORE_RE.finditer(tail)],
+            key=lambda m: m.end(),
+        )
         if previous_blanks:
-            tail = tail[previous_blanks[-1].end() :].strip()
+            tail = tail[previous_blanks[-1].end() :].lstrip(" ,/(").strip()
+            tail = re.sub(r"^(?:giờ|phút)\b[\s,]*(?=\S)", "", tail)
         hint: str | None = None
         if ":" in tail or "：" in tail:
             colon_pos = max(tail.rfind(":"), tail.rfind("："))
