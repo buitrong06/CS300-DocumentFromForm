@@ -194,4 +194,35 @@ describe("ChecklistEditor (UC-A04)", () => {
     await screen.findByText("Quy tắc không hợp lệ từ server.");
     expect(onError).toHaveBeenCalledWith("Quy tắc không hợp lệ từ server.");
   });
+
+  it("asks before leaving with unsaved changes, and leaves directly without them", async () => {
+    const onBack = vi.fn();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(
+      <ChecklistEditor
+        templateId={7}
+        disabled={false}
+        onSaved={vi.fn()}
+        onBack={onBack}
+        onNotify={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+    await screen.findByText("Lý do đề xuất");
+    const back = screen.getByRole("button", { name: "← Quay lại cấu hình trường" });
+
+    fireEvent.click(back);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(onBack).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Thêm tiêu chí" }));
+    fireEvent.click(back);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(onBack).toHaveBeenCalledTimes(1);
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(back);
+    expect(onBack).toHaveBeenCalledTimes(2);
+    confirm.mockRestore();
+  });
 });

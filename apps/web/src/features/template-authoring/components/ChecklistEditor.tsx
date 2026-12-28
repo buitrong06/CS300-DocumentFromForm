@@ -194,6 +194,21 @@ export function ChecklistEditor({
     [errorsByField],
   );
 
+  const hasUnsavedChanges = useMemo(
+    () => checklist !== null && JSON.stringify(fields) !== JSON.stringify(checklist.fields),
+    [checklist, fields],
+  );
+
+  function handleBack(): void {
+    if (
+      hasUnsavedChanges &&
+      !window.confirm("Checklist có thay đổi chưa lưu. Rời trang sẽ mất các thay đổi này. Tiếp tục?")
+    ) {
+      return;
+    }
+    onBack();
+  }
+
   function updateField(
     fieldKey: string,
     updater: (field: FieldChecklistState) => FieldChecklistState,
@@ -330,7 +345,7 @@ export function ChecklistEditor({
           </p>
         </div>
         <div className="doc-actions">
-          <button type="button" className="doc-secondary" onClick={onBack}>
+          <button type="button" className="doc-secondary" onClick={handleBack}>
             ← Quay lại cấu hình trường
           </button>
           {!disabled && fields.length > 0 && (
