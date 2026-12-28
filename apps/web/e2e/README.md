@@ -6,7 +6,9 @@ Drives the real UI → API → PostgreSQL. Each scenario title starts with its u
 | :--- | :--- |
 | `preset-import.e2e.ts` | UC-A01 |
 | `group-a-c-forms.e2e.ts` | UC-A02, UC-A03, UC-A05, UC-A06, UC-A09, UC-C01, UC-C02, UC-C03 |
+| `checklist.e2e.ts` | UC-A04 |
 | `content-check.e2e.ts` | UC-A07 |
+| `correction-suggestions.e2e.ts` | UC-A08 |
 | `group-b-tasks.e2e.ts` | UC-B01, UC-B02, UC-B03, UC-B04, UC-B07, UC-B08 |
 | `submission-review.e2e.ts` | UC-B05 |
 | `apply-inbox.e2e.ts` | UC-B06, Inbox, scoped Subtask Submit |

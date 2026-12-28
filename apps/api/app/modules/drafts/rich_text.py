@@ -160,3 +160,56 @@ def rich_text_to_word_runs(document: RichTextDocument) -> list[RichTextRun]:
 
 def rich_text_to_plain_text(document: RichTextDocument) -> str:
     return "\n".join("".join(run.text for run in line) for line in document.lines)
+
+
+def _paragraph_raw_text(block: dict[str, Any]) -> str:
+    nodes = block.get("content", [])
+    if not isinstance(nodes, list):
+        return ""
+    return "".join(
+        node["text"]
+        for node in nodes
+        if isinstance(node, dict)
+        and node.get("type") == "text"
+        and isinstance(node.get("text"), str)
+    )
+
+
+def extract_editable_text(field_type: str, value: Any) -> str:
+    """Return editable text whose character offsets match plain strings and Tiptap JSON nodes 1:1.
+
+    Unlike ``rich_text_to_plain_text``, list items omit synthetic ``"• "`` / ``"1. "`` prefixes so
+    proofreading offsets splice directly into Tiptap ``text`` nodes without corrupting lists.
+    """
+    text = value if isinstance(value, str) else "" if value is None else str(value)
+    if field_type != "long_text":
+        return text
+    # Validate structural integrity first.
+    validate_rich_text(text)
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return text
+    if not isinstance(parsed, dict) or parsed.get("type") != "doc":
+        return text
+    blocks = parsed.get("content", [])
+    if not isinstance(blocks, list):
+        return ""
+    lines: list[str] = []
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        block_type = block.get("type")
+        if block_type == "paragraph":
+            lines.append(_paragraph_raw_text(block))
+        elif block_type in {"bulletList", "orderedList"}:
+            items = block.get("content", [])
+            if not isinstance(items, list):
+                continue
+            for item in items:
+                if not isinstance(item, dict) or item.get("type") != "listItem":
+                    continue
+                paragraphs = item.get("content", [])
+                if isinstance(paragraphs, list) and paragraphs and isinstance(paragraphs[0], dict):
+                    lines.append(_paragraph_raw_text(paragraphs[0]))
+    return "\n".join(lines)

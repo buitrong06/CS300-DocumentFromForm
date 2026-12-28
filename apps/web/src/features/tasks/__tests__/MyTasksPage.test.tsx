@@ -166,6 +166,22 @@ describe("My Tasks: delegated by me", () => {
     expect(titles()).toHaveLength(3);
   });
 
+  it("includes Tasks of Workspaces beyond the first page", async () => {
+    vi.mocked(listWorkspaces).mockImplementation(async (cursor) =>
+      cursor === null
+        ? { items: [{ id: 7 }] as WorkspaceView[], next_cursor: "page-2" }
+        : { items: [{ id: 8 }] as WorkspaceView[], next_cursor: null },
+    );
+    vi.mocked(listWorkspaceTasks).mockImplementation(async (workspaceId) => ({
+      items: workspaceId === 8 ? [task(4, "Việc ở không gian mới nhất")] : [],
+      next_cursor: null,
+    }));
+
+    await openPage("?view=delegated");
+
+    expect(titles()).toEqual(["Việc ở không gian mới nhất"]);
+  });
+
   it("still lists the other Workspaces when one cannot be loaded", async () => {
     vi.mocked(listWorkspaceTasks).mockImplementation(async (workspaceId) => {
       if (workspaceId === 7) throw new Error("Máy chủ bận.");

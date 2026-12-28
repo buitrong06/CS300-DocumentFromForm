@@ -1,5 +1,6 @@
 import { apiDownload, apiJson, apiVoid } from "../../shared/api/http";
 import type {
+  CorrectionSuggestionsResult,
   DraftEditor,
   DraftSaveRequest,
   DraftSummary,
@@ -79,6 +80,17 @@ export async function runSemanticCheck(
   options: { field_keys?: string[]; force?: boolean } = {},
 ): Promise<SemanticCheckResult> {
   return apiJson<SemanticCheckResult>(`/api/drafts/${draftId}/semantic-check`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(options),
+  });
+}
+
+export async function requestCorrectionSuggestions(
+  draftId: number,
+  options: { field_keys?: string[] } = {},
+): Promise<CorrectionSuggestionsResult> {
+  return apiJson<CorrectionSuggestionsResult>(`/api/drafts/${draftId}/correction-suggestions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(options),

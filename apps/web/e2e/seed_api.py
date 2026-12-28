@@ -61,12 +61,47 @@ class FakeOllama(BaseHTTPRequestHandler):
         if any("dịch vụ gặp sự cố" in item["value"] for item in items):
             self.send_error(503)
             return
-        content = json.dumps({"assessments": [self.assess(item) for item in items]})
+        props = prompt.get("format", {}).get("properties", {})
+        if "suggestions" in props:
+            content = json.dumps({"suggestions": self.proofread(items)})
+        else:
+            content = json.dumps({"assessments": [self.assess(item) for item in items]})
         body = json.dumps({"message": {"content": content}}).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    @staticmethod
+    def proofread(items: list[dict[str, str]]) -> list[dict[str, object]]:
+        suggestions: list[dict[str, object]] = []
+        for item in items:
+            value = item.get("value", "")
+            if "hội thao" in value:
+                suggestions.append(
+                    {
+                        "field_key": item["field_key"],
+                        "category": "spelling",
+                        "original_text": "hội thao",
+                        "suggested_text": "hội thảo",
+                        "reason": "Sửa dấu thanh chính tả: “hội thảo”.",
+                        "is_sensitive_entity": False,
+                        "confidence": 0.92,
+                    }
+                )
+            if "câu cần viết lại hoàn toàn" in value:
+                suggestions.append(
+                    {
+                        "field_key": item["field_key"],
+                        "category": "terminology",
+                        "original_text": "câu cần viết lại hoàn toàn",
+                        "suggested_text": "nội dung đã được diễn đạt theo hướng hoàn toàn khác biệt",
+                        "reason": "Thử diễn đạt lại câu (phải bị chặn).",
+                        "is_sensitive_entity": False,
+                        "confidence": 0.95,
+                    }
+                )
+        return suggestions
 
     @staticmethod
     def assess(item: dict[str, str]) -> dict[str, object]:
