@@ -7,6 +7,10 @@ import json
 import os
 import shutil
 import sys
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -14,6 +18,7 @@ from typing import Any
 import pytest
 
 from tools.testing_agent import __main__ as agent_main
+from tools.testing_agent import runner as agent_runner
 from tools.testing_agent.context import (
     ManualMutant,
     PlannedCase,
@@ -976,3 +981,208 @@ def test_report_lists_the_tests_that_really_ran(
     assert "| `test_unannounced` | – |" in text
     # normal, boundary, error, then all tests that ran
     assert "| **Nhận** | 0 | 1 | 1 | 3 | 1/1 |" in text
+
+
+class PlanHookLLM(FakeLLM):
+    """Runs `on_plan(target name)` inside the planning call of each target."""
+
+    def __init__(self, on_plan: Callable[[str], None]) -> None:
+        super().__init__([_spec_case("test_exact_equal_not_overdue")], "code")
+        self._on_plan = on_plan
+
+    def plan_cases(self, ctx: TargetContext) -> list[PlannedCase]:
+        self._on_plan(ctx.target.name)
+        return super().plan_cases(ctx)
+
+
+def _three_targets_with_passing_gates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, list[Target]]:
+    repo, target = _make_mini_repo(tmp_path)
+    monkeypatch.setattr(
+        agent_main,
+        "run_checks",
+        lambda *_a, **_k: CheckResult(
+            ok=True, stage="all", output="", test_statuses={"test_exact_equal_not_overdue": "passed"}
+        ),
+    )
+    monkeypatch.setattr(
+        agent_main, "run_target_mutations", lambda *_a, **_k: MutationReport(1, 1, (), (), ())
+    )
+    return repo, [
+        replace(target, name=name, output_path=f"apps/api/tests/unit_agent/test_{name}.py")
+        for name in ("first", "second", "third")
+    ]
+
+
+def test_targets_run_at_the_same_time_and_stay_in_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, targets = _three_targets_with_passing_gates(tmp_path, monkeypatch)
+    all_started = threading.Barrier(3, timeout=10)  # breaks unless all three overlap
+    delays = {"first": 0.3, "second": 0.1, "third": 0.0}
+
+    def on_plan(name: str) -> None:
+        all_started.wait()
+        time.sleep(delays[name])  # the first target finishes last
+
+    llm = PlanHookLLM(on_plan)
+    exit_code, results, (report, _) = agent_main.run_all(
+        repo, targets, llm, python_exe=sys.executable, report_filename="jobs.md", jobs=3
+    )
+    assert exit_code == 0, [r.final_error for r in results]
+    assert [r.target.name for r in results] == ["first", "second", "third"]
+    assert [r.llm_calls for r in results] == [2, 2, 2]  # not the calls of the other targets
+    assert llm.usage.calls == 6
+    assert llm.usage.total_tokens == 3 * 450
+    text = report.read_text(encoding="utf-8")
+    assert text.index("`first`") < text.index("`second`") < text.index("`third`")
+    assert all((repo / t.output_path).is_file() for t in targets)
+
+
+def test_env_error_stops_waiting_targets_and_keeps_finished_ones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, targets = _three_targets_with_passing_gates(tmp_path, monkeypatch)
+    planned: list[str] = []
+    second_failed = threading.Event()
+
+    def on_plan(name: str) -> None:
+        planned.append(name)
+        if name == "second":
+            second_failed.set()
+            raise EnvError("Gemini quota exhausted")
+        assert second_failed.wait(10)
+        time.sleep(0.2)
+
+    exit_code, results, _ = agent_main.run_all(
+        repo, targets, PlanHookLLM(on_plan), python_exe=sys.executable, report_filename="env.md", jobs=2
+    )
+    assert exit_code == 2
+    assert [(r.target.name, r.outcome) for r in results] == [("first", "accepted"), ("second", "env_error")]
+    assert sorted(planned) == ["first", "second"]
+
+
+def test_job_count_is_capped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(os, "cpu_count", lambda: 16)
+    assert agent_main.effective_jobs(3) == 3
+    assert agent_main.effective_jobs(50) == agent_main.MAX_JOBS
+    monkeypatch.setattr(os, "cpu_count", lambda: 4)
+    assert agent_main.effective_jobs(3) == 1  # each target can use three processes at once
+    monkeypatch.setattr(os, "cpu_count", lambda: None)
+    assert agent_main.effective_jobs(3) == 1
+    with pytest.raises(SystemExit):
+        agent_main.main(["--jobs", "0"])
+
+
+def test_each_thread_gets_its_own_gemini_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    # genai.Client builds `interactions` lazily without a lock, so threads must not share one.
+    fake_genai = SimpleNamespace(Client=lambda **_k: SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "google.genai", fake_genai)
+    client = GeminiAgentClient(api_key="test")
+    seen: list[object] = []
+    thread = threading.Thread(target=lambda: seen.append(client._get_client()))
+    thread.start()
+    thread.join()
+    assert client._get_client() is client._get_client()
+    assert client._get_client() is not seen[0]
+
+
+@pytest.mark.parametrize("kind", ["backend", "frontend"])
+def test_checks_of_one_target_run_together_in_a_fixed_report_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    repo, target = _make_mini_repo(tmp_path)
+    if kind == "frontend":
+        target = replace(target, kind="frontend", output_path="apps/web/src/x.test.tsx")
+    order = ["pytest", "ruff", "mypy"] if kind == "backend" else ["vitest", "eslint", "tsc"]
+    together = threading.Barrier(3, timeout=10)
+    fixed = threading.Event()
+
+    def fake_cmd(cmd: list[str], *_args: object, **_kwargs: object) -> tuple[int, str, bool]:
+        if "--fix" in cmd:
+            fixed.set()
+            return 0, "", False
+        assert fixed.is_set()  # nothing may read the file while the autofix changes it
+        together.wait()
+        tool = next(name for name in order if name in cmd)
+        time.sleep(0.05 * (3 - order.index(tool)))  # the first in the report finishes last
+        return 1, f"{tool} failed", False
+
+    monkeypatch.setattr(agent_runner, "_run_cmd", fake_cmd)
+    monkeypatch.setattr(agent_runner, "_node_bin", lambda _dir, name: name)
+    result = run_checks(target, repo, "x = 1\n", python_exe="python")
+    assert [result.output.index(f"[{name}]") for name in order] == sorted(
+        result.output.index(f"[{name}]") for name in order
+    )
+    assert result.stage == order[0]
+
+
+def test_mutant_run_stops_early_but_only_a_failed_body_kills(tmp_path: Path) -> None:
+    repo, target = _make_mini_repo(tmp_path)
+    (repo / "apps/api/pyproject.toml").write_text(
+        '[tool.pytest.ini_options]\npythonpath = ["."]\n', encoding="utf-8"
+    )
+    log = tmp_path / "ran.txt"
+    header = (
+        "import pytest\nfrom app.sample import is_late\n\n"
+        f"def note(name):\n    with open({str(log)!r}, 'a') as f:\n        f.write(name + '\\n')\n\n"
+        "@pytest.fixture\ndef needs_original():\n    if is_late(5, 5):\n        raise RuntimeError('setup')\n\n"
+    )
+    first = "def test_first():\n    note('first')\n    assert is_late(5, 5) is False\n\n"
+    second = "def test_second():\n    note('second')\n    assert is_late(5, 5) is False\n\n"
+    setup_error = "def test_setup_error(needs_original):\n    note('setup')\n\n"
+    test_file = repo / target.output_path
+    test_file.parent.mkdir(parents=True, exist_ok=True)
+
+    def kill_reason(code: str) -> tuple[bool, str]:
+        test_file.write_text(header + code, encoding="utf-8")
+        outcome = run_target_mutations(target, repo, python_exe=resolve_python(REPO_ROOT)).outcomes[0]
+        return outcome.killed, outcome.reason
+
+    assert kill_reason(first + second) == (True, "killed by test_first")
+    assert log.read_text(encoding="utf-8").split() == ["first"]
+    # An error in a fixture comes first, but a later test body does fail: still killed.
+    assert kill_reason(setup_error + second) == (True, "killed by test_second")
+    # Only a fixture error: never counted as killed.
+    assert kill_reason(setup_error)[0] is False
+
+
+def test_vitest_caches_stay_inside_the_temp_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # node_modules is a link to the real folder, so its default caches are shared by all targets.
+    commands: list[list[str]] = []
+
+    def fake_cmd(cmd: list[str], *_args: object, **_kwargs: object) -> tuple[int, str, bool]:
+        commands.append(cmd)
+        return 0, "", False
+
+    monkeypatch.setattr(agent_runner, "_run_cmd", fake_cmd)
+    monkeypatch.setattr(agent_runner, "_node_bin", lambda _dir, name: name)
+    _run_vitest_single(tmp_path, "src/x.test.ts", {}, 60)
+    assert "--cache=false" in commands[0]
+    assert f"--fsModuleCachePath={tmp_path / '.vitest-cache'}" in commands[0]
+
+
+def test_report_shows_where_the_time_of_each_target_went(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, targets = _three_targets_with_passing_gates(tmp_path, monkeypatch)
+    answers = {"cases": [{"test_name": "test_x", "category": "normal", "source": "inferred_from_code"}], "code": "x"}
+
+    def create(**kwargs: Any) -> SimpleNamespace:
+        time.sleep(0.6 if "Target: first " in kwargs["input"] else 0.0)  # only its planning call waits
+        return SimpleNamespace(output_text=json.dumps(answers), usage=None)
+
+    client = GeminiAgentClient(
+        api_key="test", client=SimpleNamespace(interactions=SimpleNamespace(create=create))
+    )
+    _, results, (report, _) = agent_main.run_all(
+        repo, targets, client, python_exe=sys.executable, report_filename="time.md", jobs=3
+    )
+    assert 0.6 <= results[0].model_seconds <= results[0].duration_seconds
+    assert results[1].model_seconds < 0.5  # waiting time of another target is not counted
+    text = report.read_text(encoding="utf-8")
+    assert "- **Từng target:**" in text
+    assert "`first`: 1s, chờ model 1s, 2 lượt gọi, 0 lượt sửa" in text

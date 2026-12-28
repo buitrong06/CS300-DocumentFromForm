@@ -45,6 +45,7 @@ class TargetResult:
     repairs_used: int = 0
     llm_calls: int = 0
     duration_seconds: float = 0.0
+    model_seconds: float = 0.0
     final_stage: str = ""
     final_error: str = ""
     generated_code: str = ""
@@ -183,6 +184,12 @@ def render_markdown(results: list[TargetResult], meta: RunMetadata) -> str:
             f"- **Chế độ đặc tả:** {'có đặc tả' if meta.include_specs else 'không kèm đặc tả (`--no-spec`)'}",
             f"- **Token:** input={meta.input_tokens}, output={meta.output_tokens}, total={meta.total_tokens}",
             f"- **Thời gian:** {meta.duration_seconds:.2f}s",
+            "- **Từng target:**",
+            *(
+                f"  - `{r.target.name}`: {r.duration_seconds:.0f}s, chờ model {r.model_seconds:.0f}s, "
+                f"{r.llm_calls} lượt gọi, {r.repairs_used} lượt sửa"
+                for r in results
+            ),
             f"- **Commit:** `{meta.commit_sha}`",
             "",
         ]

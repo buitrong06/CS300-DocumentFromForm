@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from tools.testing_agent.context import (
@@ -33,10 +36,14 @@ from tools.testing_agent.runner import (
     resolve_python,
     run_checks,
     run_target_mutations,
+    save_accepted_test,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MAX_REPAIRS = 4
+DEFAULT_JOBS = 3
+# More targets at once would run into the Gemini request limit.
+MAX_JOBS = 4
 
 
 def _format_survived_mutants(report: MutationReport) -> str:
@@ -95,6 +102,11 @@ def _update_case_flip_tracking(
             case.flipped_fail_to_pass = True
 
 
+def effective_jobs(requested: int) -> int:
+    """Each target can run tests, lint and typecheck at once, so allow one target per 3 CPUs."""
+    return max(1, min(requested, MAX_JOBS, (os.cpu_count() or 1) // 3))
+
+
 def _add_new_cases(cases: list[PlannedCase], extra_cases: list[PlannedCase]) -> None:
     known = {c.test_name for c in cases}
     for extra in extra_cases:
@@ -113,7 +125,8 @@ def run_target(
     dry_run: bool = False,
 ) -> TargetResult:
     started = time.monotonic()
-    calls_before = llm.usage.calls
+    calls_before = llm.usage.calls_in_this_thread
+    wait_before = llm.usage.seconds_in_this_thread
     ctx = build_target_context(repo_root, target, include_specs=include_specs)
 
     # Call 1: spec-first case list (no function body).
@@ -159,9 +172,7 @@ def run_target(
                     last_mutants = run_target_mutations(target, temp_root, python_exe=python_exe)
                     if last_mutants.all_killed:
                         if not dry_run:
-                            dest = repo_root / target.output_path
-                            dest.parent.mkdir(parents=True, exist_ok=True)
-                            dest.write_text(code, encoding="utf-8")
+                            save_accepted_test(repo_root / target.output_path, code)
                         return TargetResult(
                             target=target,
                             outcome="accepted",
@@ -169,8 +180,9 @@ def run_target(
                             cases=cases,
                             mutation_report=last_mutants,
                             repairs_used=repairs_used,
-                            llm_calls=llm.usage.calls - calls_before,
+                            llm_calls=llm.usage.calls_in_this_thread - calls_before,
                             duration_seconds=time.monotonic() - started,
+                            model_seconds=llm.usage.seconds_in_this_thread - wait_before,
                             final_stage="mutant_gate",
                             generated_code=code,
                         )
@@ -238,8 +250,9 @@ def run_target(
         cases=cases,
         mutation_report=last_mutants,
         repairs_used=repairs_used,
-        llm_calls=llm.usage.calls - calls_before,
+        llm_calls=llm.usage.calls_in_this_thread - calls_before,
         duration_seconds=time.monotonic() - started,
+        model_seconds=llm.usage.seconds_in_this_thread - wait_before,
         final_stage=last_check.stage if last_mutants is None else "mutant_gate",
         final_error=last_check.output if last_mutants is None else _format_survived_mutants(last_mutants),
         generated_code=code,
@@ -256,14 +269,16 @@ def run_all(
     include_specs: bool = True,
     dry_run: bool = False,
     report_filename: str | None = None,
+    jobs: int = 1,
 ) -> tuple[int, list[TargetResult], tuple[Path, Path]]:
     started = time.monotonic()
-    results: list[TargetResult] = []
-    saw_env_error = False
+    env_failed = threading.Event()
 
-    for target in targets:
+    def run_one(target: Target) -> TargetResult | None:
+        if env_failed.is_set():
+            return None  # a missing tool or used-up quota would fail this target as well
         try:
-            res = run_target(
+            return run_target(
                 repo_root,
                 target,
                 llm,
@@ -271,27 +286,24 @@ def run_all(
                 include_specs=include_specs,
                 dry_run=dry_run,
             )
-            results.append(res)
         except EnvError as exc:
-            saw_env_error = True
-            results.append(
-                TargetResult(
-                    target=target,
-                    outcome="env_error",
-                    final_stage="env",
-                    final_error=str(exc),
-                )
+            env_failed.set()
+            return TargetResult(
+                target=target,
+                outcome="env_error",
+                final_stage="env",
+                final_error=str(exc),
             )
-            break
         except Exception as exc:  # noqa: BLE001 - one unusable model answer must not lose the other targets
-            results.append(
-                TargetResult(
-                    target=target,
-                    outcome="generation_failed",
-                    final_stage="agent_error",
-                    final_error=f"{type(exc).__name__}: {exc}",
-                )
+            return TargetResult(
+                target=target,
+                outcome="generation_failed",
+                final_stage="agent_error",
+                final_error=f"{type(exc).__name__}: {exc}",
             )
+
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        results = [res for res in pool.map(run_one, targets) if res is not None]
 
     meta = RunMetadata(
         model=llm.model,
@@ -304,7 +316,7 @@ def run_all(
     )
     report_paths = write_reports(repo_root, results, meta, filename=report_filename)
 
-    if saw_env_error:
+    if env_failed.is_set():
         exit_code = 2
     elif all(r.outcome == "accepted" for r in results) and len(results) == len(targets):
         exit_code = 0
@@ -337,7 +349,16 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Run all gates without writing accepted tests into the repository.",
     )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=DEFAULT_JOBS,
+        help=f"Targets to run at the same time (default {DEFAULT_JOBS}, at most {MAX_JOBS} "
+        "and one per 3 CPUs).",
+    )
     args = parser.parse_args(argv)
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
 
     targets_path = (REPO_ROOT / args.targets_file).resolve()
     targets = load_targets(targets_path, REPO_ROOT)
@@ -358,6 +379,7 @@ def main(argv: list[str] | None = None) -> int:
         python_exe=python_exe,
         include_specs=not args.no_spec,
         dry_run=args.dry_run,
+        jobs=effective_jobs(args.jobs),
     )
     for r in results:
         print(f"[{r.outcome}] {r.target.name} (calls={r.llm_calls}, repairs={r.repairs_used})")

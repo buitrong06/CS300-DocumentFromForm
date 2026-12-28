@@ -5,8 +5,9 @@ from __future__ import annotations
 import importlib
 import os
 import re
+import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -51,12 +52,29 @@ class UsageStats:
     output_tokens: int = 0
     total_tokens: int = 0
     calls: int = 0
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
+    _per_thread: threading.local = field(default_factory=threading.local, repr=False, compare=False)
 
     def add(self, input_tokens: int, output_tokens: int, total_tokens: int) -> None:
-        self.input_tokens += input_tokens
-        self.output_tokens += output_tokens
-        self.total_tokens += total_tokens or (input_tokens + output_tokens)
-        self.calls += 1
+        with self._lock:
+            self.input_tokens += input_tokens
+            self.output_tokens += output_tokens
+            self.total_tokens += total_tokens or (input_tokens + output_tokens)
+            self.calls += 1
+        self._per_thread.calls = self.calls_in_this_thread + 1
+
+    @property
+    def calls_in_this_thread(self) -> int:
+        """A target runs in one thread, so this counts its calls without those of other targets."""
+        return int(getattr(self._per_thread, "calls", 0))
+
+    def add_wait(self, seconds: float) -> None:
+        self._per_thread.seconds = self.seconds_in_this_thread + seconds
+
+    @property
+    def seconds_in_this_thread(self) -> float:
+        """Time spent waiting for the model, retries included."""
+        return float(getattr(self._per_thread, "seconds", 0.0))
 
 
 class AgentLLM(Protocol):
@@ -211,11 +229,16 @@ class GeminiAgentClient:
         self._max_retries = max_retries
         self._backoff_seconds = backoff_seconds
         self._client = client
+        self._per_thread = threading.local()
         self.usage = UsageStats()
 
     def _get_client(self) -> Any:
         if self._client is not None:
             return self._client
+        # genai.Client creates parts of itself lazily without a lock: use one per thread.
+        own = getattr(self._per_thread, "client", None)
+        if own is not None:
+            return own
         if not self._api_key:
             raise EnvError("GEMINI_API_KEY is not set.")
         try:
@@ -225,10 +248,23 @@ class GeminiAgentClient:
                 "google-genai is not installed. Run: pip install -e 'apps/api[llm]'"
             ) from exc
         timeout_ms = max(1_000, int(self._timeout_seconds * 1000))
-        self._client = genai.Client(api_key=self._api_key, http_options={"timeout": timeout_ms})
-        return self._client
+        own = genai.Client(api_key=self._api_key, http_options={"timeout": timeout_ms})
+        self._per_thread.client = own
+        return own
 
     def _call_structured(
+        self,
+        system_instruction: str,
+        user_prompt: str,
+        schema_cls: type[BaseModel],
+    ) -> Any:
+        started = time.monotonic()
+        try:
+            return self._call_with_retries(system_instruction, user_prompt, schema_cls)
+        finally:
+            self.usage.add_wait(time.monotonic() - started)
+
+    def _call_with_retries(
         self,
         system_instruction: str,
         user_prompt: str,

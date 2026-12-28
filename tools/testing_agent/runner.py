@@ -10,7 +10,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,6 +42,10 @@ _FORBIDDEN_TS_PATTERNS = (
 _PYTEST_RESULT_RE = re.compile(
     r"^(PASSED|FAILED|ERROR)\s+([^\s]+?::([^\s\[]+)(?:\[[^\]]+\])?)(.*)", re.MULTILINE
 )
+
+
+# Copying the repository must not overlap with another target saving its accepted test there.
+_REPO_FILES_LOCK = threading.Lock()
 
 
 class EnvError(RuntimeError):
@@ -140,34 +146,41 @@ def prepare_temp_workspace(repo_root: Path, kind: TargetKind) -> Iterator[Path]:
     temp_root = Path(tempfile.mkdtemp(prefix="testing_agent_"))
     links_to_remove: list[Path] = []
     try:
-        if kind == "backend":
-            api_src = repo_root / "apps" / "api"
-            api_dst = temp_root / "apps" / "api"
-            api_dst.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(
-                api_src / "app",
-                api_dst / "app",
-                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-            )
-            shutil.copy2(api_src / "pyproject.toml", api_dst / "pyproject.toml")
-            (api_dst / "tests" / "unit_agent").mkdir(parents=True, exist_ok=True)
-        else:
-            web_src = repo_root / "apps" / "web"
-            web_dst = temp_root / "apps" / "web"
-            web_dst.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(web_src / "src", web_dst / "src")
-            for cfg in web_src.iterdir():
-                if cfg.is_file() and cfg.name != ".env":
-                    shutil.copy2(cfg, web_dst / cfg.name)
-            nm_src = _find_node_modules(repo_root)
-            nm_dst = web_dst / "node_modules"
-            _create_dir_link(nm_dst, nm_src)
-            links_to_remove.append(nm_dst)
+        with _REPO_FILES_LOCK:
+            if kind == "backend":
+                api_src = repo_root / "apps" / "api"
+                api_dst = temp_root / "apps" / "api"
+                api_dst.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(
+                    api_src / "app",
+                    api_dst / "app",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+                )
+                shutil.copy2(api_src / "pyproject.toml", api_dst / "pyproject.toml")
+                (api_dst / "tests" / "unit_agent").mkdir(parents=True, exist_ok=True)
+            else:
+                web_src = repo_root / "apps" / "web"
+                web_dst = temp_root / "apps" / "web"
+                web_dst.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(web_src / "src", web_dst / "src")
+                for cfg in web_src.iterdir():
+                    if cfg.is_file() and cfg.name != ".env":
+                        shutil.copy2(cfg, web_dst / cfg.name)
+                nm_src = _find_node_modules(repo_root)
+                nm_dst = web_dst / "node_modules"
+                _create_dir_link(nm_dst, nm_src)
+                links_to_remove.append(nm_dst)
         yield temp_root
     finally:
         for link in links_to_remove:
             remove_link_safely(link)
         shutil.rmtree(temp_root, ignore_errors=True)
+
+
+def save_accepted_test(dest: Path, code: str) -> None:
+    with _REPO_FILES_LOCK:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(code, encoding="utf-8")
 
 
 def _uses_tmp_path(node: ast.AST) -> bool:
@@ -376,9 +389,12 @@ def _run_pytest_single(
     rel_test_in_api: str,
     env: dict[str, str],
     timeout: int,
+    *,
+    stop_at_first: bool = False,
 ) -> CheckResult:
+    cmd = [python_exe, "-m", "pytest", rel_test_in_api, "-q", "--tb=short", "-rA"]
     rc, out, timed_out = _run_cmd(
-        [python_exe, "-m", "pytest", rel_test_in_api, "-q", "--tb=short", "-rA"],
+        [*cmd, "-x"] if stop_at_first else cmd,
         cwd=api_dir,
         env=env,
         timeout=timeout,
@@ -435,6 +451,8 @@ def _run_vitest_single(
     rel_test_in_web: str,
     env: dict[str, str],
     timeout: int,
+    *,
+    stop_at_first: bool = False,
 ) -> CheckResult:
     vitest_bin = _node_bin(web_dir, "vitest")
     # Vitest 5 writes the JSON report to a file instead of stdout, so name that file explicitly
@@ -449,6 +467,10 @@ def _run_vitest_single(
             "--reporter=default",
             "--reporter=json",
             f"--outputFile.json={report_path}",
+            # node_modules is a link to the real folder: keep caches out of it.
+            "--cache=false",
+            f"--fsModuleCachePath={web_dir / '.vitest-cache'}",
+            *(["--bail=1"] if stop_at_first else []),
         ],
         cwd=web_dir,
         env=env,
@@ -477,7 +499,7 @@ def run_checks(
     python_exe: str,
     timeout: int = 90,
 ) -> CheckResult:
-    """Run the safety guard, then tests, lint and typecheck together in temp_root."""
+    """Run the safety guard, then tests, lint and typecheck at the same time in temp_root."""
     violations = check_test_safety(test_code, target.kind)
     if violations:
         return CheckResult(ok=False, stage="safety", output="\n".join(violations))
@@ -497,21 +519,25 @@ def run_checks(
         rel_test = Path(target.output_path).relative_to(Path("apps/api")).as_posix()
         ruff = [python_exe, "-m", "ruff", "check"]
         _run_cmd([*ruff, "--fix", "--quiet", rel_test], api_dir, env, timeout)
-        test_res = _run_pytest_single(python_exe, api_dir, rel_test, env, timeout)
-        others = [
-            run_stage("ruff", [*ruff, rel_test], api_dir),
-            run_stage("mypy", [python_exe, "-m", "mypy", "--strict", rel_test], api_dir),
+        jobs = [
+            lambda: _run_pytest_single(python_exe, api_dir, rel_test, env, timeout),
+            lambda: run_stage("ruff", [*ruff, rel_test], api_dir),
+            lambda: run_stage("mypy", [python_exe, "-m", "mypy", "--strict", rel_test], api_dir),
         ]
     else:
         web_dir = temp_root / "apps" / "web"
         rel_test = Path(target.output_path).relative_to(Path("apps/web")).as_posix()
         eslint = [_node_bin(web_dir, "eslint"), "--max-warnings", "0"]
+        tsc = [_node_bin(web_dir, "tsc"), "--noEmit", "--pretty", "false"]
         _run_cmd([*eslint, "--fix", rel_test], web_dir, env, timeout)
-        test_res = _run_vitest_single(web_dir, rel_test, env, timeout)
-        others = [
-            run_stage("eslint", [*eslint, rel_test], web_dir),
-            run_stage("tsc", [_node_bin(web_dir, "tsc"), "--noEmit", "--pretty", "false"], web_dir),
+        jobs = [
+            lambda: _run_vitest_single(web_dir, rel_test, env, timeout),
+            lambda: run_stage("eslint", [*eslint, rel_test], web_dir),
+            lambda: run_stage("tsc", tsc, web_dir),
         ]
+    # Nothing edits the file from here on. Results keep the order of `jobs`, not of finishing.
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        test_res, *others = [future.result() for future in [pool.submit(job) for job in jobs]]
     return _combine_checks(test_res, others, test_path.read_text(encoding="utf-8"))
 
 
@@ -544,7 +570,12 @@ def run_target_mutations(
         rel_test = Path(target.output_path).relative_to(Path("apps/api")).as_posix()
 
         def _exec_py(_root: Path) -> tuple[bool, str]:
-            res = _run_pytest_single(python_exe, api_dir, rel_test, env, timeout)
+            res = _run_pytest_single(
+                python_exe, api_dir, rel_test, env, timeout, stop_at_first=True
+            )
+            if "error" in res.test_statuses.values() and not res.timed_out:
+                # A fixture error stopped the run, but a later test body may still fail.
+                res = _run_pytest_single(python_exe, api_dir, rel_test, env, timeout)
             if res.timed_out:
                 return False, "timeout (not counted as killed)"
             # Collection/import errors yield 0 executed tests; require at least one FAILED test.
@@ -561,7 +592,7 @@ def run_target_mutations(
     rel_test = Path(target.output_path).relative_to(Path("apps/web")).as_posix()
 
     def _exec_ts(_root: Path) -> tuple[bool, str]:
-        res = _run_vitest_single(web_dir, rel_test, env, timeout)
+        res = _run_vitest_single(web_dir, rel_test, env, timeout, stop_at_first=True)
         if res.timed_out:
             return False, "timeout (not counted as killed)"
         failed_body = [name for name, st in res.test_statuses.items() if st == "failed"]
