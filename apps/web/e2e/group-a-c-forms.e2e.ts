@@ -768,7 +768,8 @@ test.describe("UC-A09 Xuất tài liệu", () => {
 
     await page.unroute(render);
     await button(page, "Thử tạo lại preview").click();
-    await expect(page.getByTitle(/^PDF preview /)).toBeVisible();
+    // LibreOffice starts cold here, which takes longer than the default 5 s.
+    await expect(page.getByTitle(/^PDF preview /)).toBeVisible({ timeout: 40_000 });
     const download = await downloadBy(page, "Tải PDF bản cuối");
     expect(download.suggestedFilename()).toBe("A09 Thử lại-final.pdf");
     await expect(unavailable).toHaveCount(0);

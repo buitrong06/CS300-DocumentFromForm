@@ -59,7 +59,11 @@ THRESHOLDS: dict[str, dict[str, dict[str, float]]] = {
     "export": {
         "baseline": {"p95_1page_s": 5.0, "p95_10page_s": 12.0, "error_rate": 0.0},
         "high": {"p95_1page_s": 15.0, "p95_10page_s": float("inf"), "error_rate": 0.02},
-        "spike": {"p95_1page_s": float("inf"), "p95_10page_s": float("inf"), "error_rate": 0.05},
+        "spike": {
+            "p95_1page_s": float("inf"),
+            "p95_10page_s": float("inf"),
+            "error_rate": 0.05,
+        },
     },
     "submit": {
         "baseline": {"p95_s": 2.0, "error_rate": 0.0},
@@ -80,7 +84,9 @@ THRESHOLDS: dict[str, dict[str, dict[str, float]]] = {
 
 
 def _manifest() -> dict[str, Any]:
-    return json.loads((REPO_ROOT / "perf" / "perf_manifest.json").read_text(encoding="utf-8"))
+    return json.loads(
+        (REPO_ROOT / "perf" / "perf_manifest.json").read_text(encoding="utf-8")
+    )
 
 
 def _api(base: str) -> urllib.request.OpenerDirector:
@@ -89,7 +95,9 @@ def _api(base: str) -> urllib.request.OpenerDirector:
 
 
 def _get_json(url: str, uid: str) -> Any:
-    request = urllib.request.Request(url, headers={"Authorization": f"Bearer dev:{uid}"})
+    request = urllib.request.Request(
+        url, headers={"Authorization": f"Bearer dev:{uid}"}
+    )
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.loads(response.read())
 
@@ -113,7 +121,10 @@ def _process_utilisation() -> dict[str, float] | None:
         mem_pct = 100.0 * (1 - available / total)
     except (OSError, UnboundLocalError, ValueError):
         pass
-    return {"cpu_pct": round(cpu_pct, 2), "mem_pct": round(mem_pct, 2) if mem_pct is not None else -1.0}
+    return {
+        "cpu_pct": round(cpu_pct, 2),
+        "mem_pct": round(mem_pct, 2) if mem_pct is not None else -1.0,
+    }
 
 
 def _p95(entry: Any) -> float:
@@ -207,7 +218,9 @@ def _run_comment_integrity(
     checked = 0
     for user in active_users:
         try:
-            page = _get_json(f"{base}/api/tasks/{user['task_id']}/comments?limit=100", user["uid"])
+            page = _get_json(
+                f"{base}/api/tasks/{user['task_id']}/comments?limit=100", user["uid"]
+            )
         except Exception:  # noqa: BLE001
             continue
         items = page.get("items", [])
@@ -224,7 +237,9 @@ def _run_comment_integrity(
     }
 
 
-def _evaluate(scenario: str, level: str, stats: dict[str, Any], integrity: dict[str, Any]) -> dict[str, Any]:
+def _evaluate(
+    scenario: str, level: str, stats: dict[str, Any], integrity: dict[str, Any]
+) -> dict[str, Any]:
     thresholds = THRESHOLDS[scenario][level]
     verdict: list[dict[str, Any]] = []
 
@@ -239,31 +254,91 @@ def _evaluate(scenario: str, level: str, stats: dict[str, Any], integrity: dict[
     )
     routes = stats["routes"]
     error_rate = stats["error_rate"]
-    check("error_rate", error_rate, thresholds.get("error_rate", 0.05), error_rate <= thresholds.get("error_rate", 0.05))
+    check(
+        "error_rate",
+        error_rate,
+        thresholds.get("error_rate", 0.05),
+        error_rate <= thresholds.get("error_rate", 0.05),
+    )
 
     if scenario == "autosave":
         p95 = routes.get("/api/drafts/[id] (autosave)", {}).get("p95_s", 0.0)
-        check("autosave_p95_s", p95, thresholds["p95_s"], p95 < thresholds["p95_s"] if thresholds["p95_s"] != float("inf") else True)
+        check(
+            "autosave_p95_s",
+            p95,
+            thresholds["p95_s"],
+            p95 < thresholds["p95_s"] if thresholds["p95_s"] != float("inf") else True,
+        )
     if scenario == "export":
         for tag, key in (("1-page", "p95_1page_s"), ("10-page", "p95_10page_s")):
             route = f"/api/drafts/[id]/exports (pdf {tag})"
             p95 = routes.get(route, {}).get("p95_s", 0.0)
-            check(f"export_{tag}_p95_s", p95, thresholds[key], p95 < thresholds[key] if thresholds[key] != float("inf") else True)
-        check("cross_mixed_drafts", integrity.get("cross_mixed_drafts", 0), 0, integrity.get("cross_mixed_drafts", 0) == 0)
+            check(
+                f"export_{tag}_p95_s",
+                p95,
+                thresholds[key],
+                p95 < thresholds[key] if thresholds[key] != float("inf") else True,
+            )
+        check(
+            "cross_mixed_drafts",
+            integrity.get("cross_mixed_drafts", 0),
+            0,
+            integrity.get("cross_mixed_drafts", 0) == 0,
+        )
     if scenario == "submit":
         p95 = routes.get("/api/submissions (submit)", {}).get("p95_s", 0.0)
-        check("submit_p95_s", p95, thresholds["p95_s"], p95 < thresholds["p95_s"] if thresholds["p95_s"] != float("inf") else True)
-        check("duplicate_submissions", integrity.get("duplicate_submissions", 0), 0, integrity.get("duplicate_submissions", 0) == 0)
-        check("missing_submissions", integrity.get("missing_submissions", 0), 0, integrity.get("missing_submissions", 0) == 0)
-        check("wrong_latest_pointer", integrity.get("wrong_latest_pointer", 0), 0, integrity.get("wrong_latest_pointer", 0) == 0)
-        check("draft_not_editable", integrity.get("draft_not_editable", 0), 0, integrity.get("draft_not_editable", 0) == 0)
+        check(
+            "submit_p95_s",
+            p95,
+            thresholds["p95_s"],
+            p95 < thresholds["p95_s"] if thresholds["p95_s"] != float("inf") else True,
+        )
+        check(
+            "duplicate_submissions",
+            integrity.get("duplicate_submissions", 0),
+            0,
+            integrity.get("duplicate_submissions", 0) == 0,
+        )
+        check(
+            "missing_submissions",
+            integrity.get("missing_submissions", 0),
+            0,
+            integrity.get("missing_submissions", 0) == 0,
+        )
+        check(
+            "wrong_latest_pointer",
+            integrity.get("wrong_latest_pointer", 0),
+            0,
+            integrity.get("wrong_latest_pointer", 0) == 0,
+        )
+        check(
+            "draft_not_editable",
+            integrity.get("draft_not_editable", 0),
+            0,
+            integrity.get("draft_not_editable", 0) == 0,
+        )
     if scenario == "comment":
         p95 = routes.get("/api/tasks/[id]/comments (post)", {}).get("p95_s", 0.0)
         # The ER states "latency 1000–5000 ms".  A faster response is better, not a
         # failure: enforce only the upper bound and require the route to have run.
-        check("comment_p95_max_s", p95, thresholds.get("p95_max_s", 5.0), 0 < p95 <= thresholds.get("p95_max_s", 5.0))
-        check("comment_order", 1 if integrity.get("comment_order_matches_timestamp", True) else 0, 1, bool(integrity.get("comment_order_matches_timestamp", True)))
-        check("comment_tasks_checked", float(integrity.get("tasks_checked", 0)), 1.0, integrity.get("tasks_checked", 0) > 0)
+        check(
+            "comment_p95_max_s",
+            p95,
+            thresholds.get("p95_max_s", 5.0),
+            0 < p95 <= thresholds.get("p95_max_s", 5.0),
+        )
+        check(
+            "comment_order",
+            1 if integrity.get("comment_order_matches_timestamp", True) else 0,
+            1,
+            bool(integrity.get("comment_order_matches_timestamp", True)),
+        )
+        check(
+            "comment_tasks_checked",
+            float(integrity.get("tasks_checked", 0)),
+            1.0,
+            integrity.get("tasks_checked", 0) > 0,
+        )
     return {"pass": all(item["pass"] for item in verdict), "checks": verdict}
 
 
@@ -368,7 +443,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--duration", default="15s")
     parser.add_argument("--port", type=int, default=8099)
     parser.add_argument("--label", default="smoke")
-    parser.add_argument("--matrix", action="store_true", help="run baseline+high for every scenario")
+    parser.add_argument(
+        "--matrix", action="store_true", help="run baseline+high for every scenario"
+    )
     parser.add_argument("--no-cleanup", action="store_true")
     parser.add_argument(
         "--output",
@@ -435,9 +512,7 @@ def main(argv: list[str] | None = None) -> int:
         for scenario, scenario_level in scenarios:
             scenario_users = level_sizes[scenario_level]
             offset = level_offsets[scenario_level]
-            active_users = list(
-                manifest["users"][offset : offset + scenario_users]
-            )
+            active_users = list(manifest["users"][offset : offset + scenario_users])
             if len(active_users) != scenario_users:
                 raise RuntimeError(
                     f"manifest has {len(manifest['users'])} users, need "

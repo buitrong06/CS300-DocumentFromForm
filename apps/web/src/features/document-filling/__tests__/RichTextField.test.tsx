@@ -90,4 +90,40 @@ describe("RichTextField", () => {
 
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  describe("when the page passes back typed values one step late", () => {
+    const pressed = (name: string) =>
+      screen.getByRole("button", { name }).getAttribute("aria-pressed");
+
+    it("keeps the newer edit instead of going back to the older value", async () => {
+      const view = render(field("Một mục"));
+      await box();
+      onChange.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Danh sách dấu đầu dòng" }));
+      const older = onChange.mock.lastCall![0];
+      fireEvent.click(screen.getByRole("button", { name: "Danh sách đánh số" }));
+      expect(onChange.mock.lastCall![0]).not.toBe(older);
+
+      view.rerender(field(older));
+
+      expect((await box()).querySelector("ol")?.textContent).toBe("Một mục");
+      expect(pressed("Danh sách đánh số")).toBe("true");
+    });
+
+    it("still shows an older value that is restored later from outside", async () => {
+      const view = render(field("Một mục"));
+      await box();
+      onChange.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Danh sách dấu đầu dòng" }));
+      const older = onChange.mock.lastCall![0];
+      view.rerender(field(older));
+      fireEvent.click(screen.getByRole("button", { name: "Danh sách đánh số" }));
+      view.rerender(field(onChange.mock.lastCall![0]));
+
+      view.rerender(field(older)); // e.g. "Tải phiên bản mới" after a conflict
+
+      expect((await box()).querySelector("ul")?.textContent).toBe("Một mục");
+      expect((await box()).querySelector("ol")).toBeNull();
+    });
+  });
 });
