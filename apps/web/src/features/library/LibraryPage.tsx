@@ -77,7 +77,7 @@ export function LibraryPage() {
     const dialog = dialogRef.current;
     if (!action || !dialog) return;
     dialog.showModal();
-    return () => dialog.close();
+    return () => { if (dialog.open) dialog.close(); };
   }, [action]);
 
   function openAction(kind: LibraryAction["kind"], id: number, title: string) {

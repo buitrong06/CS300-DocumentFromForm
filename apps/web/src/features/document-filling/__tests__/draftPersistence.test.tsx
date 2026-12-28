@@ -5,6 +5,7 @@ import { createMemoryRouter, Link, RouterProvider } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../../shared/api/http";
+import { getTaskDetail } from "../../tasks/api";
 import { getDraft, requestPreview, saveDraft } from "../api";
 import { DraftEditorPage } from "../DraftEditorPage";
 import type { DraftEditor, DraftField } from "../types";
@@ -15,6 +16,10 @@ vi.mock("../api", () => ({
   requestPreview: vi.fn(),
   exportDraft: vi.fn(),
   runSemanticCheck: vi.fn(),
+}));
+
+vi.mock("../../tasks/api", () => ({
+  getTaskDetail: vi.fn(),
 }));
 
 function fixture(version: number, values: Record<string, string>, scoped = false): DraftEditor {
@@ -84,6 +89,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(getDraft).mockResolvedValue(fixture(2, initialValues));
   vi.mocked(requestPreview).mockRejectedValue(new Error("Không có PDF trong fixture"));
+  vi.mocked(getTaskDetail).mockRejectedValue(new Error("Không tải được chi tiết công việc"));
 });
 
 afterEach(cleanup);
@@ -121,7 +127,10 @@ describe("Draft persistence and navigation", () => {
     });
   });
 
-  it("retains edits entered during an in-flight save before leaving", async () => {
+  it.each([
+    { savedPurpose: "Lần đầu", savedBudget: "100" },
+    { savedPurpose: "LẦN ĐẦU", savedBudget: "100.00" },
+  ])("retains newer edits after an in-flight save returns $savedPurpose", async ({ savedPurpose, savedBudget }) => {
     openDraft();
     let finishSave!: (draft: DraftEditor) => void;
     vi.mocked(saveDraft).mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve; }));
@@ -134,17 +143,41 @@ describe("Draft persistence and navigation", () => {
     const saveAndLeave = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Lưu và rời đi" });
     expect(saveAndLeave.disabled).toBe(true);
 
-    await act(async () => finishSave(fixture(3, { ...initialValues, purpose: "Lần đầu" })));
+    await act(async () => finishSave(fixture(3, { ...initialValues, purpose: savedPurpose, budget: savedBudget })));
     expect(input.value).toBe("Lần sau");
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Kinh phí" }).value).toBe(savedBudget);
     expect(saveAndLeave.disabled).toBe(false);
-    vi.mocked(saveDraft).mockResolvedValueOnce(fixture(4, { ...initialValues, purpose: "Lần sau" }));
+    vi.mocked(saveDraft).mockResolvedValueOnce(fixture(4, { ...initialValues, purpose: "Lần sau", budget: savedBudget }));
     fireEvent.click(saveAndLeave);
 
     expect(await screen.findByRole("heading", { name: "Tổng quan" })).toBeTruthy();
     expect(saveDraft).toHaveBeenLastCalledWith(42, {
       expected_version: 3,
-      field_values: { ...initialValues, purpose: "Lần sau" },
+      field_values: { ...initialValues, purpose: "Lần sau", budget: savedBudget },
     });
+  });
+
+  it.each(["loading", "failed"])("uses ordinary Root Task confirmation when Task details are %s", async (status) => {
+    const root = fixture(2, initialValues, true);
+    for (const field of root.assignment_context!.field_access) field.access_mode = "editable";
+    vi.mocked(getDraft).mockResolvedValue(root);
+    if (status === "loading") vi.mocked(getTaskDetail).mockReturnValue(new Promise(() => {}));
+    openDraft();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Nộp bài" }));
+    const dialog = screen.getByRole("dialog", { name: "Xác nhận nộp bài" });
+    expect(dialog.textContent).toContain("chụp bản nháp hiện tại");
+    expect(dialog.textContent).not.toContain("Phạm vi nộp");
+  });
+
+  it("uses editable labels when read-only access identifies a Subtask without Task details", async () => {
+    vi.mocked(getDraft).mockResolvedValue(fixture(2, initialValues, true));
+    openDraft();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Nộp bài" }));
+    const dialog = screen.getByRole("dialog", { name: "Xác nhận nộp bài" });
+    expect(dialog.textContent).toContain("Phạm vi nộp: Mục đích, Kinh phí.");
+    expect(dialog.textContent).not.toContain("Bối cảnh");
   });
 
   it("requires a choice for overlapping edits and keeps the server's untouched and read-only fields", async () => {

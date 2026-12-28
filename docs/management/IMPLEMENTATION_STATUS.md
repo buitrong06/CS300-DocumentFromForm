@@ -79,6 +79,12 @@ Backend Ruff, mypy for `app`, and all 577 pytest tests passed. Repository-wide m
 
 Frontend typecheck, lint, build, and all 320 Vitest tests passed. All 33 Playwright scenarios across the Phase 4, Phase 3, Phase 2, Apply/Inbox and mobile workflow suites passed with Chromium and an isolated PostgreSQL 16 database.
 
+### Pre-PR UX review
+
+Root Task confirmation uses its standard message while Task details are pending or unavailable. Subtask confirmation lists editable fields when Task details or read-only access identify the scope. The field editor owns the return-to-list action and restores focus to the last selected field. A single Overview retry refreshes both the dashboard and the Assignment queue. A successful save accepts server values and carries forward edits typed during the request. The version-conflict review still uses a three-way comparison.
+
+Frontend typecheck, lint, build, and 325 Vitest tests passed. The save regression simulates a successful response with normalized values while newer text is pending. A separate regression covers overlapping edits after a `409`. All 33 Chromium scenarios passed, including the keyboard return to the field list at 1360 px and 390 px.
+
 ### Workflow stabilization
 
 | Scope | Verified behavior | Evidence |

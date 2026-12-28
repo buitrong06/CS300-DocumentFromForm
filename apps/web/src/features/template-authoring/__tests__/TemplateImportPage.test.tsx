@@ -192,14 +192,14 @@ describe("TemplateImportPage", () => {
     expect(view.container.textContent).toContain("Field phát hiện");
     expect(view.container.querySelector(".doc-fields-panel")).not.toBeNull();
     expect(view.container.querySelector(".doc-source-preview")).not.toBeNull();
-    expect(view.container.textContent).not.toContain("Thiết lập Field");
+    expect(view.container.textContent).not.toContain("Thiết lập trường");
     expect(view.container.querySelector(".doc-field-row.active")).toBeNull();
     const preview = view.element(".doc-source-preview");
     expect(preview.previousElementSibling).toBe(view.element(".doc-fields-panel"));
 
     // State 2: clicking an entry hides the field list and opens the field configuration.
     await click(view.element<HTMLButtonElement>(".doc-field-row"));
-    expect(view.container.textContent).toContain("Thiết lập Field");
+    expect(view.container.textContent).toContain("Thiết lập trường");
     expect(view.container.querySelector(".doc-field-editor")).not.toBeNull();
     expect(view.container.querySelector(".doc-fields-panel")).toBeNull();
     expect(view.container.textContent).not.toContain("Field phát hiện");
@@ -208,9 +208,13 @@ describe("TemplateImportPage", () => {
     // The document preview stays visible in State 2.
     expect(view.container.querySelector(".doc-source-preview")).not.toBeNull();
 
-    // Back to State 1: configuration hides, field list returns, highlight is kept.
-    await click(view.element<HTMLButtonElement>('button[aria-label="Quay lại danh sách Field"]'));
-    expect(view.container.textContent).not.toContain("Thiết lập Field");
+    // The field panel owns the return action. The selected row regains focus.
+    const backToFields = view.button("← Danh sách trường");
+    expect(view.element(".doc-field-editor").contains(backToFields)).toBe(true);
+    expect(preview.textContent).not.toContain("Danh sách trường");
+    await click(backToFields);
+    expect(document.activeElement).toBe(view.element(".doc-field-row.active"));
+    expect(view.container.textContent).not.toContain("Thiết lập trường");
     expect(view.container.textContent).toContain("Field phát hiện");
     expect(view.container.querySelector(".doc-field-row.active")).not.toBeNull();
     expect(
@@ -238,14 +242,14 @@ describe("TemplateImportPage", () => {
       await Promise.resolve();
     });
 
-    expect(view.container.textContent).not.toContain("Thiết lập Field");
+    expect(view.container.textContent).not.toContain("Thiết lập trường");
     expect(view.container.querySelector(".doc-fields-panel")).not.toBeNull();
 
     const marker = view.container.querySelector<HTMLElement>("[data-field-id]");
     expect(marker).not.toBeNull();
     await click(marker!);
 
-    expect(view.container.textContent).toContain("Thiết lập Field");
+    expect(view.container.textContent).toContain("Thiết lập trường");
     expect(view.container.querySelector(".doc-field-editor")).not.toBeNull();
     expect(view.container.querySelector(".doc-fields-panel")).toBeNull();
     expect(view.element(".doc-source-preview").previousElementSibling).toBe(view.element(".doc-field-editor"));
@@ -799,15 +803,15 @@ describe("TemplateImportPage", () => {
     // Clicking a detected field row swaps to State 2: preview + configuration panel.
     await click(view.element<HTMLButtonElement>(".doc-field-row"));
     expect(grid.firstElementChild).toBe(view.element(".doc-field-editor"));
-    expect(view.container.textContent).toContain("Thiết lập Field");
+    expect(view.container.textContent).toContain("Thiết lập trường");
     expect(view.container.querySelector(".doc-fields-panel")).toBeNull();
     expect(view.container.textContent).not.toContain("Field phát hiện");
 
     // The manual-add footer button returns to State 2 with the manual editor open.
-    await click(view.element<HTMLButtonElement>('button[aria-label="Quay lại danh sách Field"]'));
+    await click(view.button("← Danh sách trường"));
     expect(grid.firstElementChild).toBe(view.element(".doc-fields-panel"));
     await click(view.button("+ Thêm Field thủ công"));
-    expect(view.container.textContent).toContain("Thêm Field thủ công");
+    expect(view.container.textContent).toContain("Thêm trường thủ công");
 
     // Chế độ test opens as a dialog drawer and closes cleanly
     await click(view.button("Chế độ test"));

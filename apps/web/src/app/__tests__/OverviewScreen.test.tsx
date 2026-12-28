@@ -368,6 +368,23 @@ describe('OverviewScreen', () => {
     expect(screen.queryByText('Bạn đã xử lý xong tất cả công việc đang mở.')).toBeNull();
   });
 
+  it('retries both failed sources from the dashboard alert', async () => {
+    mockListMyAssignments.mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce({ items: [assignmentItem(1, 'revision_needed', false)], next_cursor: null });
+    mockListDrafts.mockRejectedValueOnce(new Error('Offline'));
+    render(<MemoryRouter><OverviewScreen /></MemoryRouter>);
+
+    const queue = screen.getByRole('region', { name: 'Hàng chờ xử lý' });
+    expect(await within(queue).findByRole('alert')).toBeTruthy();
+    const dashboardAlert = await screen.findByText('Chưa tải được một phần dữ liệu Tổng quan.');
+    fireEvent.click(within(dashboardAlert.closest('[role="alert"]')!).getByRole('button', { name: 'Thử lại' }));
+
+    expect(await within(queue).findByRole('link', { name: 'Công việc 1' })).toBeTruthy();
+    expect(await screen.findByText('Chưa có bản nháp cá nhân nào.')).toBeTruthy();
+    expect(mockListMyAssignments).toHaveBeenCalledTimes(2);
+    expect(mockListDrafts).toHaveBeenCalledTimes(2);
+  });
+
   it('marks a previously loaded page as stale when a dashboard retry fails to refresh it', async () => {
     mockListMyAssignments.mockResolvedValueOnce({ items: [assignmentItem(1, 'revision_needed', false)], next_cursor: 'more' })
       .mockRejectedValueOnce(new Error('Offline'));

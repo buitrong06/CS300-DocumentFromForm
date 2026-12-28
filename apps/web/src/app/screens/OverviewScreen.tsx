@@ -383,7 +383,7 @@ export function OverviewScreen() {
               className="app-btn app-btn-secondary"
               onClick={() => {
                 setDashboardRetry((count) => count + 1);
-                if (!assignmentError) setAssignmentRetry((count) => count + 1);
+                setAssignmentRetry((count) => count + 1);
               }}
             >
               Thử lại

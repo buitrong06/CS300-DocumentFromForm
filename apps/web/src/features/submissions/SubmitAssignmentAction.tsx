@@ -54,7 +54,7 @@ export function SubmitAssignmentAction({
     if (!dialogOpen || !dialog) return;
     dialog.showModal();
     cancelRef.current?.focus();
-    return () => dialog.close();
+    return () => { if (dialog.open) dialog.close(); };
   }, [dialogOpen]);
 
   useLayoutEffect(() => {

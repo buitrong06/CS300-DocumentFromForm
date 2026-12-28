@@ -227,16 +227,23 @@ export function DraftEditorPage() {
       });
       if (editorRef.current !== current) return null;
       const server = saved.draft.field_values;
-      const merged = mergeDraftValues(rawSnapshot, valuesRef.current, server, editableFieldKeys(saved));
-      const dirty = hasUnsavedDraftEdits(merged.values, server);
+      // This response acknowledges our save. Carry forward only edits made while it was in flight.
+      const nextValues = { ...server };
+      for (const key of editableFieldKeys(saved)) {
+        const localValue = valuesRef.current[key] ?? "";
+        if (localValue !== (rawSnapshot[key] ?? "") && localValue !== (server[key] ?? "")) {
+          nextValues[key] = localValue;
+        }
+      }
+      const dirty = hasUnsavedDraftEdits(nextValues, server);
       assignEditor(saved);
       baseValuesRef.current = server;
       failedSaves.current = 0;
       dirtyRef.current = dirty;
-      assignValues(merged.values);
-      setConflict(merged.conflicts.length ? { stage: "review", fields: merged.conflicts } : null);
-      setSaveState(merged.conflicts.length ? "conflict" : dirty ? "unsaved" : "saved");
-      setMessage(merged.conflicts.length ? "Hãy đối chiếu các trường đã thay đổi trước khi lưu lại." : null);
+      assignValues(nextValues);
+      setConflict(null);
+      setSaveState(dirty ? "unsaved" : "saved");
+      setMessage(null);
       return saved.draft.version;
     } catch (error) {
       if (editorRef.current !== current) return null;
@@ -291,7 +298,7 @@ export function DraftEditorPage() {
 
   useEffect(() => {
     if (blocker.state === "blocked" && leaveAfterSave && saveState === "saved" && !dirtyRef.current) {
-      leaveDialogRef.current?.close();
+      if (leaveDialogRef.current?.open) leaveDialogRef.current.close();
       blocker.proceed();
     }
   }, [blocker, leaveAfterSave, saveState]);
@@ -442,14 +449,14 @@ export function DraftEditorPage() {
 
   function stayOnDraft() {
     if (blocker.state !== "blocked") return;
-    leaveDialogRef.current?.close();
+    if (leaveDialogRef.current?.open) leaveDialogRef.current.close();
     setLeaveAfterSave(false);
     blocker.reset();
   }
 
   function leaveDraft() {
     if (blocker.state !== "blocked") return;
-    leaveDialogRef.current?.close();
+    if (leaveDialogRef.current?.open) leaveDialogRef.current.close();
     blocker.proceed();
   }
 
@@ -576,7 +583,9 @@ export function DraftEditorPage() {
     backState: location.state,
   };
   const editableKeys = new Set(editableFieldKeys(editor));
-  const submitScope = assignmentContext && taskContext?.detail.task.kind !== "task"
+  const taskKind = taskContext?.detail.task.kind;
+  const isSubtask = taskKind === "subtask" || (taskKind === undefined && readonlyKeys.size > 0);
+  const submitScope = assignmentContext && isSubtask
     ? editor.fields.filter((field) => editableKeys.has(field.field_key)).map((field) => field.label).join(", ")
     : undefined;
   const conflictPreventsSave = !canSaveConflict(conflict);

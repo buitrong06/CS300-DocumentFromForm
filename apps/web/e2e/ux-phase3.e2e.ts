@@ -100,6 +100,11 @@ for (const viewport of [{ width: 1360, height: 900 }, { width: 390, height: 844 
     await field.click();
     await expect(preview.locator("xpath=preceding-sibling::*[1]")).toHaveClass(/doc-field-editor/);
     expect((await preview.boundingBox())?.x).toBeCloseTo(before!.x, 0);
+    const backToFields = page.locator(".doc-field-editor").getByRole("button", { name: "Danh sách trường" });
+    await expect(preview.getByRole("button", { name: "Danh sách trường" })).toHaveCount(0);
+    await backToFields.press("Enter");
+    await expect(field).toBeFocused();
+    await expect(preview.locator("xpath=preceding-sibling::*[1]")).toHaveClass(/doc-fields-panel/);
     const testButton = page.getByRole("button", { name: "Chế độ test", exact: true });
     await testButton.click();
     const drawer = page.getByRole("dialog", { name: "Chế độ test" });

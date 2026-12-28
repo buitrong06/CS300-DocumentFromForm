@@ -160,6 +160,7 @@ export function TemplateImportPage() {
   const initialPreset = !templateId ? searchParams.get("preset") : null;
   const fileInput = useRef<HTMLInputElement>(null);
   const fieldListScroll = useRef<HTMLDivElement>(null);
+  const focusFieldListOnReturn = useRef(false);
   const fieldSettingsScroll = useRef<HTMLDivElement>(null);
   const sourcePreviewScroll = useRef<HTMLDivElement>(null);
   const sourcePaperRef = useRef<HTMLDivElement>(null);
@@ -530,7 +531,7 @@ export function TemplateImportPage() {
     dialog.showModal();
     dialog.querySelector<HTMLButtonElement>("button")?.focus();
     return () => {
-      dialog.close();
+      if (dialog.open) dialog.close();
       trigger?.focus();
     };
   }, [testMode]);
@@ -538,7 +539,11 @@ export function TemplateImportPage() {
   useEffect(() => {
     if (fieldSettingsScroll.current) fieldSettingsScroll.current.scrollTop = 0;
     const list = fieldListScroll.current;
-    const row = list?.querySelector('[aria-pressed="true"]');
+    const row = list?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    if (list && focusFieldListOnReturn.current) {
+      focusFieldListOnReturn.current = false;
+      (row ?? list).focus({ preventScroll: true });
+    }
     if (!list || !row || list.scrollHeight <= list.clientHeight) return;
 
     const listTop = list.getBoundingClientRect().top;
@@ -1551,7 +1556,7 @@ export function TemplateImportPage() {
                     ref={fieldListScroll}
                     className="doc-review-scroll"
                     role="region"
-                    aria-label="Danh sách Field phát hiện"
+                    aria-label="Danh sách trường phát hiện"
                     tabIndex={0}
                   >
                     {filteredCandidates.length > 0 ? (
@@ -1596,22 +1601,19 @@ export function TemplateImportPage() {
             <section className="doc-card doc-review-panel doc-field-editor">
               <header className="doc-review-heading">
                 <div className="doc-source-heading-row">
-                  <h2>{selected ? "Thiết lập Field" : "Thêm Field thủ công"}</h2>
-                  {/* <button */}
-                  {/*   type="button" */}
-                  {/*   className="doc-zoom-btn" */}
-                  {/*   aria-label="Quay lại danh sách Field" */}
-                  {/*   title="Quay lại danh sách Field" */}
-                  {/*   onClick={() => { */}
-                  {/*     // Back to State 1: the field list returns and the configuration */}
-                  {/*     // panel hides. `selectedId` is kept so the remembered field stays */}
-                  {/*     // highlighted in the list. */}
-                  {/*     setManualOpen(false); */}
-                  {/*     setConfigOpen(false); */}
-                  {/*   }} */}
-                  {/* > */}
-                  {/*   ← Quay lại */}
-                  {/* </button> */}
+                  <h2>{selected ? "Thiết lập trường" : "Thêm trường thủ công"}</h2>
+                  <button
+                    type="button"
+                    className="doc-secondary"
+                    onClick={() => {
+                      focusFieldListOnReturn.current = true;
+                      setLeftPanelTab("fields");
+                      setManualOpen(false);
+                      setConfigOpen(false);
+                    }}
+                  >
+                    <span aria-hidden="true">← </span>Danh sách trường
+                  </button>
                 </div>
                 {selected && template.status === "draft" && (
                   <FieldReviewActions
@@ -1625,7 +1627,7 @@ export function TemplateImportPage() {
                 ref={fieldSettingsScroll}
                 className="doc-review-scroll"
                 role="region"
-                aria-label="Cấu hình Field đang chọn"
+                aria-label="Cấu hình trường đang chọn"
                 tabIndex={0}
               >
                 {selected && (
@@ -1678,28 +1680,7 @@ export function TemplateImportPage() {
           <section className="doc-card doc-review-panel doc-source-preview">
             <header className="doc-review-heading">
               <div className="doc-source-heading-row">
-                <div
-                  style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 12 }}
-                >
-                  {configOpen && (
-                    <button
-                      type="button"
-                      className="doc-zoom-btn"
-                      aria-label="Quay lại danh sách Field"
-                      title="Quay lại danh sách Field"
-                      onClick={() => {
-                        // Back to State 1: the field list returns and the configuration
-                        // panel hides. `selectedId` is kept so the remembered field stays
-                        // highlighted in the list.
-                        setManualOpen(false);
-                        setConfigOpen(false);
-                      }}
-                    >
-                      ← Quay lại
-                    </button>
-                  )}
-                  <h2>DOCX nguồn</h2>
-                </div>
+                <h2>DOCX nguồn</h2>
                 {renderPreviewZoomControls("Thu phóng DOCX nguồn")}
               </div>
               <div className="doc-legend" aria-label="Chú thích màu trên tài liệu">
