@@ -889,9 +889,9 @@ export function DraftEditorPage() {
             {editor.checklist_approved === false && (
               <span
                 className="doc-gate-pill is-waiting"
-                title="Mẫu biểu chưa có danh mục kiểm tra (Checklist) được duyệt; hệ thống chỉ kiểm tra trường bắt buộc và kiểu dữ liệu."
+                title="Mẫu biểu chưa có danh mục kiểm tra (Checklist) được duyệt; hệ thống kiểm tra trường bắt buộc, kiểu dữ liệu và các quy tắc đã đặt cho từng trường."
               >
-                Chưa duyệt Checklist — chỉ kiểm tra bắt buộc &amp; kiểu dữ liệu
+                Chưa duyệt Checklist — vẫn áp dụng quy tắc đã đặt cho từng trường
               </span>
             )}
             {semanticCheck && (

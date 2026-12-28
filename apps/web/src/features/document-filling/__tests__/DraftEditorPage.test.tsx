@@ -1019,6 +1019,9 @@ describe("DraftEditorPage saving", () => {
 
     await openEditor();
 
-    expect(screen.getByText(/Chưa duyệt Checklist — chỉ kiểm tra bắt buộc/)).toBeTruthy();
+    // The server keeps enforcing rules set on the Fields, so the notice must not deny it.
+    expect(
+      screen.getByText("Chưa duyệt Checklist — vẫn áp dụng quy tắc đã đặt cho từng trường"),
+    ).toBeTruthy();
   });
 });
