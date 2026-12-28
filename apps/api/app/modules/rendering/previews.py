@@ -164,11 +164,21 @@ def cached_or_render(
     *,
     refresh: bool = False,
 ) -> bytes:
-    """Return the cached object for ``key``, or call ``make()`` once and store the result."""
+    """Return the cached object for ``key``, or call ``make()`` once and store the result.
+
+    The lock is held across ``make()`` (a DOCX fill, a LibreOffice conversion and a
+    rasterise), so a concurrent request for the same key waits for the in-flight
+    render and then re-checks the cache: one fill produces one PNG. A request for
+    a *different* key still proceeds.
+    """
+    cached = None if refresh else stored_preview(store, key)
+    if cached is not None:
+        return cached
     with _key_lock(key):
-        cached = stored_preview(store, key)
-        if cached is not None and not refresh:
-            return cached
+        if not refresh:
+            cached = stored_preview(store, key)
+            if cached is not None:
+                return cached
         content = make()
         store.put_bytes(key, content, content_type=PNG_MEDIA_TYPE)
         return content

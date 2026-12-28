@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -51,19 +51,30 @@ Database = Annotated[Session, Depends(get_db)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
-def _preview_response(image: PreviewImage) -> Response:
-    return Response(
-        content=image.content,
-        media_type=PNG_MEDIA_TYPE,
-        headers={
-            "Cache-Control": "private, max-age=0, must-revalidate",
-            "ETag": f'"{image.etag}"',
-        },
-    )
+def _preview_response(image: PreviewImage, if_none_match: str | None = None) -> Response:
+    headers = {
+        "Cache-Control": "private, max-age=0, must-revalidate",
+        "ETag": f'"{image.etag}"',
+    }
+    if if_none_match is not None and _etag_matches(if_none_match, image.etag):
+        return Response(status_code=304, headers=headers)
+    return Response(content=image.content, media_type=PNG_MEDIA_TYPE, headers=headers)
+
+
+def _etag_matches(if_none_match: str, etag: str) -> bool:
+    """True when the request's If-None-Match names this ETag (weak comparison)."""
+    candidates = [part.strip() for part in if_none_match.split(",")]
+    for candidate in candidates:
+        if candidate.startswith("W/"):
+            candidate = candidate[2:].strip()
+        if candidate in ("*", f'"{etag}"', etag):
+            return True
+    return False
 
 
 @router.get("/templates/{template_id}/preview")
 def get_template_preview(
+    request: Request,
     template_id: int,
     owner_id: CurrentUserId,
     db: Database,
@@ -84,11 +95,12 @@ def get_template_preview(
         )
     except PreviewRenderError as exc:
         raise_api_error(422, "PREVIEW_FAILED", str(exc))
-    return _preview_response(image)
+    return _preview_response(image, request.headers.get("If-None-Match"))
 
 
 @router.get("/drafts/{draft_id}/preview")
 def get_draft_preview(
+    request: Request,
     draft_id: int,
     owner_id: CurrentUserId,
     db: Database,
@@ -114,7 +126,7 @@ def get_draft_preview(
         )
     except PreviewRenderError as exc:
         raise_api_error(422, "PREVIEW_FAILED", str(exc))
-    return _preview_response(image)
+    return _preview_response(image, request.headers.get("If-None-Match"))
 
 
 @router.post("/drafts/{draft_id}/renders/preview", response_model=RenderSnapshotView)

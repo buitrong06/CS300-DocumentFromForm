@@ -58,7 +58,7 @@ export function subscribeDevPersona(listener: () => void): () => void {
   };
 }
 
-async function withAuthHeaders(init?: RequestInit): Promise<RequestInit | undefined> {
+export async function withAuthHeaders(init?: RequestInit): Promise<RequestInit | undefined> {
   const headers = new Headers(init?.headers);
   if (headers.has("Authorization")) {
     return init;

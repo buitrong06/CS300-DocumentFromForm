@@ -227,3 +227,48 @@ def test_template_list_exposes_updated_at(client: TestClient) -> None:
     items = [item for item in listed.json() if item["id"] == template["id"]]
     assert len(items) == 1
     assert items[0]["updated_at"] >= items[0]["created_at"]
+
+
+@P
+def test_template_preview_answers_304_for_a_matching_if_none_match(client: TestClient) -> None:
+    template = upload_template(client)
+    first = client.get(f"/api/templates/{template['id']}/preview")
+    assert first.status_code == 200, first.text
+    etag = first.headers["etag"]
+
+    again = client.get(
+        f"/api/templates/{template['id']}/preview", headers={"If-None-Match": etag}
+    )
+    assert again.status_code == 304
+    assert again.content == b""
+    assert again.headers["etag"] == etag
+
+    stale = client.get(
+        f"/api/templates/{template['id']}/preview", headers={"If-None-Match": '"stale"'}
+    )
+    assert stale.status_code == 200
+    assert stale.content.startswith(previews.PNG_SIGNATURE)
+
+
+@P
+def test_draft_preview_answers_304_and_moves_its_etag_after_a_save(client: TestClient) -> None:
+    _, draft, field_key = published_template_with_draft(client)
+    first = client.get(f"/api/drafts/{draft['id']}/preview")
+    assert first.status_code == 200, first.text
+    assert first.headers["etag"] == f'"v{draft["version"]}"'
+
+    again = client.get(
+        f"/api/drafts/{draft['id']}/preview", headers={"If-None-Match": first.headers["etag"]}
+    )
+    assert again.status_code == 304
+
+    saved = client.put(
+        f"/api/drafts/{draft['id']}",
+        json={"expected_version": draft["version"], "field_values": {field_key: "Nguyễn Văn A"}},
+    )
+    assert saved.status_code == 200, saved.text
+    changed = client.get(
+        f"/api/drafts/{draft['id']}/preview", headers={"If-None-Match": first.headers["etag"]}
+    )
+    assert changed.status_code == 200
+    assert changed.headers["etag"] != first.headers["etag"]
