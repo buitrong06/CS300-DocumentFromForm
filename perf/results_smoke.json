@@ -1,0 +1,98 @@
+{
+  "label": "smoke",
+  "scenario": "export",
+  "duration_s": 15.0,
+  "host": "http://127.0.0.1:8099",
+  "started_at": "2026-12-27T08:30:28.602979+00:00",
+  "complete": true,
+  "overall": "PASS",
+  "results": [
+    {
+      "scenario": "export",
+      "users": 100,
+      "level": "spike",
+      "user_offset": 0,
+      "duration_s": 15.0,
+      "total_requests": 266,
+      "total_failures": 0,
+      "error_rate": 0.0,
+      "routes": {
+        "/api/drafts/[id]": {
+          "method": "GET",
+          "requests": 125,
+          "failures": 0,
+          "p95_s": 4.2,
+          "avg_s": 1.3182
+        },
+        "/api/drafts/[id] (save before export)": {
+          "method": "PUT",
+          "requests": 106,
+          "failures": 0,
+          "p95_s": 4.3998,
+          "avg_s": 1.8745
+        },
+        "/api/drafts/[id]/exports (pdf 10-page)": {
+          "method": "POST",
+          "requests": 9,
+          "failures": 0,
+          "p95_s": 11.0,
+          "avg_s": 6.6092
+        },
+        "/api/drafts/[id]/exports (pdf 1-page)": {
+          "method": "POST",
+          "requests": 26,
+          "failures": 0,
+          "p95_s": 10.8616,
+          "avg_s": 6.3772
+        }
+      },
+      "errors": [],
+      "integrity": {
+        "max_concurrent_conversions": 2,
+        "cross_mixed_drafts": 0
+      },
+      "verdict": {
+        "pass": true,
+        "checks": [
+          {
+            "check": "requests_made",
+            "actual": 266.0,
+            "limit": 1.0,
+            "pass": true
+          },
+          {
+            "check": "error_rate",
+            "actual": 0.0,
+            "limit": 0.05,
+            "pass": true
+          },
+          {
+            "check": "export_1-page_p95_s",
+            "actual": 10.8616,
+            "limit": Infinity,
+            "pass": true
+          },
+          {
+            "check": "export_10-page_p95_s",
+            "actual": 11.0,
+            "limit": Infinity,
+            "pass": true
+          },
+          {
+            "check": "cross_mixed_drafts",
+            "actual": 0,
+            "limit": 0,
+            "pass": true
+          }
+        ]
+      },
+      "utilisation": {
+        "cpu_pct": 38.38,
+        "mem_pct": 51.23
+      }
+    }
+  ],
+  "schema": "perf_smoke",
+  "manifest_users": 100,
+  "finished_at": "2026-12-27T08:31:02.349435+00:00"
+}

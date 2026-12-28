@@ -5,7 +5,7 @@ import { readNavBackState, type NavBackState } from "../../app/navigation";
 import { PageHeader } from "../../app/PageHeader";
 import { apiDownload, ApiError } from "../../shared/api/http";
 import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
-import { SkeletonForm, SkeletonPreview } from "../../shared/ui";
+import { SkeletonForm, SkeletonPreview, useAppToast } from "../../shared/ui";
 import { SubmitAssignmentAction } from "../submissions/SubmitAssignmentAction";
 import { submissionLinkState } from "../submissions/assignmentLinks";
 import { exportDraft, getDraft, requestPreview, runSemanticCheck, saveDraft } from "./api";
@@ -95,6 +95,7 @@ function saveLabel(state: SaveState): string {
 export function DraftEditorPage() {
   const { draftId } = useParams();
   const personaRevision = useDevPersonaRevision();
+  const { showToast } = useAppToast();
   const location = useLocation();
   const navigate = useNavigate();
   const backState = readNavBackState(location.state);
@@ -411,7 +412,7 @@ export function DraftEditorPage() {
   }, [preview, previewExpanded]);
 
   async function refreshPreviewNow(): Promise<void> {
-    if (dirtyRef.current && (await saveCurrent()) === null) return;
+    if (dirtyRef.current && saveState !== "conflict" && (await saveCurrent()) === null) return;
     immediatePreviewRef.current = true;
     setPreviewAttempt((attempt) => attempt + 1);
   }
@@ -471,7 +472,11 @@ export function DraftEditorPage() {
         purpose,
       });
       downloadBlob(result.blob, result.filename, `${editor.template_name}.${format}`);
-      setMessage(`Đã tạo ${purpose === "draft_export" ? "bản nháp" : "bản cuối"} ${format.toUpperCase()}.`);
+      showToast(
+        `Đã tạo ${purpose === "draft_export" ? "bản nháp" : "bản cuối"} ${format.toUpperCase()}.`,
+        undefined,
+        "success",
+      );
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
@@ -487,7 +492,7 @@ export function DraftEditorPage() {
       const checked = await runSemanticCheck(editor.draft.id, { force: false });
       setSemanticCheck(checked);
       if (checked.is_stale) {
-        setMessage("Bản nháp vừa thay đổi trong khi kiểm tra AI; vui lòng chạy lại để cập nhật.");
+        showToast("Bản nháp vừa thay đổi trong khi kiểm tra AI. Vui lòng chạy lại để cập nhật.", undefined, "info");
       }
     } catch (error) {
       setSemanticError(errorMessage(error));
@@ -663,6 +668,7 @@ export function DraftEditorPage() {
                 }}
                 scopeDescription={submitScope}
                 draftReturn={draftReturn}
+                onReloadRequired={() => void loadDraft("conflict")}
                 onSubmitted={() => {
                   setSubmissionRevision((revision) => revision + 1);
                   void loadDraft("refresh");

@@ -61,7 +61,8 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
     return () => { current = false; };
   }, [reload, targetDraftId, taskId]);
 
-  function setTargetDraftId(target: EntityId | null) {
+  function selectTarget(target: EntityId | null) {
+    setError(null);
     const next = new URLSearchParams(search);
     if (target === null) next.delete("targetDraftId");
     else next.set("targetDraftId", String(target));
@@ -74,7 +75,7 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
     setError(null);
     try {
       const editor = await createDraft(options.template_id, "Bản tổng hợp kết quả");
-      setTargetDraftId(editor.draft.id);
+      selectTarget(editor.draft.id);
     } catch (cause) {
       setError(loadErrorMessage(cause));
     } finally {
@@ -82,9 +83,9 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
     }
   }
 
-  const target = !error && options && (options.mode === "parent_assignee" || options.target_draft?.id === targetDraftId)
-    ? options.target_draft
-    : null;
+  const targetLoaded =
+    options?.mode !== "root_assigner" || (options.target_draft?.id ?? null) === targetDraftId;
+  const target = !error && targetLoaded ? (options?.target_draft ?? null) : null;
   const returnToApply: NavBackState = {
     backTo: `${location.pathname}${location.search}${location.hash}`,
     backLabel: "Về tích hợp kết quả",
@@ -100,13 +101,13 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
         <div className="tsk-alert-notice" role="alert">
           <p>{error}</p>
           {targetDraftId !== null && (
-            <button type="button" className="app-btn app-btn-secondary app-btn-sm" onClick={() => setTargetDraftId(null)}>
+            <button type="button" className="app-btn app-btn-secondary app-btn-sm" onClick={() => selectTarget(null)}>
               Chọn lại bản nháp
             </button>
           )}
         </div>
       )}
-      {!options && !error && <SkeletonList rows={4} label="Đang tải…" />}
+      {(!options || !targetLoaded) && !error && <SkeletonList rows={4} label="Đang tải…" />}
 
       {options?.mode === "root_assigner" && (
         <div className="app-card ai-apply-target">
@@ -117,7 +118,7 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
               style={{ width: "auto" }}
               value={targetDraftId ?? ""}
               onChange={(event) =>
-                setTargetDraftId(event.target.value ? Number(event.target.value) : null)
+                selectTarget(event.target.value ? Number(event.target.value) : null)
               }
             >
               <option value="">— Chọn bản nháp —</option>
@@ -151,7 +152,7 @@ function ApplyTabReal({ taskId }: ApplyTabProps) {
         </div>
       )}
 
-      {options && !target && options.mode === "root_assigner" && (
+      {options?.mode === "root_assigner" && targetDraftId === null && !error && (
         <p className="app-muted">Hãy chọn hoặc tạo một bản nháp cá nhân để xem các giá trị có thể áp dụng.</p>
       )}
 

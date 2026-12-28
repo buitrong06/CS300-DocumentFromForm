@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 
 import type { ApplyMode } from "../../shared/api/contracts";
-import { FloatingNotification } from "../../shared/ui";
+import { useAppToast } from "../../shared/ui";
 import { applyField } from "./api";
 import {
   buildApplyRequest,
@@ -17,8 +17,6 @@ import { APPLY_MODE_LABELS, type ApplyFieldOption, type ApplyTargetDraft } from 
 import { combinedDraftText, displayValue } from "./valueText";
 
 const MODES: ApplyMode[] = ["direct", "combine", "rewrite"];
-
-type Notice = { kind: "success" | "error" | "conflict"; text: string };
 
 export interface ApplyFieldCardProps {
   field: ApplyFieldOption;
@@ -37,11 +35,14 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
   );
   const [text, setText] = useState(() => initialText(field, initialMode, selectedIds));
   const [textEdited, setTextEdited] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
+  // Remembers which current value was confirmed, so a reload that changes it asks again.
+  const [confirmedValue, setConfirmedValue] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const { showToast } = useAppToast();
 
   const mustConfirm = needsOverwriteConfirmation(field);
+  const currentValue = JSON.stringify(field.current_value);
+  const confirmed = confirmedValue === currentValue;
   const incoming = incomingValue(field, mode, selectedIds, text);
 
   function changeMode(next: ApplyMode) {
@@ -49,7 +50,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
     setMode(next);
     setSelectedIds(ids);
     if (next !== "direct" && !textEdited) setText(combinedDraftText(field.contributions, ids));
-    setConfirmed(false);
+    setConfirmedValue(null);
   }
 
   function toggleSource(submissionId: number, checked: boolean) {
@@ -58,26 +59,32 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
       : selectedIds.filter((id) => id !== submissionId);
     setSelectedIds(ids);
     if (!textEdited) setText(combinedDraftText(field.contributions, ids));
-    setConfirmed(false);
+    setConfirmedValue(null);
   }
 
   async function submit() {
     setBusy(true);
-    setNotice(null);
     try {
-      const result = await applyField(buildApplyRequest({ field, target, mode, selectedIds, text }));
-      setConfirmed(false);
-      setNotice({
-        kind: "success",
-        text: `Đã áp dụng vào bản nháp (phiên bản ${result.draft_version}).`,
-      });
+      const result = await applyField(
+        buildApplyRequest({ field, target, mode, selectedIds, text }),
+      );
+      setConfirmedValue(null);
+      showToast(
+        `Đã áp dụng vào bản nháp (phiên bản ${result.draft_version}).`,
+        undefined,
+        "success",
+      );
       onChanged();
     } catch (cause) {
       const failure = describeApplyError(cause);
-      setNotice({ kind: failure.kind === "conflict" ? "conflict" : "error", text: failure.message });
+      showToast(
+        failure.kind === "conflict" ? "Xung đột phiên bản." : "Không thể áp dụng.",
+        failure.message,
+        failure.kind === "conflict" ? "warning" : "error",
+      );
       // The target moved: reload it and force a fresh confirmation against the new value.
       if (failure.kind === "conflict") {
-        setConfirmed(false);
+        setConfirmedValue(null);
         onChanged();
       }
     } finally {
@@ -128,11 +135,14 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
               name={`${groupId}-source`}
               checked={selectedIds.includes(item.submission_id)}
               disabled={busy}
-              onChange={(event) =>
-                mode === "direct"
-                  ? setSelectedIds([item.submission_id])
-                  : toggleSource(item.submission_id, event.target.checked)
-              }
+              onChange={(event) => {
+                if (mode !== "direct") {
+                  toggleSource(item.submission_id, event.target.checked);
+                  return;
+                }
+                setSelectedIds([item.submission_id]);
+                setConfirmedValue(null);
+              }}
             />
             <span>
               <strong>{item.public_code}</strong> — {displayValue(item.value) || "(trống)"}
@@ -151,7 +161,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
             onChange={(event) => {
               setText(event.target.value);
               setTextEdited(true);
-              setConfirmed(false);
+              setConfirmedValue(null);
             }}
           />
         </label>
@@ -163,7 +173,7 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
             type="checkbox"
             checked={confirmed}
             disabled={busy}
-            onChange={(event) => setConfirmed(event.target.checked)}
+            onChange={(event) => setConfirmedValue(event.target.checked ? currentValue : null)}
           />{" "}
           Tôi xác nhận ghi đè giá trị hiện tại bằng giá trị mới.
         </label>
@@ -178,11 +188,6 @@ export function ApplyFieldCard({ field, target, onChanged }: ApplyFieldCardProps
         >
           {busy ? "Đang áp dụng…" : "Áp dụng vào bản nháp"}
         </button>
-        <FloatingNotification
-          message={notice?.text ?? null}
-          intent={notice?.kind === "success" ? "success" : "error"}
-          onDismiss={() => setNotice(null)}
-        />
       </div>
     </article>
   );

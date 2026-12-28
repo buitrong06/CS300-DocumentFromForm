@@ -18,15 +18,7 @@ from app.core.models import (
     TaskAssignment,
     User,
 )
-from tests.fixtures.workspace_workflow import (
-    WorkflowScenario,
-    auth_headers,
-    workflow_client,
-    workflow_scenario,
-    workflow_sessions,
-)
-
-__all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
+from tests.fixtures.workspace_workflow import WorkflowScenario, auth_headers
 
 PROPOSAL_TEXT = "Trình lãnh đạo phê duyệt."
 

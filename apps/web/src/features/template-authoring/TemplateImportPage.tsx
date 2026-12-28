@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { readNavBackState } from "../../app/navigation";
 import { PageHeader } from "../../app/PageHeader";
-import { FloatingNotification, SkeletonPreview } from "../../shared/ui";
+import { SkeletonList, SkeletonPreview, useAppToast } from "../../shared/ui";
 import { createDraft } from "../document-filling/api";
 import { DraftFieldInput } from "../document-filling/components/DraftFieldInput";
 import { PresetPreview } from "../presets/PresetPreview";
@@ -192,7 +192,16 @@ export function TemplateImportPage() {
   const [orgValues, setOrgValues] = useState<Record<string, string>>({});
   const [noParentAgency, setNoParentAgency] = useState(false);
   const [composition, setComposition] = useState<PresetTemplateComposition | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const { showToast } = useAppToast();
+  const notifyError = useCallback(
+    (text: string) => showToast(text, undefined, "error"),
+    [showToast],
+  );
+  const notify = useCallback(
+    (text: string, intent: "success" | "info" = "success") =>
+      showToast(text, undefined, intent),
+    [showToast],
+  );
   const [busy, setBusy] = useState(false);
   const [testValues, setTestValues] = useState<Record<string, string>>({});
   const [testMode, setTestMode] = useState(false);
@@ -208,6 +217,13 @@ export function TemplateImportPage() {
     name: "",
   });
   const [uploadPresetId, setUploadPresetId] = useState("");
+  // An existing template is fetched asynchronously. Until it arrives the page must
+  // show a loading state — never the create/import screen, which belongs to
+  // /app/forms/new (no templateId) only.
+  const [loadState, setLoadState] = useState<"idle" | "loading" | "error">(
+    templateId ? "loading" : "idle",
+  );
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!templateId) return;
@@ -215,6 +231,7 @@ export function TemplateImportPage() {
     void getTemplate(Number(templateId))
       .then((loaded) => {
         if (!active) return;
+        setLoadState("idle");
         setTemplate(loaded);
         setSelectedId(null);
         setManualOpen(false);
@@ -233,11 +250,16 @@ export function TemplateImportPage() {
           setUnsavedComposition(false);
         }
       })
-      .catch((error: unknown) => active && setMessage(errorMessage(error)));
+      .catch((error: unknown) => {
+        if (!active) return;
+        setLoadState("error");
+        setLoadError(errorMessage(error));
+        notifyError(errorMessage(error));
+      });
     return () => {
       active = false;
     };
-  }, [templateId]);
+  }, [templateId, notifyError]);
 
   const editingPresetId = template?.source_type === "preset" ? template.preset_id : null;
   const editingTypeKey = template?.document_type_key ?? null;
@@ -257,11 +279,11 @@ export function TemplateImportPage() {
           return starterComposition(type);
         });
       })
-      .catch((error: unknown) => active && setMessage(errorMessage(error)));
+      .catch((error: unknown) => active && notifyError(errorMessage(error)));
     return () => {
       active = false;
     };
-  }, [editingTemplateId, editingPresetId, editingTypeKey]);
+  }, [editingTemplateId, editingPresetId, editingTypeKey, notifyError]);
 
   const creatingTemplate = templateId === undefined;
   const editingUploadedDraft =
@@ -280,13 +302,13 @@ export function TemplateImportPage() {
           const chosen = options.find((option) => String(option.id) === wanted) ?? options[0];
           return { ...current, presetId: chosen ? String(chosen.id) : "" };
         });
-        if (!options.length) setMessage("Chưa có thể thức nào khả dụng.");
+        if (!options.length) notifyError("Chưa có thể thức nào khả dụng.");
       })
-      .catch((error: unknown) => active && setMessage(errorMessage(error)));
+      .catch((error: unknown) => active && notifyError(errorMessage(error)));
     return () => {
       active = false;
     };
-  }, [sourceMode, requestedPresetId, creatingTemplate, editingUploadedDraft]);
+  }, [sourceMode, requestedPresetId, creatingTemplate, editingUploadedDraft, notifyError]);
 
   useEffect(() => {
     if (sourceMode !== "preset" || !presetForm.presetId) return;
@@ -305,11 +327,11 @@ export function TemplateImportPage() {
           return { ...current, documentTypeKey: key };
         });
       })
-      .catch((error: unknown) => active && setMessage(errorMessage(error)));
+      .catch((error: unknown) => active && notifyError(errorMessage(error)));
     return () => {
       active = false;
     };
-  }, [sourceMode, presetForm.presetId, requestedTypeKey]);
+  }, [sourceMode, presetForm.presetId, requestedTypeKey, notifyError]);
 
   const presetDetail =
     loadedPresetDetail && String(loadedPresetDetail.id) === presetForm.presetId
@@ -340,11 +362,11 @@ export function TemplateImportPage() {
     let active = true;
     void getTemplateSourcePreview(previewTemplateId)
       .then((html) => active && setSourcePreview({ templateId: previewTemplateId, html }))
-      .catch((error: unknown) => active && setMessage(errorMessage(error)));
+      .catch((error: unknown) => active && notifyError(errorMessage(error)));
     return () => {
       active = false;
     };
-  }, [previewTemplateId, reviewRevision]);
+  }, [previewTemplateId, reviewRevision, notifyError]);
 
   const review = template?.review ?? null;
   const previewHtml =
@@ -580,14 +602,13 @@ export function TemplateImportPage() {
 
   async function upload(file: File): Promise<void> {
     setBusy(true);
-    setMessage(null);
     try {
       const presetId = uploadPresetId ? Number(uploadPresetId) : undefined;
       const created = await uploadTemplate(file, presetId ? { presetId } : undefined);
       // The route remounts per Template id and loads it there.
       navigate(`/app/forms/${created.id}`, { replace: true, state: authoringBack ?? undefined });
     } catch (error) {
-      setMessage(errorMessage(error));
+      notifyError(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -598,11 +619,10 @@ export function TemplateImportPage() {
       return;
     }
     setBusy(true);
-    setMessage(null);
     try {
       replaceTemplate(await setTemplateCompliancePreset(template.id, presetId));
     } catch (error) {
-      setMessage(errorMessage(error));
+      notifyError(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -611,20 +631,19 @@ export function TemplateImportPage() {
   async function normalizePageAndFont(): Promise<void> {
     if (!template || template.status !== "draft" || template.preset_id === null) return;
     setBusy(true);
-    setMessage(null);
     try {
       const saved = await normalizeTemplatePageFont(template.id);
       replaceTemplate(saved);
       const html = await getTemplateSourcePreview(saved.id);
       setSourcePreview({ templateId: saved.id, html });
       const remaining = saved.compliance?.deviations.length ?? 0;
-      setMessage(
+      notify(
         remaining === 0
           ? "Đã chuẩn hóa khổ giấy và phông mặc định. Bản đối chiếu khớp preset."
           : "Đã chỉnh khổ giấy, bốn lề và phông mặc định. Các điểm lệch còn lại được gán trên đoạn văn, nên không bị ghi đè.",
       );
     } catch (error) {
-      setMessage(errorMessage(error));
+      notifyError(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -636,17 +655,16 @@ export function TemplateImportPage() {
       (constant) => constant.required && !(orgValues[constant.key] || "").trim(),
     );
     if (missing.length) {
-      setMessage(`Cần nhập: ${missing.map((constant) => constant.label).join(", ")}.`);
+      notifyError(`Cần nhập: ${missing.map((constant) => constant.label).join(", ")}.`);
       return null;
     }
     const compositionIssue = validateComposition(composition);
     if (compositionIssue) {
-      setMessage(compositionIssue);
+      notifyError(compositionIssue);
       return null;
     }
     const payload = compositionForSave(composition);
     setBusy(true);
-    setMessage(null);
     try {
       const saved = await updatePresetComposition(
         template.id,
@@ -655,10 +673,10 @@ export function TemplateImportPage() {
       );
       replaceTemplate(saved);
       setComposition(saved.preset_composition ?? payload);
-      setMessage("Đã áp dụng khung văn bản.");
+      notify("Đã áp dụng khung văn bản.");
       return saved;
     } catch (error) {
-      setMessage(errorMessage(error));
+      notifyError(errorMessage(error));
       return null;
     } finally {
       setBusy(false);
@@ -671,12 +689,11 @@ export function TemplateImportPage() {
       if (!(await applyComposition())) return;
     }
     setBusy(true);
-    setMessage(null);
     try {
       const file = await downloadTemplateSource(template.id);
       downloadBlob(file.blob, file.filename, "khung.docx");
     } catch (error) {
-      setMessage(errorMessage(error));
+      notifyError(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -684,18 +701,17 @@ export function TemplateImportPage() {
 
   async function createFromPreset(): Promise<void> {
     if (!presetForm.presetId || !presetForm.documentTypeKey || !presetForm.name.trim()) {
-      setMessage("Chọn bộ định dạng, loại văn bản và nhập tên mẫu biểu.");
+      notifyError("Chọn bộ định dạng, loại văn bản và nhập tên mẫu biểu.");
       return;
     }
     const missing = (selectedPresetType?.org_constants ?? []).filter(
       (constant) => constant.required && !(presetConstants[constant.key] || "").trim(),
     );
     if (missing.length) {
-      setMessage(`Cần nhập: ${missing.map((constant) => constant.label).join(", ")}.`);
+      notifyError(`Cần nhập: ${missing.map((constant) => constant.label).join(", ")}.`);
       return;
     }
     setBusy(true);
-    setMessage(null);
     try {
       const created = await createPresetTemplate({
         preset_id: Number(presetForm.presetId),
@@ -709,7 +725,7 @@ export function TemplateImportPage() {
       // The route remounts per Template id and loads it there.
       navigate(`/app/forms/${created.id}`, { replace: true, state: authoringBack ?? undefined });
     } catch (error) {
-      setMessage(errorMessage(error));
+      notifyError(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -750,7 +766,6 @@ export function TemplateImportPage() {
     setCandidates(nextCandidates);
     if (nextSelectedId !== undefined) setSelectedId(nextSelectedId);
     setBusy(true);
-    setMessage(null);
     try {
       const saved = await saveTemplateReview(
         template.id,
@@ -767,10 +782,10 @@ export function TemplateImportPage() {
         // Deleting the configured field (or losing it) returns to State 1.
         if (next === null) setConfigOpen(false);
       }
-      setMessage(successMessage);
+      notify(successMessage);
       return saved;
     } catch (error) {
-      setMessage(errorMessage(error));
+      notifyError(errorMessage(error));
       return null;
     } finally {
       setBusy(false);
@@ -836,11 +851,10 @@ export function TemplateImportPage() {
   async function runContentCheck(): Promise<void> {
     if (!template) return;
     setBusy(true);
-    setMessage(null);
     try {
       setContentCheck(await testCheckTemplate(template.id, testSamples(template.fields)));
     } catch (error) {
-      setMessage(errorMessage(error));
+      notifyError(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -849,13 +863,12 @@ export function TemplateImportPage() {
   async function downloadTestFill(): Promise<void> {
     if (!template) return;
     setBusy(true);
-    setMessage(null);
     try {
       const result = await testFillTemplate(template.id, testSamples(template.fields));
       downloadBlob(result.blob, result.filename, "test-fill.docx");
-      setMessage("Đã tải bản điền thử. Dữ liệu thử không được lưu thành bản nháp.");
+      notify("Đã tải bản điền thử. Dữ liệu thử không được lưu thành bản nháp.");
     } catch (error) {
-      setMessage(errorMessage(error));
+      notifyError(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -887,9 +900,9 @@ export function TemplateImportPage() {
       setTestMode(false);
       setTestValues({});
       setContentCheck(null);
-      setMessage("Mẫu biểu đã được xuất bản và không thể sửa trực tiếp.");
+      notify("Mẫu biểu đã được xuất bản và không thể sửa trực tiếp.");
     } catch (error) {
-      setMessage(errorMessage(error));
+      notifyError(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -898,12 +911,11 @@ export function TemplateImportPage() {
   async function openDraft(): Promise<void> {
     if (!template || template.status !== "published" || !draftTitle.trim()) return;
     setBusy(true);
-    setMessage(null);
     try {
       const editor = await createDraft(template.id, draftTitle.trim());
       navigate(`/app/drafts/${editor.draft.id}`);
     } catch (error) {
-      setMessage(errorMessage(error));
+      notifyError(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -921,18 +933,70 @@ export function TemplateImportPage() {
           : template;
     if (!saved) return;
     setBusy(true);
-    setMessage(null);
     try {
       const editor = await createOneOffDraft(saved.id, draftTitle.trim());
       navigate(`/app/drafts/${editor.draft.id}`, { replace: true });
     } catch (error) {
-      setMessage(errorMessage(error));
+      notifyError(errorMessage(error));
     } finally {
       setBusy(false);
     }
   }
 
   if (!template) {
+    // Only /app/forms/new (no templateId) is the create/import screen. Opening an
+    // existing template waits for getTemplate; a failed fetch shows an error panel
+    // instead of falling through to the import UI.
+    if (!creatingTemplate) {
+      if (loadState === "error") {
+        return (
+          <div className="doc-page">
+            <PageHeader
+              title="Không tải được mẫu biểu"
+              sub={loadError ?? undefined}
+              back={
+                <button
+                  type="button"
+                  className="app-back doc-save-back"
+                  onClick={() => navigate(backTo, { state: authoringBack?.backState })}
+                >
+                  ← {authoringBack?.backLabel ?? "Quay lại thư viện"}
+                </button>
+              }
+            />
+            <section className="doc-card doc-create-card">
+              <p>
+                Không thể tải mẫu biểu này. Hãy quay lại và thử mở lại.
+              </p>
+              <button
+                type="button"
+                className="doc-primary"
+                onClick={() => navigate(backTo, { state: authoringBack?.backState })}
+              >
+                Về {authoringBack?.backLabel ?? "Thư viện biểu mẫu"}
+              </button>
+            </section>
+          </div>
+        );
+      }
+      return (
+        <div className="doc-page">
+          <PageHeader title="Đang tải mẫu biểu…" />
+          <div className="doc-authoring-grid">
+            <section className="doc-card doc-review-panel doc-fields-panel">
+              <div className="doc-review-scroll">
+                <SkeletonList rows={6} label="Đang tải danh sách Field…" />
+              </div>
+            </section>
+            <section className="doc-card doc-review-panel doc-source-preview">
+              <div className="doc-review-scroll">
+                <SkeletonPreview label="Đang tải bản xem trước DOCX…" />
+              </div>
+            </section>
+          </div>
+        </div>
+      );
+    }
     return (
       <>
         <PageHeader
@@ -1206,8 +1270,7 @@ export function TemplateImportPage() {
               </button>
             </form>
           )}
-          <FloatingNotification message={message} onDismiss={() => setMessage(null)} />
-        </section>
+                  </section>
       </>
     );
   }
@@ -1222,7 +1285,6 @@ export function TemplateImportPage() {
         template.source_type === "preset" && composition ? "doc-page is-composer" : "doc-page"
       }
     >
-      <AuthoringStepper current={template.status === "published" ? 3 : 2} oneOff={template.is_one_off} />
       <PageHeader
         title={template.name}
         back={
@@ -1362,7 +1424,7 @@ export function TemplateImportPage() {
           </div>
         }
       />
-      <FloatingNotification message={message} onDismiss={() => setMessage(null)} />
+      <AuthoringStepper current={template.status === "published" ? 3 : 2} oneOff={template.is_one_off} />
       {template.source_type === "preset" && composition ? (
         <div className="preset-composer-grid">
           <section className="doc-card doc-review-panel">

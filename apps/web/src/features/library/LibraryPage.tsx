@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { PERSONAL_DOCUMENT_ENTRY, useFocusFragment } from "../../app/entryFragments";
 import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
-import { FloatingNotification, SkeletonList } from "../../shared/ui";
+import { SkeletonList, useAppToast } from "../../shared/ui";
 import { createDraft, deleteDraft, listDrafts, renameDraft } from "../document-filling/api";
 import type { DraftSummary } from "../document-filling/types";
 import { deleteTemplate, listTemplates, renameTemplate, uploadTemplate } from "../template-authoring/api";
@@ -22,10 +22,11 @@ export function LibraryPage() {
   useFocusFragment(PERSONAL_DOCUMENT_ENTRY);
   const personaRevision = useDevPersonaRevision();
   const navigate = useNavigate();
+  const { showToast } = useAppToast();
   const addDocumentInput = useRef<HTMLInputElement>(null);
   const [templates, setTemplates] = useState<TemplateSummary[] | null>(null);
   const [drafts, setDrafts] = useState<DraftSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [action, setAction] = useState<LibraryAction | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -50,16 +51,23 @@ export function LibraryPage() {
     Promise.all([listTemplates(), listDrafts()])
       .then(([loadedTemplates, loadedDrafts]) => {
         if (!active) return;
+        setLoadFailed(false);
         setTemplates(loadedTemplates);
         setDrafts(loadedDrafts);
       })
       .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : "Không thể tải thư viện.");
+        if (!active) return;
+        setLoadFailed(true);
+        showToast(
+          "Không thể tải thư viện.",
+          cause instanceof Error ? cause.message : undefined,
+          "error",
+        );
       });
     return () => {
       active = false;
     };
-  }, [personaRevision]);
+  }, [personaRevision, showToast]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -123,12 +131,15 @@ export function LibraryPage() {
       return;
     }
     setBusyDraftId(draft.id);
-    setError(null);
     try {
       await deleteDraft(draft.id);
       setDrafts((current) => (current ? current.filter((item) => item.id !== draft.id) : current));
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Không thể xóa bản nháp.");
+      showToast(
+        "Không thể xóa bản nháp.",
+        cause instanceof Error ? cause.message : undefined,
+        "error",
+      );
     } finally {
       setBusyDraftId(null);
     }
@@ -139,14 +150,17 @@ export function LibraryPage() {
       return;
     }
     setBusyTemplateId(template.id);
-    setError(null);
     try {
       await deleteTemplate(template.id);
       setTemplates((current) =>
         current ? current.filter((item) => item.id !== template.id) : current,
       );
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Không thể xóa mẫu biểu.");
+      showToast(
+        "Không thể xóa mẫu biểu.",
+        cause instanceof Error ? cause.message : undefined,
+        "error",
+      );
     } finally {
       setBusyTemplateId(null);
     }
@@ -154,13 +168,14 @@ export function LibraryPage() {
 
   async function handlePersonalImport(file: File) {
     setImportingPersonalDoc(true);
-    setError(null);
     try {
       const created = await uploadTemplate(file, { oneOff: true });
       navigate(`/app/forms/${created.id}`);
     } catch (cause: unknown) {
-      setError(
-        cause instanceof Error ? cause.message : "Không thể phân tích tài liệu DOCX cá nhân.",
+      showToast(
+        "Không thể phân tích tài liệu DOCX cá nhân.",
+        cause instanceof Error ? cause.message : undefined,
+        "error",
       );
     } finally {
       setImportingPersonalDoc(false);
@@ -222,11 +237,6 @@ export function LibraryPage() {
 
   return (
     <>
-      <FloatingNotification
-        message={error}
-        intent="error"
-        onDismiss={() => setError(null)}
-      />
       <input
         ref={addDocumentInput}
         type="file"
@@ -352,7 +362,7 @@ export function LibraryPage() {
             Đang cấu hình ({draftCount})
           </button>
         </div>
-        {!templates && !error && <SkeletonList rows={4} label="Đang tải…" />}
+        {!templates && !loadFailed && <SkeletonList rows={4} label="Đang tải…" />}
         <div className="lib-forms-grid" role="list" aria-label="Mẫu biểu">
           <div className="lib-forms-grid-item" role="listitem">
             <AddEntryButton

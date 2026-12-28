@@ -1,0 +1,52 @@
+/* ============================================================
+   APP TOAST — intent icon, title, dismiss button on one centered line
+   ============================================================ */
+
+.fui-Toast {
+  align-items: center;
+}
+
+/* Fluent's media icon carries a 2px top padding; drop it so the icon
+   sits on the same vertical center line as the title and close button. */
+.fui-Toast .fui-ToastTitle__media {
+  align-items: center;
+  padding-top: 0;
+}
+
+/* Success checkmark tint for notification toasts. */
+.app-toast-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #7cb342;
+}
+
+.app-toast-title-text {
+  min-width: 0;
+}
+
+.app-toast-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: 8px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.app-toast-dismiss:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.app-toast-dismiss:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}

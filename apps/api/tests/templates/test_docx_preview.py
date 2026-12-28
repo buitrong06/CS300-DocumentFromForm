@@ -1,6 +1,6 @@
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
 from app.modules.templates.services.docx_preview import DocxPreviewRenderer
-from tests.templates.test_docx_analyzer import docx_with_body
+from tests.fixtures.docx import docx_with_body
 
 
 def test_preview_keeps_word_alignment_and_renders_detected_regions_as_fields() -> None:

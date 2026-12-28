@@ -1,5 +1,5 @@
-import { ArrowRight16Regular, Desk20Regular } from '@fluentui/react-icons';
-import { Link, useLocation } from 'react-router-dom';
+import { ArrowRight16Regular, Desk20Regular } from "@fluentui/react-icons";
+import { Link, useLocation } from "react-router-dom";
 
 import { listWorkspaces } from '../../features/workspaces/api';
 import { initialOf } from '../../features/workspaces/components/initialOf';
@@ -49,9 +49,6 @@ export function AssignTaskScreen() {
           <h2 className="app-section-title" style={{ marginBottom: 4 }}>
             Chọn không gian làm việc để giao việc
           </h2>
-          <p className="app-muted" style={{ margin: 0, fontSize: 13.5 }}>
-            Công việc luôn gắn với một không gian làm việc cụ thể để phân quyền thành viên và thảo luận.
-          </p>
         </div>
 
         {workspaces.loading && eligible.length === 0 && (
@@ -62,13 +59,9 @@ export function AssignTaskScreen() {
             <p>
               {workspaces.error instanceof Error
                 ? workspaces.error.message
-                : 'Không thể tải workspace.'}
+                : "Không thể tải workspace."}
             </p>
-            <button
-              type="button"
-              className="app-btn app-btn-secondary"
-              onClick={workspaces.reload}
-            >
+            <button type="button" className="app-btn app-btn-secondary" onClick={workspaces.reload}>
               Tải lại
             </button>
           </div>
@@ -114,7 +107,7 @@ export function AssignTaskScreen() {
                     className="app-btn app-btn-primary app-btn-sm"
                     to={taskFormPath(workspace.id)}
                     state={forwardState}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
                   >
                     <span>Chọn &amp; Giao việc</span>
                     <ArrowRight16Regular aria-hidden="true" />

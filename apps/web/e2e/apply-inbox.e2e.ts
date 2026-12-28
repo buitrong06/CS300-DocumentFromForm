@@ -75,7 +75,7 @@ test.describe("Apply — Parent Assignee", () => {
     await db.query("update document_drafts set version = version + 1 where id = 1"); // concurrent edit
     const card = moneyCard(page);
     await card.getByRole("button", { name: APPLY_BUTTON }).click();
-    await expect(card.getByRole("alert")).toContainText("vừa được cập nhật ở nơi khác");
+    await expect(page.locator(".app-toast-title-text", { hasText: "Xung đột phiên bản." })).toBeVisible();
     expect(await scalar("select count(*) from field_apply_logs")).toBe("0");
     expect(await scalar("select field_values->>'kinh_phi_du_kien' from document_drafts where id = 1")).toBe("10000000");
     await expect(page.getByText("Bản nháp đích: bản nháp của bạn cho công việc này (v3).")).toBeVisible();
@@ -86,7 +86,7 @@ test.describe("Apply — Parent Assignee", () => {
     const card = moneyCard(page);
     await card.getByLabel(/xác nhận ghi đè/).check();
     await card.getByRole("button", { name: APPLY_BUTTON }).click();
-    await expect(card.getByRole("status")).toContainText("phiên bản 4");
+    await expect(page.locator(".app-toast-title-text", { hasText: "phiên bản 4" })).toBeVisible();
 
     expect(await scalar("select version from document_drafts where id = 1")).toBe("4");
     expect(await scalar("select field_values->>'kinh_phi_du_kien' from document_drafts where id = 1")).toBe("15000000");
@@ -111,7 +111,7 @@ test.describe("Apply — Parent Assignee", () => {
     await expect(card.getByTestId("incoming-value")).toHaveText("17500000");
     await card.getByLabel(/xác nhận ghi đè/).check();
     await card.getByRole("button", { name: APPLY_BUTTON }).click();
-    await expect(card.getByRole("status")).toBeVisible();
+    await expect(page.locator(".app-toast-title-text").first()).toBeVisible();
     expect(await scalar("select field_values->>'kinh_phi_du_kien' from document_drafts where id = 1")).toBe("17500000");
     expect(await scalar("select apply_mode from field_apply_logs order by id desc limit 1")).toBe("combine");
     expect(await scalar("select version from document_drafts where id = 1")).toBe("5");
@@ -124,7 +124,7 @@ test.describe("Apply — Parent Assignee", () => {
     await card.getByLabel("Nội dung cuối cùng").fill("không phải số tiền");
     await card.getByLabel(/xác nhận ghi đè/).check();
     await card.getByRole("button", { name: APPLY_BUTTON }).click();
-    await expect(card.getByRole("alert")).toContainText("phải là một số hợp lệ");
+    await expect(page.locator(".app-toast-title-text", { hasText: "Không thể áp dụng." })).toBeVisible();
     expect(await scalar("select version from document_drafts where id = 1")).toBe("5");
   });
 
@@ -140,7 +140,7 @@ test.describe("Apply — Parent Assignee", () => {
       const card = moneyCard(page);
       await card.getByLabel(/xác nhận ghi đè/).check();
       await card.getByRole("button", { name: APPLY_BUTTON }).click();
-      await expect(card.getByRole("status")).toContainText("phiên bản 6");
+      await expect(page.locator(".app-toast-title-text", { hasText: "phiên bản 6" })).toBeVisible();
 
       const title = editor.getByRole("textbox", { name: /Tên chương trình/ });
       await title.fill("Chiến dịch MHX đã chỉnh sửa");
@@ -180,7 +180,7 @@ test.describe("Apply — Root Assigner and outsiders", () => {
 
     await card.getByLabel(/xác nhận ghi đè/).check();
     await card.getByRole("button", { name: APPLY_BUTTON }).click();
-    await expect(card.getByRole("status")).toBeVisible();
+    await expect(page.locator(".app-toast-title-text").first()).toBeVisible();
     expect(await scalar("select field_values->>'kinh_phi_du_kien' from document_drafts where id = 3")).toBe("11000000");
     expect(await scalar("select version from document_drafts where id = 3")).toBe("2");
     await page.getByRole("link", { name: "Mở bản nháp đích" }).click();
@@ -309,7 +309,7 @@ test.describe("Workflow regressions", () => {
 
         await child.unroute("**/api/drafts/*");
         await child.getByRole("button", { name: "Thử lại", exact: true }).click();
-        await expect(child.getByText(/Đã nộp bài thành công/)).toBeVisible();
+        await expect(child.locator(".app-toast-title-text", { hasText: "Đã nộp bài thành công." })).toBeVisible();
         expect(submissionRequests).toBe(1);
         const draftUrl = child.url();
         const submittedLink = child.getByRole("link", { name: "Xem bài nộp", exact: true });

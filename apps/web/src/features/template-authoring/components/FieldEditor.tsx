@@ -34,7 +34,11 @@ export function FieldEditor({
     <div className="doc-form-grid">
       <label>
         Nhãn Field
-        <input disabled={disabled} value={field.label} onChange={(event) => onChange({ label: event.target.value })} />
+        <input
+          disabled={disabled}
+          value={field.label}
+          onChange={(event) => onChange({ label: event.target.value })}
+        />
       </label>
       <label>
         Kiểu dữ liệu
@@ -83,7 +87,8 @@ export function FieldEditor({
               setOptionText(event.target.value);
               onChange({
                 options,
-                status: field.status === "accepted" && options.length === 0 ? "proposed" : field.status,
+                status:
+                  field.status === "accepted" && options.length === 0 ? "proposed" : field.status,
               });
             }}
           />
@@ -136,12 +141,14 @@ export function FieldEditor({
           disabled={disabled}
           checked={field.rules.required}
           type="checkbox"
-          onChange={(event) => onChange({ rules: { ...field.rules, required: event.target.checked } })}
+          onChange={(event) =>
+            onChange({ rules: { ...field.rules, required: event.target.checked } })
+          }
         />
         Bắt buộc
       </label>
       <details className="doc-binding-picker">
-        <summary>Nâng cao ({field.occurrences.length} Binding · Gộp · Xóa)</summary>
+        <summary>Nâng cao</summary>
         <div className="doc-advanced-body">
           <div className="doc-bindings">
             <strong>{field.occurrences.length} Binding</strong>
@@ -161,7 +168,10 @@ export function FieldEditor({
           {!disabled && otherFields.length > 0 && (
             <label>
               Gộp Field này vào
-              <select value="" onChange={(event) => event.target.value && onMergeInto(event.target.value)}>
+              <select
+                value=""
+                onChange={(event) => event.target.value && onMergeInto(event.target.value)}
+              >
                 <option value="">Chọn Field đích</option>
                 {otherFields.map((other) => (
                   <option key={other.id} value={other.id}>

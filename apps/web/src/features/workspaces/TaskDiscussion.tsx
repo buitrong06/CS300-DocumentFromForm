@@ -2,7 +2,11 @@ import { type FormEvent, Fragment, useCallback, useEffect, useId, useRef, useSta
 import { Link, useSearchParams } from "react-router-dom";
 
 import type {
-  AssignmentView, CommentMentionInput, EntityId, MentionType, TaskCommentView,
+  AssignmentView,
+  CommentMentionInput,
+  EntityId,
+  MentionType,
+  TaskCommentView,
 } from "../../shared/api/contracts";
 import { ApiError } from "../../shared/api/http";
 import { useDemoMode } from "../../app/demoMode";
@@ -10,7 +14,7 @@ import { TaskDiscussionMock } from "./TaskDiscussion.mock";
 import { WorkspaceSignIn } from "./WorkspaceSignIn";
 import { createTaskComment, listMentionOptions, listTaskComments, type MentionOption } from "./api";
 import { commentSegments, insertMention, mentionsAfterEdit } from "./commentMentions";
-import { SkeletonList } from "../../shared/ui";
+import { SkeletonList, useAppToast } from "../../shared/ui";
 import { usePagedList } from "./usePagedList";
 import "./TaskDiscussion.css";
 
@@ -33,7 +37,12 @@ export interface TaskDiscussionProps {
 }
 
 export function TaskDiscussion({
-  taskId, myAssignmentId, canViewDiscussion, canComment, assignments = [], myDraftId = null,
+  taskId,
+  myAssignmentId,
+  canViewDiscussion,
+  canComment,
+  assignments = [],
+  myDraftId = null,
 }: TaskDiscussionProps) {
   if (useDemoMode()) {
     return (
@@ -59,7 +68,12 @@ export function TaskDiscussion({
 }
 
 function TaskDiscussionReal({
-  taskId, myAssignmentId, canViewDiscussion, canComment, assignments = [], myDraftId = null,
+  taskId,
+  myAssignmentId,
+  canViewDiscussion,
+  canComment,
+  assignments = [],
+  myDraftId = null,
 }: TaskDiscussionProps) {
   const [params, setParams] = useSearchParams();
   const selected = params.get("assignmentId");
@@ -90,18 +104,15 @@ function TaskDiscussionReal({
     );
   }
 
-  const privateChannels = new Map(assignments.map((assignment) => [
-    assignment.id, `Riêng: ${assignment.assignee_display_name}`,
-  ]));
+  const privateChannels = new Map(
+    assignments.map((assignment) => [assignment.id, `Riêng: ${assignment.assignee_display_name}`]),
+  );
   if (myAssignmentId !== null && !privateChannels.has(myAssignmentId)) {
     privateChannels.set(myAssignmentId, "Riêng: Phân công của tôi");
   }
   if (assignmentId !== null && !privateChannels.has(assignmentId)) {
     privateChannels.set(assignmentId, "Kênh riêng");
   }
-  const activeChannelLabel = assignmentId === null
-    ? "Chung"
-    : (privateChannels.get(assignmentId) ?? "Kênh riêng");
 
   return (
     <section className="dsc-shell" aria-label="Thảo luận công việc">
@@ -113,15 +124,9 @@ function TaskDiscussionReal({
               {assignmentId === null ? "Kênh chung" : "Kênh riêng"}
             </span>
           </div>
-          <p className="dsc-scope-note">
-            {assignmentId === null
-              ? "Trao đổi chung — mọi thành viên tham gia công việc đều xem được."
-              : `Trao đổi riêng 1:1 (${activeChannelLabel}) — thành viên khác không thấy.`}
-          </p>
         </div>
 
         <label className="dsc-channel-control">
-          Kênh thảo luận
           <select
             className="app-input dsc-channel-select"
             value={assignmentId ?? ""}
@@ -135,27 +140,38 @@ function TaskDiscussionReal({
           >
             <option value="">Chung</option>
             {[...privateChannels].map(([id, label]) => (
-              <option key={id} value={id}>{label}</option>
+              <option key={id} value={id}>
+                {label}
+              </option>
             ))}
           </select>
         </label>
       </header>
       <DiscussionChannel
-        key={`${taskId}/${assignmentId ?? "shared"}`} taskId={taskId} assignmentId={assignmentId}
-        canComment={canComment} myDraftId={myDraftId}
+        key={`${taskId}/${assignmentId ?? "shared"}`}
+        taskId={taskId}
+        assignmentId={assignmentId}
+        canComment={canComment}
+        myDraftId={myDraftId}
       />
     </section>
   );
 }
 
-function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
+function DiscussionChannel({
+  taskId,
+  assignmentId,
+  canComment,
+  myDraftId,
+}: {
   taskId: EntityId;
   assignmentId: EntityId | null;
   canComment: boolean;
   myDraftId: EntityId | null;
 }) {
   const load = useCallback(
-    (cursor: string | null, signal: AbortSignal) => listTaskComments(taskId, assignmentId, cursor, signal),
+    (cursor: string | null, signal: AbortSignal) =>
+      listTaskComments(taskId, assignmentId, cursor, signal),
     [taskId, assignmentId],
   );
   const list = usePagedList(load);
@@ -165,7 +181,7 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
   const [pending, setPending] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
-  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
+  const { showToast } = useAppToast();
   const [mustCheckHistory, setMustCheckHistory] = useState(false);
   const [checkedHistory, setCheckedHistory] = useState<TaskCommentView[] | null>(null);
   const [posted, setPosted] = useState<TaskCommentView[]>([]);
@@ -188,22 +204,26 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || !body.trim() || mustCheckHistory || !canComment || readOnly || !list.page) return;
+    if (pending || !body.trim() || mustCheckHistory || !canComment || readOnly || !list.page)
+      return;
     setPending(true);
-    setMessage(null);
     try {
       const comment = await createTaskComment(taskId, assignmentId, body, mentions);
       setPosted((previous) => [...previous, comment]);
       setBody("");
       setMentions([]);
       setShowPicker(false);
-      setMessage({ error: false, text: "Đã gửi bình luận." });
+      showToast("Đã gửi bình luận.", undefined, "success");
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         setSignIn(true);
         return;
       }
-      setMessage({ error: true, text: error instanceof Error ? error.message : "Không thể gửi bình luận." });
+      showToast(
+        "Không thể gửi bình luận.",
+        error instanceof Error ? error.message : undefined,
+        "error",
+      );
       if (!(error instanceof ApiError) || error.status >= 500) setMustCheckHistory(true);
       if (error instanceof ApiError && [403, 404].includes(error.status)) {
         if (error.status === 403) setReadOnly(true);
@@ -229,14 +249,22 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
       } while (cursor !== null);
       setCheckedHistory(history);
       setMustCheckHistory(false);
-      setMessage({ error: false, text: "Đã tải lại lịch sử. Kiểm tra bình luận trước khi gửi lại." });
+      showToast(
+        "Đã tải lại lịch sử.",
+        "Kiểm tra bình luận trước khi gửi lại.",
+        "info",
+      );
     } catch (error) {
       if (!request.signal.aborted) {
         if (error instanceof ApiError && error.status === 401) {
           setSignIn(true);
           return;
         }
-        setMessage({ error: true, text: error instanceof Error ? error.message : "Không thể tải lại lịch sử." });
+        showToast(
+          "Không thể tải lại lịch sử.",
+          error instanceof Error ? error.message : undefined,
+          "error",
+        );
         if (error instanceof ApiError && [403, 404].includes(error.status)) list.reload();
       }
     } finally {
@@ -258,22 +286,28 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
     });
   }
 
-  if (signIn || (list.error instanceof ApiError && list.error.status === 401)) return <WorkspaceSignIn />;
+  if (signIn || (list.error instanceof ApiError && list.error.status === 401))
+    return <WorkspaceSignIn />;
 
   return (
     <div className="dsc-shell">
-      {list.loading && !list.page && (
-        <SkeletonList rows={4} label="Đang tải thảo luận…" />
-      )}
+      {list.loading && !list.page && <SkeletonList rows={4} label="Đang tải thảo luận…" />}
       {Boolean(list.error) && (
         <div className="dsc-alert-card" role="alert">
           <p>{list.error instanceof Error ? list.error.message : "Không thể tải thảo luận."}</p>
           {list.error instanceof ApiError && list.error.status === 404 ? (
-            <Link className="app-back" to={assignmentId === null ? "/app/tasks" : `/app/tasks/${taskId}?tab=discussion`}>
+            <Link
+              className="app-back"
+              to={assignmentId === null ? "/app/tasks" : `/app/tasks/${taskId}?tab=discussion`}
+            >
               {assignmentId === null ? "Về danh sách công việc" : "Về kênh chung"}
             </Link>
           ) : (
-            <button type="button" className="app-btn app-btn-secondary app-btn-sm" onClick={list.reload}>
+            <button
+              type="button"
+              className="app-btn app-btn-secondary app-btn-sm"
+              onClick={list.reload}
+            >
               Tải lại
             </button>
           )}
@@ -285,7 +319,9 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
             {comments.length === 0 && (
               <div className="dsc-empty">
                 <p>Chưa có bình luận.</p>
-                <span>Bắt đầu trao đổi hoặc dùng nút Nhắc đến để gắn trường và bài nộp liên quan.</span>
+                <span>
+                  Bắt đầu trao đổi hoặc dùng nút Nhắc đến để gắn trường và bài nộp liên quan.
+                </span>
               </div>
             )}
             {comments.length > 0 && (
@@ -303,31 +339,37 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
                         </time>
                       </div>
                       <p className="dsc-comment-body">
-                        {commentSegments(comment.body, comment.mentions).map(({ text, mention }, index) => {
-                          if (mention?.type === "submission" && assignmentId !== null) {
-                            return (
-                              <Link
-                                key={index}
-                                className="dsc-mention-pill is-submission"
-                                to={`/app/tasks/${taskId}/submissions/${mention.id}`}
-                              >
-                                {text}
-                              </Link>
-                            );
-                          }
-                          if (mention?.type === "field" && mention.field_key && myDraftId !== null) {
-                            return (
-                              <Link
-                                key={index}
-                                className="dsc-mention-pill is-field"
-                                to={`/app/drafts/${myDraftId}?field=${encodeURIComponent(mention.field_key)}`}
-                              >
-                                {text}
-                              </Link>
-                            );
-                          }
-                          return <Fragment key={index}>{text}</Fragment>;
-                        })}
+                        {commentSegments(comment.body, comment.mentions).map(
+                          ({ text, mention }, index) => {
+                            if (mention?.type === "submission" && assignmentId !== null) {
+                              return (
+                                <Link
+                                  key={index}
+                                  className="dsc-mention-pill is-submission"
+                                  to={`/app/tasks/${taskId}/submissions/${mention.id}`}
+                                >
+                                  {text}
+                                </Link>
+                              );
+                            }
+                            if (
+                              mention?.type === "field" &&
+                              mention.field_key &&
+                              myDraftId !== null
+                            ) {
+                              return (
+                                <Link
+                                  key={index}
+                                  className="dsc-mention-pill is-field"
+                                  to={`/app/drafts/${myDraftId}?field=${encodeURIComponent(mention.field_key)}`}
+                                >
+                                  {text}
+                                </Link>
+                              );
+                            }
+                            return <Fragment key={index}>{text}</Fragment>;
+                          },
+                        )}
                       </p>
                     </div>
                   </li>
@@ -355,7 +397,9 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
                   <label htmlFor={composerId} className="dsc-composer-title">
                     Bình luận
                   </label>
-                  <span className="dsc-composer-hint">Gắn trường hoặc bài nộp bằng nút Nhắc đến</span>
+                  <span className="dsc-composer-hint">
+                    Gắn trường hoặc bài nộp bằng nút Nhắc đến
+                  </span>
                 </div>
                 <textarea
                   id={composerId}
@@ -372,7 +416,11 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
                 />
               </div>
               {showPicker && !pending && (
-                <MentionPicker taskId={taskId} assignmentId={assignmentId} onChoose={chooseMention} />
+                <MentionPicker
+                  taskId={taskId}
+                  assignmentId={assignmentId}
+                  onChoose={chooseMention}
+                />
               )}
               <div className="dsc-composer-actions">
                 <button
@@ -411,19 +459,15 @@ function DiscussionChannel({ taskId, assignmentId, canComment, myDraftId }: {
           )}
         </>
       )}
-      {message && (
-        <p
-          className={`dsc-feedback ${message.error ? "is-error" : "is-success"}`}
-          role={message.error ? "alert" : "status"}
-        >
-          {message.text}
-        </p>
-      )}
     </div>
   );
 }
 
-function MentionPicker({ taskId, assignmentId, onChoose }: {
+function MentionPicker({
+  taskId,
+  assignmentId,
+  onChoose,
+}: {
   taskId: EntityId;
   assignmentId: EntityId | null;
   onChoose: (option: MentionOption) => void;
@@ -445,7 +489,9 @@ function MentionPicker({ taskId, assignmentId, onChoose }: {
             <select
               className="app-input"
               value={type}
-              onChange={(event) => setType(event.target.value === "submission" ? "submission" : "field")}
+              onChange={(event) =>
+                setType(event.target.value === "submission" ? "submission" : "field")
+              }
             >
               <option value="field">Trường</option>
               <option value="submission">Bài nộp</option>
@@ -463,13 +509,15 @@ function MentionPicker({ taskId, assignmentId, onChoose }: {
           />
         </label>
       </div>
-      {list.loading && !list.page && (
-        <SkeletonList rows={3} label="Đang tải gợi ý…" />
-      )}
+      {list.loading && !list.page && <SkeletonList rows={3} label="Đang tải gợi ý…" />}
       {Boolean(list.error) && (
         <p className="dsc-feedback is-error" role="alert">
           Không thể tải gợi ý.{" "}
-          <button type="button" className="app-btn app-btn-secondary app-btn-sm" onClick={list.reload}>
+          <button
+            type="button"
+            className="app-btn app-btn-secondary app-btn-sm"
+            onClick={list.reload}
+          >
             Thử lại
           </button>
         </p>
@@ -479,11 +527,7 @@ function MentionPicker({ taskId, assignmentId, onChoose }: {
         <ul className="dsc-mention-options">
           {list.page?.items.map((option) => (
             <li key={option.id}>
-              <button
-                type="button"
-                className="dsc-mention-option"
-                onClick={() => onChoose(option)}
-              >
+              <button type="button" className="dsc-mention-option" onClick={() => onChoose(option)}>
                 {option.label}
               </button>
             </li>

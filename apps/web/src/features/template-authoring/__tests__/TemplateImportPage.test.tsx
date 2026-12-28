@@ -92,7 +92,7 @@ function makeDraftTemplate(status: "proposed" | "rejected" | "accepted"): Templa
 
 describe("TemplateImportPage", () => {
   mockDialogMethods();
-  const view = createTestView();
+  const view = createTestView({ toasts: true });
 
   beforeEach(() => {
     vi.mocked(getTemplate).mockReset();
@@ -136,6 +136,24 @@ describe("TemplateImportPage", () => {
     );
 
     expect(html.replaceAll("<!-- -->", "")).toMatch(/href="\/app\/workspaces\/7\/tasks\/new\?templateId=4"[^>]*>← Giao việc mới/);
+  });
+
+  it("returns to the library when the back button is clicked on a new template", async () => {
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/new"]}>
+        <Routes>
+          <Route path="/app/forms/new" element={<TemplateImportPage />} />
+          <Route path="/app/forms" element={<div>Thư viện biểu mẫu</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await click(view.element<HTMLAnchorElement>('a.app-back[href="/app/forms"]'));
+
+    expect(view.container.textContent).toContain("Thư viện biểu mẫu");
   });
 
   it("opens the preset tab with the preset selected in the library", async () => {
@@ -311,7 +329,7 @@ describe("TemplateImportPage", () => {
 
     expect(saveTemplateReview).toHaveBeenCalled();
     expect(view.container.textContent).not.toContain("Library Biểu mẫu");
-    expect(view.container.textContent).toContain("network down");
+    expect(view.showToast).toHaveBeenCalledWith("network down", undefined, "error");
   });
 
   it("enables publish when unresolvedCount === 0 and at least 1 field is accepted", async () => {
@@ -330,6 +348,36 @@ describe("TemplateImportPage", () => {
 
     expect(view.button("Xuất bản Mẫu biểu").disabled).toBe(false);
     expect(view.container.textContent).toContain("Đã duyệt hết trường");
+  });
+
+  it.each([
+    ["does not publish an untested Template when the warning is declined", false, []],
+    ["publishes an untested Template once the warning is accepted", true, [[7]]],
+  ])("%s", async (_name, accepted, publishCalls) => {
+    vi.mocked(getTemplate).mockResolvedValue(makeDraftTemplate("accepted"));
+    vi.mocked(publishTemplate).mockReset();
+    vi.mocked(publishTemplate).mockResolvedValue({
+      ...makeDraftTemplate("accepted"),
+      status: "published",
+    });
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(accepted);
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await click(view.button("Xuất bản Mẫu biểu"));
+
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(confirmSpy.mock.calls[0]?.[0]).toContain("chưa chạy kiểm tra nội dung");
+    expect(vi.mocked(publishTemplate).mock.calls).toEqual(publishCalls);
+    confirmSpy.mockRestore();
   });
 
   it("replaces publish with immediate personal Draft creation for one-off personal documents", async () => {
@@ -917,5 +965,72 @@ describe("TemplateImportPage", () => {
     ).toBe(false);
   });
 
+  it("shows a loading screen (not the import UI) while an existing template loads", async () => {
+    let resolveTemplate!: (value: TemplateDraft) => void;
+    vi.mocked(getTemplate).mockReturnValue(
+      new Promise<TemplateDraft>((resolve) => {
+        resolveTemplate = resolve;
+      }),
+    );
 
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    // Before the fetch resolves: never the create/import screen.
+    expect(view.container.textContent).not.toContain("Tạo Mẫu biểu");
+    expect(view.container.textContent).not.toContain("Chọn tệp DOCX");
+    expect(view.container.textContent).not.toContain("Tạo từ Preset");
+    expect(view.container.querySelector('[role="status"]')).not.toBeNull();
+
+    await act(async () => {
+      resolveTemplate(makeDraftTemplate("accepted"));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // After the fetch resolves: the configure/publish view.
+    expect(view.container.textContent).toContain("Field phát hiện");
+    expect(view.container.textContent).toContain("Xuất bản Mẫu biểu");
+  });
+
+  it("keeps the import screen for /app/forms/new without calling getTemplate", async () => {
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/new"]}>
+        <Routes>
+          <Route path="/app/forms/new" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(getTemplate).not.toHaveBeenCalled();
+    expect(view.container.textContent).toContain("Tạo Mẫu biểu");
+    expect(view.container.textContent).toContain("Chọn tệp DOCX");
+  });
+
+  it("shows an error panel instead of the import UI when an existing template fails to load", async () => {
+    vi.mocked(getTemplate).mockRejectedValue(new Error("Template not found"));
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(view.container.textContent).toContain("Không tải được mẫu biểu");
+    expect(view.container.textContent).toContain("Quay lại thư viện");
+    expect(view.container.textContent).not.toContain("Tạo Mẫu biểu");
+    expect(view.container.textContent).not.toContain("Chọn tệp DOCX");
+  });
 });

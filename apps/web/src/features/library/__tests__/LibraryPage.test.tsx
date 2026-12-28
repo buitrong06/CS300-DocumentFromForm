@@ -60,7 +60,7 @@ const sampleTemplate: TemplateSummary = {
 
 describe("LibraryPage", () => {
   mockDialogMethods();
-  const view = createTestView();
+  const view = createTestView({ toasts: true });
 
   beforeEach(() => {
     vi.mocked(listPendingPersonalImports).mockResolvedValue([]);
@@ -168,7 +168,7 @@ describe("LibraryPage", () => {
     await typeText(input, "Tên mới");
     await click(view.button("Lưu"));
 
-    expect(view.element('[role="alert"]').textContent).toContain("Xung đột phiên bản");
+    expect(view.element("dialog[open] [role=alert]").textContent).toContain("Xung đột phiên bản");
   });
 
   it("soft-deletes a personal draft after confirmation and handles cancellation", async () => {
@@ -363,6 +363,28 @@ describe("LibraryPage", () => {
     expect(forms.textContent).toContain("Không có mẫu biểu khớp với tìm kiếm hoặc bộ lọc.");
     expect(view.container.textContent).toContain("Bản nháp tháng 12");
     expect(view.container.textContent).not.toContain("Tờ trình cơ quan");
+  });
+
+  it("filters personal drafts by search text and links each card to the Draft editor (UC-C03 TC01)", async () => {
+    vi.mocked(listDrafts).mockResolvedValue([
+      sampleDraft,
+      { ...sampleDraft, id: 6, title: "Báo cáo tuần 2" },
+    ]);
+    await renderLibrary();
+
+    const personal = () => view.element('[aria-labelledby="lib-personal-heading"] [role="list"]');
+    expect(personal().textContent).toContain("Bản nháp tháng 12");
+    expect(personal().textContent).toContain("Báo cáo tuần 2");
+
+    const search = view.element<HTMLInputElement>('input[aria-label="Tìm kiếm mẫu biểu hoặc bản nháp"]');
+    await typeText(search, "tuần 2");
+    expect(personal().textContent).toContain("Báo cáo tuần 2");
+    expect(personal().textContent).not.toContain("Bản nháp tháng 12");
+
+    const card = Array.from(personal().querySelectorAll("a")).find((link) =>
+      link.textContent?.includes("Báo cáo tuần 2"),
+    );
+    expect(card?.getAttribute("href")).toBe("/app/drafts/6");
   });
 
   it("shows the personal draft count next to the heading", async () => {

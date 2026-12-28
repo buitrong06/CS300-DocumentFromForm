@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import type { EntityId } from "../../shared/api/contracts";
 import { MockBadge, MockError, MockLoading, MockNote } from "../../shared/demo/MockBadge";
 import { useMockData, type MockEnvelope } from "../../shared/demo/mockData";
+import { useAppToast } from "../../shared/ui";
 import { decisionChip } from "./mockLabels";
 import { reviewSubmission, type ReviewableRow, type ReviewDecision } from "./reviewState";
 
@@ -25,19 +26,25 @@ export function SubmissionsTabMock({ taskId }: { taskId: EntityId }) {
   );
   const [reviewed, setReviewed] = useState<MockSubmissionRow[] | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const { showToast } = useAppToast();
 
   const rows = reviewed ?? data?.items ?? [];
 
   function decide(id: number, decision: ReviewDecision): void {
     try {
       setReviewed(reviewSubmission(rows, id, decision));
-      setNote(null);
+      showToast(
+        decision === "approved" ? "Đã duyệt bài nộp." : "Đã yêu cầu chỉnh sửa bài nộp.",
+        undefined,
+        "success",
+      );
     } catch (caught: unknown) {
-      setNote(
+      showToast(
         caught instanceof Error && caught.message === "ALREADY_REVIEWED"
           ? "Bài nộp này đã được xử lý, không thể duyệt lại."
           : "Không tìm thấy bài nộp.",
+        undefined,
+        "error",
       );
     }
   }
@@ -56,7 +63,6 @@ export function SubmissionsTabMock({ taskId }: { taskId: EntityId }) {
 
       {loading && <MockLoading />}
       {error && <MockError message={error} />}
-      {note && <p role="alert">{note}</p>}
 
       {!loading && !error && (
         <table className="app-table">

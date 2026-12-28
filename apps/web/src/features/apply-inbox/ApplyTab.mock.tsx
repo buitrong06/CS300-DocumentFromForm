@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { EntityId } from "../../shared/api/contracts";
 import { MockBadge, MockError, MockLoading, MockNote } from "../../shared/demo/MockBadge";
 import { useMockData, type MockEnvelope } from "../../shared/demo/mockData";
+import { useAppToast } from "../../shared/ui";
 import { applySelection, type ApplyMode, type ApplyState } from "./applyState";
 
 interface MockApplySource {
@@ -37,7 +38,7 @@ export function ApplyTabMock({ taskId }: { taskId: EntityId }) {
   const [selectedSources, setSelectedSources] = useState<number[]>([]);
   const [chosenField, setChosenField] = useState("");
   const [mode, setMode] = useState<ApplyMode>("direct");
-  const [note, setNote] = useState<string | null>(null);
+  const { showToast } = useAppToast();
 
   const fieldKey = chosenField || data?.target_fields[0]?.field_key || "";
 
@@ -60,12 +61,13 @@ export function ApplyTabMock({ taskId }: { taskId: EntityId }) {
           value: value === "" ? "15000000" : value,
         }),
       );
-      setNote(null);
     } catch (caught: unknown) {
-      setNote(
+      showToast(
         caught instanceof Error && caught.message === "NO_SOURCE"
           ? "Chọn ít nhất một bài nộp đã duyệt trước khi tích hợp."
           : "Chọn trường đích trước khi tích hợp.",
+        undefined,
+        "error",
       );
     }
   }
@@ -82,7 +84,6 @@ export function ApplyTabMock({ taskId }: { taskId: EntityId }) {
 
       {loading && <MockLoading />}
       {error && <MockError message={error} />}
-      {note && <p role="alert">{note}</p>}
 
       {data && (
         <>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { WorkspaceMemberView } from "../../../shared/api/contracts";
 import { ApiError } from "../../../shared/api/http";
-import { FloatingNotification } from "../../../shared/ui";
+import { useAppToast } from "../../../shared/ui";
 import { WorkspaceSignIn } from "../WorkspaceSignIn";
 import { MemberAvatar } from "../components/MemberAvatar";
 import {
@@ -63,26 +63,26 @@ export function WorkspaceMembersPanel({
   });
   const [pending, setPending] = useState(false);
   const [signIn, setSignIn] = useState(false);
-  const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
+  const { showToast } = useAppToast();
   const [removal, setRemoval] = useState<WorkspaceMemberView | null>(null);
   const canManage = workspace.capabilities.can_manage_members;
 
   async function mutate(action: () => Promise<unknown>, success: string, onSuccess?: () => void) {
     if (pending || !canManage) return;
     setPending(true);
-    setFeedback(null);
     try {
       await action();
       onSuccess?.();
-      setFeedback({ error: false, text: success });
+      showToast(success, undefined, "success");
       list.reload();
       onChanged();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) setSignIn(true);
-      setFeedback({
-        error: true,
-        text: error instanceof Error ? error.message : "Không thể cập nhật thành viên.",
-      });
+      showToast(
+        "Không thể cập nhật thành viên.",
+        error instanceof Error ? error.message : undefined,
+        "error",
+      );
       if (error instanceof ApiError && [403, 404, 409].includes(error.status)) {
         list.reload();
         onChanged();
@@ -233,12 +233,6 @@ export function WorkspaceMembersPanel({
             />
           )}
         </div>
-
-        <FloatingNotification
-          message={feedback?.text ?? null}
-          intent={feedback?.error ? "error" : "success"}
-          onDismiss={() => setFeedback(null)}
-        />
 
         {list.loading && list.items.length === 0 && (
           <ListLoading label="Đang tải thành viên…" />

@@ -6,7 +6,6 @@ import {
   Desk20Regular,
   DocumentAdd20Regular,
   DocumentEdit20Regular,
-  DocumentText20Regular,
   Library20Regular,
   MailInbox20Regular,
   Send20Regular,
@@ -25,7 +24,6 @@ import type { DraftSummary } from '../../features/document-filling/types';
 import { listMyAssignments } from '../../features/tasks/api';
 import type { MyAssignmentItem } from '../../features/tasks/types';
 import { listWorkspaces } from '../../features/workspaces/api';
-import { initialOf } from '../../features/workspaces/components/initialOf';
 import type { AssignmentStatus, NotificationView, Page, WorkspaceView } from '../../shared/api/contracts';
 import { useDevPersonaRevision } from '../../shared/api/useDevPersonaRevision';
 import { SkeletonList, StatusIndicator } from '../../shared/ui';
@@ -98,15 +96,9 @@ function prioritizeAssignments(items: MyAssignmentItem[]): MyAssignmentItem[] {
   });
 }
 
-function formatDue(dueAt: string | null): string {
-  if (!dueAt) return 'Không giới hạn hạn nộp';
-  return `Hạn ${new Date(dueAt).toLocaleDateString('vi-VN')}`;
-}
-
-function workspaceRoleTag(ws: WorkspaceView): string {
-  if (ws.membership.role === 'admin') return 'Quản trị viên';
-  if (ws.capabilities.can_assign) return 'Được giao việc';
-  return 'Thành viên';
+function dueText(dueAt: string | null): string {
+  if (!dueAt) return "Không giới hạn hạn nộp";
+  return `Hạn nộp ${new Date(dueAt).toLocaleDateString("vi-VN")}`;
 }
 
 export function OverviewScreen() {
@@ -304,67 +296,67 @@ export function OverviewScreen() {
 
       <section className="ov-kpi-grid" aria-label="Số liệu nhanh" aria-describedby={hasMoreAssignments || assignmentError ? 'ov-assignment-kpi-note' : undefined}>
         <Link to="/app/tasks" className="ov-kpi-card ov-kpi-card--primary">
-          <div className="ov-kpi-top">
+          <div className="ov-kpi-main">
             <span className="ov-kpi-icon ov-kpi-icon--info" aria-hidden="true">
               <ClipboardTaskListLtr20Regular />
             </span>
-            <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
+            <div className="ov-kpi-value">{assignmentPage ? pendingCount : '—'}</div>
           </div>
-          <div className="ov-kpi-value">{assignmentPage ? pendingCount : '—'}</div>
           <div className="ov-kpi-label">Việc cần xử lý</div>
+          <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
         </Link>
 
         <Link
           to="/app/tasks?overdue=1"
           className={`ov-kpi-card${overdueCount > 0 ? ' ov-kpi-card--danger' : ''}`}
         >
-          <div className="ov-kpi-top">
+          <div className="ov-kpi-main">
             <span
               className={`ov-kpi-icon ${overdueCount > 0 ? 'ov-kpi-icon--danger' : 'ov-kpi-icon--neutral'}`}
               aria-hidden="true"
             >
               <AlertUrgent20Regular />
             </span>
-            <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
+            <div className={`ov-kpi-value${overdueCount > 0 ? ' is-danger' : ''}`}>{assignmentPage ? overdueCount : '—'}</div>
           </div>
-          <div className={`ov-kpi-value${overdueCount > 0 ? ' is-danger' : ''}`}>{assignmentPage ? overdueCount : '—'}</div>
           <div className="ov-kpi-label">Quá hạn</div>
+          <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
         </Link>
 
         <Link
           to="/app/tasks?status=revision_needed"
           className={`ov-kpi-card${revisionCount > 0 ? ' ov-kpi-card--danger' : ''}`}
         >
-          <div className="ov-kpi-top">
+          <div className="ov-kpi-main">
             <span className={`ov-kpi-icon ${revisionCount > 0 ? 'ov-kpi-icon--danger' : 'ov-kpi-icon--neutral'}`} aria-hidden="true">
               <DocumentEdit20Regular />
             </span>
-            <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
+            <div className={`ov-kpi-value${revisionCount > 0 ? ' is-danger' : ''}`}>{assignmentPage ? revisionCount : '—'}</div>
           </div>
-          <div className={`ov-kpi-value${revisionCount > 0 ? ' is-danger' : ''}`}>{assignmentPage ? revisionCount : '—'}</div>
           <div className="ov-kpi-label">Cần sửa</div>
+          <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
         </Link>
 
         <Link to="/app/forms" className="ov-kpi-card">
-          <div className="ov-kpi-top">
+          <div className="ov-kpi-main">
             <span className="ov-kpi-icon ov-kpi-icon--amber" aria-hidden="true">
               <DocumentEdit20Regular />
             </span>
-            <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
+            <div className="ov-kpi-value">{currentDashboard?.drafts ? drafts.length : '—'}</div>
           </div>
-          <div className="ov-kpi-value">{currentDashboard?.drafts ? drafts.length : '—'}</div>
           <div className="ov-kpi-label">Bản nháp cá nhân</div>
+          <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
         </Link>
 
         <Link to="/app/workspaces" className="ov-kpi-card">
-          <div className="ov-kpi-top">
+          <div className="ov-kpi-main">
             <span className="ov-kpi-icon ov-kpi-icon--success" aria-hidden="true">
               <Desk20Regular />
             </span>
-            <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
+            <div className="ov-kpi-value">{currentDashboard?.workspaces ? `${workspaces.length}${currentDashboard.workspaces.next_cursor ? '+' : ''}` : '—'}</div>
           </div>
-          <div className="ov-kpi-value">{currentDashboard?.workspaces ? `${workspaces.length}${currentDashboard.workspaces.next_cursor ? '+' : ''}` : '—'}</div>
           <div className="ov-kpi-label">Không gian hoạt động</div>
+          <ArrowRight16Regular className="ov-kpi-arrow" aria-hidden="true" />
         </Link>
       </section>
       {(hasMoreAssignments || assignmentError) && (
@@ -378,6 +370,8 @@ export function OverviewScreen() {
         <div className="ov-panel" role="alert">
           <div className="ov-empty">
             <p>{dashboardError ? 'Chưa tải được một phần dữ liệu Tổng quan.' : 'Chưa kiểm tra được các mẫu biểu và tài liệu đang chuẩn bị.'}</p>
+            {currentDashboard && !currentDashboard.drafts && <p>Chưa tải được bản nháp cá nhân.</p>}
+            {currentDashboard && !currentDashboard.workspaces && <p>Chưa tải được không gian làm việc.</p>}
             <button
               type="button"
               className="app-btn app-btn-secondary"
@@ -476,43 +470,46 @@ export function OverviewScreen() {
                         </div>
                         <div className="ov-row-meta">
                           <span className="ov-meta-strong">{task.workspace_name}</span>
-                          <span>·</span>
+                          <span className="ov-meta-sep" aria-hidden="true">|</span>
                           <span>{task.template_name}</span>
-                          <span>·</span>
-                          <span className={assignment.overdue ? 'ov-due-urgent' : undefined}>
-                            {formatDue(task.due_at)}
-                          </span>
                         </div>
                       </div>
                       <div className="ov-row-actions">
-                        <StatusIndicator
-                          status={assignment.overdue ? 'overdue' : assignment.status}
-                          label={
-                            assignment.overdue ? 'Quá hạn' : STATUS_LABEL[assignment.status]
-                          }
-                        />
-                        {revisionHref && (
-                          <Link className="app-btn app-btn-secondary app-btn-sm" to={revisionHref} state={submissionLinkState(OVERVIEW_BACK_STATE)}>
-                            Xem yêu cầu sửa
-                          </Link>
-                        )}
-                        {isActionable && assignment.draft_id !== null ? (
-                          <Link
-                            to={`/app/drafts/${assignment.draft_id}`}
-                            state={OVERVIEW_BACK_STATE}
-                            className="app-btn app-btn-primary app-btn-sm"
-                          >
-                            Điền biểu mẫu
-                          </Link>
-                        ) : (
-                          <Link
-                            to={`/app/tasks/${task.id}`}
-                            state={OVERVIEW_BACK_STATE}
-                            className="app-btn app-btn-secondary app-btn-sm"
-                          >
-                            Chi tiết
-                          </Link>
-                        )}
+                        <div className="ov-row-cta">
+                          <div className="ov-row-cta-line">
+                            <StatusIndicator
+                              status={assignment.overdue ? 'overdue' : assignment.status}
+                              label={
+                                assignment.overdue ? 'Quá hạn' : STATUS_LABEL[assignment.status]
+                              }
+                            />
+                            {isActionable && assignment.draft_id !== null ? (
+                              <Link
+                                to={`/app/drafts/${assignment.draft_id}`}
+                                state={OVERVIEW_BACK_STATE}
+                                className="app-btn app-btn-primary app-btn-sm"
+                              >
+                                Điền biểu mẫu
+                              </Link>
+                            ) : (
+                              <Link
+                                to={`/app/tasks/${task.id}`}
+                                state={OVERVIEW_BACK_STATE}
+                                className="app-btn app-btn-secondary app-btn-sm"
+                              >
+                                Chi tiết
+                              </Link>
+                            )}
+                          </div>
+                          {revisionHref && (
+                            <Link className="app-btn app-btn-secondary app-btn-sm" to={revisionHref} state={submissionLinkState(OVERVIEW_BACK_STATE)}>
+                              Xem yêu cầu sửa
+                            </Link>
+                          )}
+                          <span className={`ov-due${assignment.overdue ? ' is-urgent' : ''}`}>
+                            {dueText(task.due_at)}
+                          </span>
+                        </div>
                       </div>
                     </li>
                   );
@@ -532,7 +529,7 @@ export function OverviewScreen() {
           )}
         </section>
 
-        <aside className="ov-rail" aria-label="Thông báo và bản nháp cá nhân">
+        <aside className="ov-rail" aria-label="Thông báo gần đây">
           <section className="ov-panel" aria-label="Thông báo gần đây">
             <div className="ov-panel-head">
               <div className="ov-panel-title-wrap">
@@ -578,91 +575,6 @@ export function OverviewScreen() {
             )}
           </section>
 
-          <section className="ov-panel" aria-label="Bản nháp cá nhân">
-            <div className="ov-panel-head">
-              <div className="ov-panel-title-wrap">
-                <span className="ov-panel-icon ov-panel-icon--amber" aria-hidden="true">
-                  <DocumentText20Regular />
-                </span>
-                <h3 className="ov-panel-title">Bản nháp cá nhân</h3>
-              </div>
-              <Link to="/app/forms" className="ov-panel-link">
-                Quản lý
-              </Link>
-            </div>
-            {loading ? (
-              <SkeletonList rows={2} label="Đang tải bản nháp…" />
-            ) : !currentDashboard?.drafts ? (
-              <p className="ov-empty">Chưa tải được bản nháp cá nhân.</p>
-            ) : drafts.length === 0 ? (
-              <div className="ov-empty">
-                <p>Chưa có bản nháp cá nhân nào.</p>
-              </div>
-            ) : (
-              <ul className="ov-list">
-                {drafts.slice(0, 4).map((draft) => (
-                  <li key={draft.id} className="ov-row ov-row--compact">
-                    <div className="ov-row-main">
-                      <Link
-                        to={`/app/drafts/${draft.id}`}
-                        state={OVERVIEW_BACK_STATE}
-                        className="ov-row-title"
-                      >
-                        {draft.title}
-                      </Link>
-                      <div className="ov-row-meta">
-                        {draft.template_name && <span>{draft.template_name} · </span>}
-                        <span>Phiên bản {draft.version}</span>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="ov-panel" aria-label="Không gian làm việc">
-            <div className="ov-panel-head">
-              <div className="ov-panel-title-wrap">
-                <span className="ov-panel-icon ov-panel-icon--success" aria-hidden="true">
-                  <Desk20Regular />
-                </span>
-                <h3 className="ov-panel-title">Không gian làm việc</h3>
-              </div>
-              <Link to="/app/workspaces" className="ov-panel-link">
-                Tất cả
-              </Link>
-            </div>
-            {loading ? (
-              <SkeletonList rows={2} label="Đang tải không gian làm việc…" />
-            ) : !currentDashboard?.workspaces ? (
-              <p className="ov-empty">Chưa tải được không gian làm việc.</p>
-            ) : workspaces.length === 0 ? (
-              <div className="ov-empty">
-                <p>{currentDashboard.workspaces.next_cursor
-                  ? 'Chưa thấy không gian làm việc trong trang đã tải.'
-                  : 'Bạn chưa tham gia không gian làm việc nào.'}</p>
-              </div>
-            ) : (
-              <div className="ov-ws-list">
-                {workspaces.slice(0, 6).map((ws) => (
-                  <Link
-                    key={ws.id}
-                    to={`/app/workspaces/${ws.id}`}
-                    className="ov-ws-card"
-                  >
-                    <span className="ov-ws-avatar" aria-hidden="true">
-                      {initialOf(ws.name)}
-                    </span>
-                    <span className="ov-ws-name">{ws.name}</span>
-                    <span className="ov-ws-role" aria-hidden="true">
-                      {workspaceRoleTag(ws)}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
         </aside>
       </div>
     </div>

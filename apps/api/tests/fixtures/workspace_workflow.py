@@ -434,6 +434,7 @@ def workflow_client(
 
     def test_settings() -> Settings:
         return Settings(
+            _env_file=None,
             auth_dev_bypass=True,
             storage_local_dir=str(tmp_path / "storage"),
             render_service_url="",
@@ -445,4 +446,3 @@ def workflow_client(
     monkeypatch.setitem(overrides, get_settings, test_settings)
     with TestClient(app) as http:
         yield http
-    app.dependency_overrides.clear()

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import type { NavBackState } from "../../app/navigation";
 import type { EntityId, SubmissionSnapshot } from "../../shared/api/contracts";
+import { useAppToast } from "../../shared/ui";
 import type { SubmissionCreateResponse } from "./api";
 import { submissionLinkState } from "./assignmentLinks";
 import { confirmSubmit, type ConfirmSubmitResult } from "./submitAssignment";
@@ -40,6 +41,7 @@ export function SubmitAssignmentAction({
   disabledReason,
   draftReturn,
 }: SubmitAssignmentActionProps) {
+  const { showToast } = useAppToast();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -77,6 +79,7 @@ export function SubmitAssignmentAction({
     if (result.ok) {
       setDialogOpen(false);
       setSubmitted(result.response.submission);
+      showToast("Đã nộp bài thành công.", `Mã bài nộp: ${result.response.submission.public_code}`, "success");
       return;
     }
     setFailure(result);
@@ -98,6 +101,7 @@ export function SubmitAssignmentAction({
         title={!submitAllowed && disabledReason ? disabledReason : undefined}
         onClick={() => {
           setSubmitted(null);
+          setFailure(null);
           setDialogOpen(true);
         }}
       >
@@ -105,21 +109,19 @@ export function SubmitAssignmentAction({
       </button>}
 
       {submitted && (
-        <div className="submit-status">
-          <p role="status">Đã nộp bài thành công ({submitted.public_code}).</p>
-          <div className="app-toolbar">
-            <Link
-              ref={successLinkRef}
-              className="app-btn app-btn-secondary app-btn-sm"
-              to={`/app/tasks/${submitted.task_id}/submissions/${submitted.id}`}
-              state={draftReturn && submissionLinkState(draftReturn)}
-            >
-              Xem bài nộp
-            </Link>
-            <Link className="app-btn app-btn-ghost app-btn-sm" to={`/app/tasks/${submitted.task_id}`}>
-              Về công việc
-            </Link>
-          </div>
+        <div className="app-toolbar">
+          <span className="app-muted">Mã bài nộp: {submitted.public_code}</span>
+          <Link
+            ref={successLinkRef}
+            className="app-btn app-btn-secondary app-btn-sm"
+            to={`/app/tasks/${submitted.task_id}/submissions/${submitted.id}`}
+            state={draftReturn && submissionLinkState(draftReturn)}
+          >
+            Xem bài nộp
+          </Link>
+          <Link className="app-btn app-btn-ghost app-btn-sm" to={`/app/tasks/${submitted.task_id}`}>
+            Về công việc
+          </Link>
         </div>
       )}
 

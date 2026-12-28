@@ -30,6 +30,7 @@ test("a Workspace task keeps its back link when switching tabs on mobile", async
   await expect(page.getByRole("region", { name: "Lịch sử bài nộp" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.getByRole("link", { name: `← ${SUPERIOR_WORKSPACE}`, exact: true }).click();
+  await expect(page).toHaveURL(/\/app\/workspaces\/\d+\?tab=tasks$/);
   await expect(page.getByRole("tab", { name: "Công việc", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 

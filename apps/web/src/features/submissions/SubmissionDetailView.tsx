@@ -25,7 +25,6 @@ export interface SubmissionDetailViewProps {
   onOpenPreview?: () => void;
   previewObjectUrl?: string | null;
   busy?: boolean;
-  errorMessage?: string | null;
 }
 
 export function SubmissionDetailView({
@@ -38,7 +37,6 @@ export function SubmissionDetailView({
   onOpenPreview,
   previewObjectUrl,
   busy = false,
-  errorMessage = null,
 }: SubmissionDetailViewProps) {
   const { submission, review, is_latest, capabilities } = detail;
   const entries = Object.entries(submission.field_values_snapshot);
@@ -95,12 +93,6 @@ export function SubmissionDetailView({
             ) : null}
           </div>
         </div>
-
-        {errorMessage ? (
-          <div className="tsk-alert-notice" role="alert">
-            {errorMessage}
-          </div>
-        ) : null}
 
         {previewObjectUrl ? (
           <iframe
