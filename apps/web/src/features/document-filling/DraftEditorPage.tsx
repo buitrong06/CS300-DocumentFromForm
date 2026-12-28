@@ -637,6 +637,9 @@ export function DraftEditorPage() {
     (semanticCheck.is_stale ||
       semanticCheck.draft_version !== editor.draft.version ||
       saveState !== "saved");
+  // UC-A08 pre-condition: a content check comes first. Without semantic criteria the
+  // automatic checks that run on every save are the whole content check.
+  const needsContentCheck = hasSemanticCriteria && (semanticCheck === null || semanticIsStale);
   const semanticFindings = semanticIsStale ? [] : (semanticCheck?.findings ?? []);
   const semanticAdvisoryCount = semanticFindings.filter(
     (finding) => finding.status === "warning" || finding.status === "uncertain",
@@ -932,17 +935,29 @@ export function DraftEditorPage() {
               </span>
             )}
           </div>
+          {hasProofreadableFields && needsContentCheck && (
+            <p className="app-muted">
+              Hãy chạy kiểm tra nội dung trước khi yêu cầu gợi ý sửa lỗi.
+            </p>
+          )}
           <div className="doc-export-actions">
             <button
               type="button"
               className="doc-secondary"
-              disabled={!hasProofreadableFields || correctionLoading || saveState !== "saved"}
+              disabled={
+                !hasProofreadableFields ||
+                needsContentCheck ||
+                correctionLoading ||
+                saveState !== "saved"
+              }
               title={
                 !hasProofreadableFields
                   ? "Biểu mẫu này không có trường văn bản thuộc phạm vi sửa lỗi."
                   : saveState !== "saved"
                     ? "Hãy lưu bản nháp trước khi yêu cầu gợi ý sửa lỗi."
-                    : "Đề xuất sửa lỗi nhỏ (chính tả, dấu câu, quy cách) dưới dạng tracked changes."
+                    : needsContentCheck
+                      ? "Hãy chạy kiểm tra nội dung trước khi yêu cầu gợi ý sửa lỗi."
+                      : "Đề xuất sửa lỗi nhỏ (chính tả, dấu câu, quy cách) dưới dạng tracked changes."
               }
               onClick={() => void triggerCorrectionSuggestions()}
             >

@@ -121,6 +121,19 @@ describe("LibraryPage", () => {
     expect(clickSpy).toHaveBeenCalled();
   });
 
+  it("offers import and Template creation to a user who owns no Templates (UC-C02 TC02)", async () => {
+    vi.mocked(listTemplates).mockResolvedValue([]);
+    vi.mocked(listDrafts).mockResolvedValue([]);
+
+    await renderLibrary();
+
+    expect(view.container.querySelector('a[href="/app/forms/new"]')).not.toBeNull();
+    const picker = view.element<HTMLInputElement>('input[aria-label="Chọn tệp DOCX cá nhân"]');
+    const clickSpy = vi.spyOn(picker, "click");
+    await click(view.element<HTMLButtonElement>(".lib-add-entry"));
+    expect(clickSpy).toHaveBeenCalled();
+  });
+
   it("renames a personal draft inline and updates the list", async () => {
     vi.mocked(renameDraft).mockResolvedValue({
       ...sampleDraft,
