@@ -104,6 +104,7 @@ def generate_py_mutants(
                 skipped.append(mutant_id)
                 continue
 
+            original_code = ast.unparse(mut_node)
             if kind == "cmp":
                 assert isinstance(mut_node, ast.Compare)
                 mut_node.ops[op_i] = _CMP_SWAP[type(mut_node.ops[op_i])]()
@@ -116,7 +117,10 @@ def generate_py_mutants(
                 Mutant(
                     id=mutant_id,
                     file=rel_file,
-                    description=f"{func_node.name} (+{rel_line}L): {old_name} -> {new_name}",
+                    description=(
+                        f"{func_node.name} (+{rel_line}L): `{original_code}`"
+                        f" changed to `{ast.unparse(mut_node)}`"
+                    ),
                     mutated_source=ast.unparse(mutated_tree) + "\n",
                 )
             )
@@ -140,7 +144,10 @@ def generate_frontend_mutants(temp_root: Path, target: Target) -> list[Mutant]:
             Mutant(
                 id=entry.id,
                 file=entry.file,
-                description=f"{entry.file}: {entry.id}",
+                description=(
+                    f"{entry.file}: `{' '.join(needle.split())}`"
+                    f" changed to `{' '.join(replacement.split())}`"
+                ),
                 mutated_source=mutated,
             )
         )

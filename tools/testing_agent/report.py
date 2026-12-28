@@ -81,6 +81,11 @@ def _esc(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ").strip()
 
 
+def _rejected_code(res: TargetResult) -> list[str]:
+    lang = "python" if res.target.kind == "backend" else "tsx"
+    return [f"**Code test đã sinh (chưa đưa vào repo):**\n\n```{lang}\n{res.generated_code}\n```"]
+
+
 def render_markdown(results: list[TargetResult], meta: RunMetadata) -> str:
     lines: list[str] = [
         "# Testing Agent Report (Lean)",
@@ -122,7 +127,10 @@ def render_markdown(results: list[TargetResult], meta: RunMetadata) -> str:
         for case in res.cases:
             src_label = "đặc tả (khóa)" if case.source == "spec" and case.locked else "suy từ code"
             quote = _esc(case.evidence_quote) if case.evidence_quote else "–"
-            note = "Đổi từ fail sang pass sau sửa" if case.flipped_fail_to_pass else ""
+            notes = ["Đổi từ fail sang pass sau sửa"] if case.flipped_fail_to_pass else []
+            if case.rejected_quote:
+                notes.append(f"Trích dẫn không khớp đặc tả: {_esc(case.rejected_quote)}")
+            note = "; ".join(notes)
             lines.append(
                 f"| `{_esc(case.test_name)}` | {case.category} | {src_label} "
                 f"| {quote} | {case.repairs} | {note} |"
@@ -135,6 +143,8 @@ def render_markdown(results: list[TargetResult], meta: RunMetadata) -> str:
         if res.outcome in ("generation_failed", "env_error") and res.final_error:
             lines.append("")
             lines.append(f"Lỗi cuối (`{res.final_stage}`): `{_esc(res.final_error[:500])}`")
+        if res.outcome in ("weak_tests", "generation_failed") and res.generated_code:
+            lines.extend(["", *_rejected_code(res)])
         lines.append("")
 
     bug_results = [r for r in results if r.outcome == "suspected_app_bug"]
@@ -149,8 +159,7 @@ def render_markdown(results: list[TargetResult], meta: RunMetadata) -> str:
                 lines.append(f"- **Giá trị mong đợi:** {bug.expected_behavior}")
                 lines.append(f"- **Giá trị thực tế / Lỗi:**\n\n```text\n{bug.actual_error}\n```")
                 lines.append("")
-            lang = "python" if res.target.kind == "backend" else "tsx"
-            lines.append(f"**Code test đã sinh (chưa đưa vào repo):**\n\n```{lang}\n{res.generated_code}\n```")
+            lines.extend(_rejected_code(res))
             lines.append("")
 
     lines.extend(

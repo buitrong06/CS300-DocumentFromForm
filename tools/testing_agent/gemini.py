@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import importlib
 import os
+import re
 import time
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import Any, Protocol
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from tools.testing_agent.context import (
     CaseCategory,
     CaseSource,
     PlannedCase,
     TargetContext,
+    TargetKind,
 )
 from tools.testing_agent.runner import EnvError
 
@@ -35,9 +37,12 @@ class PlanResponse(BaseModel):
 
 
 class CodeResponse(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"required": ["analysis", "code"]})
+
+    # First on purpose: the model fills fields in order, so it reasons before it writes code.
+    analysis: str = ""
     code: str = Field(min_length=1)
     added_inferred_cases: list[PlannedCasePayload] = Field(default_factory=list)
-    notes: str = ""
 
 
 @dataclass
@@ -74,10 +79,19 @@ class AgentLLM(Protocol):
     ) -> str: ...
 
 
+_WRAPPED_TITLE_RE = re.compile(r"""^(?:it|test)\(\s*(['"`])(?P<title>.+?)\1\s*(?:,.*)?\)?;?$""", re.DOTALL)
+
+
+def _plain_test_name(name: str) -> str:
+    """The model sometimes returns `it('title', () => {})` where only the title is wanted."""
+    match = _WRAPPED_TITLE_RE.match(name.strip())
+    return match.group("title").strip() if match else name.strip()
+
+
 def _to_planned_cases(items: list[PlannedCasePayload]) -> list[PlannedCase]:
     return [
         PlannedCase(
-            test_name=item.test_name.strip(),
+            test_name=_plain_test_name(item.test_name),
             category=item.category,
             source=item.source,
             evidence_quote=item.evidence_quote.strip(),
@@ -128,6 +142,28 @@ def _format_cases(cases: list[PlannedCase]) -> str:
             f"  expected_behavior: {c.expected_behavior}"
         )
     return "\n".join(lines)
+
+
+def _writing_rules(kind: TargetKind) -> str:
+    if kind == "backend":
+        return (
+            "Write a standalone pytest file for apps/api that passes `ruff check`, `pytest`, and `mypy --strict`. "
+            "Use `unittest.mock` or plain fakes; NEVER touch PostgreSQL, subprocess, network, or files outside tmp_path. "
+            "Every test function must have explicit type annotations (`-> None`). "
+            "Lines have at most 100 characters; put reasoning in `analysis`, never in code comments. "
+            "`HTTPException.detail` is typed as `str`: when it is a dict, write "
+            "`detail: Any = exc_info.value.detail` and assert on `detail`. "
+            "Use the exact `test_name` from the planned cases."
+        )
+    return (
+        "Write a standalone Vitest + React Testing Library file starting with `// @vitest-environment jsdom` "
+        "that passes `eslint --max-warnings 0`, `vitest run`, and `tsc --noEmit`. "
+        "Use `vi.mock` like the sample test; NEVER use child_process, fs, or real network fetch. "
+        "Put reasoning in `analysis`, never in code comments. "
+        "A click on a disabled button does nothing: if the component disables buttons while a request runs, "
+        "wait until the button is enabled again before the next click. "
+        "Use the exact `test_name` from the planned cases inside `it('<test_name>', ...)`."
+    )
 
 
 class GeminiAgentClient:
@@ -238,23 +274,8 @@ class GeminiAgentClient:
     def generate_tests(
         self, ctx: TargetContext, cases: list[PlannedCase]
     ) -> tuple[str, list[PlannedCase]]:
-        stack_rules: Literal["backend", "frontend"] = ctx.target.kind
-        if stack_rules == "backend":
-            rules = (
-                "Write a standalone pytest file for apps/api that passes `ruff check`, `pytest`, and `mypy --strict`. "
-                "Use `unittest.mock` or plain fakes; NEVER touch PostgreSQL, subprocess, network, or files outside tmp_path. "
-                "Every test function must have explicit type annotations (`-> None`). "
-                "Use the exact `test_name` from the planned cases."
-            )
-        else:
-            rules = (
-                "Write a standalone Vitest + React Testing Library file starting with `// @vitest-environment jsdom` "
-                "that passes `eslint --max-warnings 0`, `vitest run`, and `tsc --noEmit`. "
-                "Use `vi.mock` like the sample test; NEVER use child_process, fs, or real network fetch. "
-                "Use the exact `test_name` from the planned cases inside `it('<test_name>', ...)`."
-            )
         system = (
-            f"You are a unit test author. {rules} "
+            f"You are a unit test author. {_writing_rules(ctx.target.kind)} "
             "For LOCKED spec cases, assert the exact spec-defined expected behavior and post-reload state "
             "even if you suspect the current implementation has a bug. "
             "You may add extra code-only cases in added_inferred_cases with source='inferred_from_code'."
@@ -268,7 +289,7 @@ class GeminiAgentClient:
         resp: CodeResponse = self._call_structured(system, prompt, CodeResponse)
         extra = [
             PlannedCase(
-                test_name=c.test_name.strip(),
+                test_name=_plain_test_name(c.test_name),
                 category=c.category,
                 source="inferred_from_code",
                 evidence_quote="",
@@ -289,7 +310,9 @@ class GeminiAgentClient:
         failure_detail: str,
     ) -> str:
         system = (
-            "You are repairing a unit test file. "
+            f"You are repairing a unit test file. {_writing_rules(ctx.target.kind)} "
+            "First use `analysis` to trace the target source and find the cause of each failure or the exact "
+            "result that differs for each surviving mutant, including which error message each version gives. "
             "CRITICAL RULE: NEVER remove, rename, or alter any assertion or expected post-state in a LOCKED spec case. "
             "Only fix imports, types, lint issues, test setup/mocks, or add new assertions/cases to kill surviving mutants. "
             "If a LOCKED spec case fails because the app code violates the spec, keep that assertion untouched."
@@ -297,8 +320,9 @@ class GeminiAgentClient:
         prompt = (
             f"Target: {ctx.target.name} ({ctx.target.kind})\n"
             f"Failed stage: {failure_stage}\n\n"
-            f"=== FAILURE / SURVIVING MUTANTS ===\n{failure_detail[:4000]}\n\n"
+            f"=== FAILURE / SURVIVING MUTANTS ===\n{failure_detail[:12000]}\n\n"
             f"=== PLANNED CASES ===\n{_format_cases(cases)}\n\n"
+            f"=== TARGET SOURCE ===\n{ctx.full_sources}\n\n"
             f"=== PREVIOUS TEST CODE ===\n{prev_code}\n"
         )
         resp: CodeResponse = self._call_structured(system, prompt, CodeResponse)

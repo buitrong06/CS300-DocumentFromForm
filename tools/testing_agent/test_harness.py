@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
 import shutil
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -20,7 +24,7 @@ from tools.testing_agent.context import (
     load_targets,
     verify_and_lock_cases,
 )
-from tools.testing_agent.gemini import UsageStats
+from tools.testing_agent.gemini import GeminiAgentClient, UsageStats
 from tools.testing_agent.micro_mutant import (
     Mutant,
     MutantOutcome,
@@ -29,10 +33,12 @@ from tools.testing_agent.micro_mutant import (
     generate_py_mutants,
     run_mutation_gate,
 )
+from tools.testing_agent.report import RunMetadata, TargetResult, render_markdown
 from tools.testing_agent.runner import (
     CheckResult,
     EnvError,
     _create_dir_link,
+    _run_vitest_single,
     check_locked_assertions,
     check_test_safety,
     prepare_temp_workspace,
@@ -62,6 +68,7 @@ class FakeLLM:
         self._repairs = list(repairs or [])
         self._fail_with_env_error = fail_with_env_error
         self.seen_plan_signatures = ""
+        self.seen_failures: list[str] = []
 
     def plan_cases(self, ctx: TargetContext) -> list[PlannedCase]:
         if self._fail_with_env_error:
@@ -85,6 +92,7 @@ class FakeLLM:
         failure_detail: str,
     ) -> str:
         self.usage.add(150, 80, 230)
+        self.seen_failures.append(failure_detail)
         return self._repairs.pop(0) if self._repairs else prev_code
 
 
@@ -106,12 +114,12 @@ def test_load_targets_and_context_hides_bodies_in_call1() -> None:
     assert "INVALID_DEADLINE" in backend_ctx.full_sources
     assert "due_at < now" in backend_ctx.spec_text
 
-    frontend_ctx = build_target_context(REPO_ROOT, targets[1], include_specs=True)
+    frontend_ctx = build_target_context(REPO_ROOT, targets[-1], include_specs=True)
     assert "export function SubmissionDetailPage()" in frontend_ctx.signatures
     assert "setReloadNonce" not in frontend_ctx.signatures
     assert "409 SUBMISSION_NOT_LATEST" in frontend_ctx.spec_text
 
-    no_spec_ctx = build_target_context(REPO_ROOT, targets[1], include_specs=False)
+    no_spec_ctx = build_target_context(REPO_ROOT, targets[-1], include_specs=False)
     assert no_spec_ctx.spec_text == ""
 
 
@@ -273,7 +281,7 @@ def test_mutant_generation_and_non_assertion_failures_not_counted(tmp_path: Path
     assert any("And_to_Or" in m.id for m in py_mutants)
 
     # All 3 manual frontend mutants must match the real SubmissionDetailPage.tsx
-    fe_mutants = generate_frontend_mutants(REPO_ROOT, targets[1])
+    fe_mutants = generate_frontend_mutants(REPO_ROOT, targets[-1])
     assert len(fe_mutants) == 3
 
     # Verify mutation gate restores original file bytes and respects kill=False for timeout/import.
@@ -362,7 +370,7 @@ def test_orchestrator_accepts_rejects_weak_and_flags_suspected_bug(
     )
     assert exit_code == 1
     assert results[0].outcome == "suspected_app_bug"
-    assert results[0].llm_calls == 4  # 2 generate + 2 repair max
+    assert results[0].llm_calls == 2 + agent_main.MAX_REPAIRS  # plan + generate + every repair
     assert not (repo / target.output_path).exists()
     assert e2e_rep.is_file() and docs_rep.is_file()
     report_text = docs_rep.read_text(encoding="utf-8")
@@ -435,6 +443,8 @@ def test_real_backend_strong_vs_weak_test_on_temp_copy() -> None:
     targets = load_targets(TARGETS_YAML, REPO_ROOT)
     backend_target = targets[0]
     python_exe = resolve_python(REPO_ROOT)
+    repo_output = REPO_ROOT / backend_target.output_path
+    before = repo_output.read_bytes() if repo_output.exists() else None
 
     strong_test = '''from __future__ import annotations
 
@@ -497,5 +507,355 @@ def test_far_from_boundary_only() -> None:
         assert not weak_mut.all_killed
         assert len(weak_mut.survived) > 0
 
-    # Real repo must remain untouched (no unit_agent file written).
-    assert not (REPO_ROOT / backend_target.output_path).exists()
+    # Real repo must remain untouched (an already accepted test file may exist there).
+    assert (repo_output.read_bytes() if repo_output.exists() else None) == before
+
+
+def _spec_case(name: str) -> PlannedCase:
+    return PlannedCase(
+        test_name=name,
+        category="boundary",
+        source="spec",
+        evidence_quote="due < now means overdue; equal is not overdue",
+        input_state="due == now",
+        expected_behavior="returns False",
+    )
+
+
+@pytest.mark.skipif(
+    not (REPO_ROOT / "apps" / "web" / "node_modules" / ".bin").is_dir(),
+    reason="apps/web/node_modules required",
+)
+def test_vitest_results_are_read_from_a_real_run() -> None:
+    with prepare_temp_workspace(REPO_ROOT, "frontend") as temp_root:
+        web_dir = temp_root / "apps" / "web"
+        test_file = web_dir / "src" / "agent_probe.test.ts"
+        header = 'import { expect, it } from "vitest";\n'
+
+        test_file.write_text(header + 'it("adds", () => { expect(1 + 1).toBe(2); });\n', encoding="utf-8")
+        passing = _run_vitest_single(web_dir, "src/agent_probe.test.ts", dict(os.environ), 60)
+        assert passing.ok, passing.output
+        assert passing.test_statuses == {"adds": "passed"}
+
+        test_file.write_text(header + 'it("adds", () => { expect(1 + 1).toBe(3); });\n', encoding="utf-8")
+        failing = _run_vitest_single(web_dir, "src/agent_probe.test.ts", dict(os.environ), 60)
+        assert not failing.ok
+        assert failing.test_statuses == {"adds": "failed"}
+        # The repair prompt only sees `output`, so the reason must be in there.
+        assert "expected 2 to be 3" in failing.output
+
+        # A file that cannot be collected must not reuse the previous run's results.
+        test_file.write_text('import "./does_not_exist";\n', encoding="utf-8")
+        broken = _run_vitest_single(web_dir, "src/agent_probe.test.ts", dict(os.environ), 60)
+        assert not broken.ok
+        assert broken.test_statuses == {}
+        assert "does_not_exist" in broken.output
+
+
+@pytest.mark.skipif(importlib.util.find_spec("ruff") is None, reason="ruff required")
+def test_import_order_is_fixed_without_spending_a_repair(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, target = _make_mini_repo(tmp_path)
+    (repo / "apps/api/pyproject.toml").write_text(
+        '[tool.pytest.ini_options]\npythonpath = ["."]\n[tool.ruff.lint]\nselect = ["E", "F", "I"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        agent_main, "run_target_mutations", lambda *_a, **_k: MutationReport(1, 1, (), (), ())
+    )
+    code = (
+        "from app.sample import is_late\nimport os\nimport json\n\n\n"
+        "def test_exact_equal_not_overdue() -> None:\n    assert is_late(5, 5) is False\n"
+    )
+    result = agent_main.run_target(
+        repo,
+        target,
+        FakeLLM([_spec_case("test_exact_equal_not_overdue")], code),
+        python_exe=resolve_python(REPO_ROOT),
+    )
+    assert result.outcome == "accepted", result.final_error
+    assert result.repairs_used == 0
+    saved = (repo / target.output_path).read_text(encoding="utf-8")
+    assert "import json" not in saved  # unused imports are removed too
+    assert "assert is_late(5, 5) is False" in saved
+
+
+def test_missing_locked_spec_case_is_never_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, target = _make_mini_repo(tmp_path)
+    monkeypatch.setattr(
+        agent_main,
+        "run_checks",
+        lambda *_a, **_k: CheckResult(ok=True, stage="all", output="", test_statuses={"test_other": "passed"}),
+    )
+    monkeypatch.setattr(
+        agent_main, "run_target_mutations", lambda *_a, **_k: MutationReport(1, 1, (), (), ())
+    )
+    llm = FakeLLM([_spec_case("test_exact_equal_not_overdue")], "def test_other() -> None:\n    assert True\n")
+    result = agent_main.run_target(repo, target, llm, python_exe=sys.executable)
+    assert result.outcome == "generation_failed"
+    assert result.final_stage == "missing_spec_case"
+    assert "test_exact_equal_not_overdue" in result.final_error
+    assert not (repo / target.output_path).exists()
+
+
+def test_unusable_model_answer_fails_one_target_and_continues(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, target = _make_mini_repo(tmp_path)
+
+    class BrokenOnceLLM(FakeLLM):
+        broken = True
+
+        def plan_cases(self, ctx: TargetContext) -> list[PlannedCase]:
+            if self.broken:
+                self.broken = False
+                raise RuntimeError("Gemini structured call failed: invalid JSON")
+            return super().plan_cases(ctx)
+
+    monkeypatch.setattr(
+        agent_main,
+        "run_checks",
+        lambda *_a, **_k: CheckResult(
+            ok=True, stage="all", output="", test_statuses={"test_exact_equal_not_overdue": "passed"}
+        ),
+    )
+    monkeypatch.setattr(
+        agent_main, "run_target_mutations", lambda *_a, **_k: MutationReport(1, 1, (), (), ())
+    )
+    llm = BrokenOnceLLM(
+        [_spec_case("test_exact_equal_not_overdue")],
+        "def test_exact_equal_not_overdue() -> None:\n    assert True\n",
+    )
+    exit_code, results, (report, _) = agent_main.run_all(
+        repo, [target, target], llm, python_exe=sys.executable, report_filename="broken.md"
+    )
+    assert exit_code == 1
+    assert [r.outcome for r in results] == ["generation_failed", "accepted"]
+    assert "invalid JSON" in report.read_text(encoding="utf-8")
+
+
+def test_repair_prompt_contains_the_target_source(tmp_path: Path) -> None:
+    repo, target = _make_mini_repo(tmp_path)
+    prompts: list[str] = []
+    calls: list[dict[str, Any]] = []
+
+    def create(**kwargs: Any) -> SimpleNamespace:
+        calls.append(kwargs)
+        prompts.append(kwargs["input"])
+        return SimpleNamespace(output_text=json.dumps({"code": "x = 1"}), usage=None)
+
+    client = GeminiAgentClient(
+        api_key="test", client=SimpleNamespace(interactions=SimpleNamespace(create=create))
+    )
+    ctx = build_target_context(repo, target)
+    client.repair_tests(ctx, [], "old code", "pytest", "boom")
+    assert "return due < now" in prompts[0]
+
+    client.generate_tests(ctx, [])
+    for call in calls:
+        # The writing rules hold for repairs too, not only for the first draft.
+        assert "mypy --strict" in call["system_instruction"]
+        assert "100 characters" in call["system_instruction"]
+        # The model reasons before it writes code, so its reasoning does not end up in code comments.
+        schema = call["response_format"]["schema"]
+        assert next(iter(schema["properties"])) == "analysis"
+        assert {"analysis", "code"} <= set(schema["required"])
+
+
+def test_wrapped_titles_from_the_model_become_plain_test_names() -> None:
+    payload = {
+        "cases": [
+            {"test_name": name, "category": "error", "source": "inferred_from_code"}
+            for name in (
+                "it('reloads on 409', () => {})",
+                'test("keeps feedback", async () => {})',
+                "test_plain_name",
+                "it reloads when it('s) late",
+            )
+        ]
+    }
+    client = GeminiAgentClient(
+        api_key="test",
+        client=SimpleNamespace(
+            interactions=SimpleNamespace(
+                create=lambda **_k: SimpleNamespace(output_text=json.dumps(payload), usage=None)
+            )
+        ),
+    )
+    ctx = build_target_context(REPO_ROOT, load_targets(TARGETS_YAML, REPO_ROOT)[-1])
+    assert [c.test_name for c in client.plan_cases(ctx)] == [
+        "reloads on 409",
+        "keeps feedback",
+        "test_plain_name",
+        "it reloads when it('s) late",
+    ]
+
+
+@pytest.mark.skipif(importlib.util.find_spec("ruff") is None, reason="ruff required")
+def test_one_check_reports_lint_and_test_failures_together(tmp_path: Path) -> None:
+    repo, target = _make_mini_repo(tmp_path)
+    (repo / "apps/api/pyproject.toml").write_text(
+        '[tool.pytest.ini_options]\npythonpath = ["."]\n'
+        '[tool.ruff]\ntarget-version = "py312"\n[tool.ruff.lint]\nselect = ["E", "F", "I", "UP"]\n',
+        encoding="utf-8",
+    )
+    code = (
+        "from datetime import datetime, timezone\n\n"
+        "from app.sample import is_late\n\n\n"
+        "def test_wrong() -> None:\n"
+        "    unused = datetime.now(timezone.utc)\n"
+        "    assert is_late(5, 5) is True\n"
+    )
+    with prepare_temp_workspace(repo, "backend") as temp_root:
+        result = run_checks(target, temp_root, code, python_exe=resolve_python(REPO_ROOT))
+    assert not result.ok
+    assert result.stage == "pytest"  # a failing test outranks style
+    assert result.failed_tests.keys() == {"test_wrong"}
+    assert "F841" in result.output
+    assert "assert False is True" in result.output
+    assert "UP017" not in result.output  # safe style fixes are applied, not sent to the model
+    assert "datetime.now(UTC)" in result.code
+    # Broken test code is not evidence against the app, even for a locked spec case.
+    locked = verify_and_lock_cases([_spec_case("test_wrong")], (repo / "docs/spec.md").read_text())
+    assert locked[0].locked
+    assert agent_main._match_locked_failures(locked, result) == []
+
+
+def test_surviving_frontend_mutant_feedback_shows_the_code_change() -> None:
+    target = load_targets(TARGETS_YAML, REPO_ROOT)[-1]
+    mutant = next(
+        m for m in generate_frontend_mutants(REPO_ROOT, target) if m.id == "skip_task_id_guard"
+    )
+    outcome = MutantOutcome(mutant=mutant, killed=False, reason="survived (all tests passed)")
+    feedback = agent_main._format_survived_mutants(MutationReport(1, 0, (outcome,), (), (outcome,)))
+    assert "`if (loaded.submission.task_id !== parsedTaskId) {`" in feedback
+    assert "`if (false && loaded.submission.task_id !== parsedTaskId) {`" in feedback
+
+
+def test_surviving_backend_mutant_feedback_shows_the_code_change() -> None:
+    source = "def visible(row: int, user: int) -> bool:\n    return row == 1 and user == 2\n"
+    mutants, _ = generate_py_mutants(source, "mod.py", ("visible",))
+    descriptions = {m.id.split(":")[2]: m.description for m in mutants if "And" in m.id}
+    assert "`row == 1 and user == 2` changed to `row == 1 or user == 2`" in descriptions["And_to_Or"]
+    comparisons = [m.description for m in mutants if "Eq" in m.id]
+    # Same operator, different sites: the model must be able to tell them apart.
+    assert any("`row == 1` changed to `row != 1`" in d for d in comparisons)
+    assert any("`user == 2` changed to `user != 2`" in d for d in comparisons)
+
+
+def test_repair_is_told_when_its_last_edit_changed_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, target = _make_mini_repo(tmp_path)
+
+    def failing(name: str) -> CheckResult:
+        return CheckResult(
+            ok=False,
+            stage="pytest",
+            output=f"boom in {name}",
+            test_statuses={name: "failed"},
+            failed_tests={name: "boom"},
+        )
+
+    checks = iter([failing("test_a"), failing("test_a"), failing("test_b"), failing("test_b"), failing("test_b")])
+    monkeypatch.setattr(agent_main, "run_checks", lambda *_a, **_k: next(checks))
+    llm = FakeLLM([], "def test_a() -> None:\n    assert False\n")
+    result = agent_main.run_target(repo, target, llm, python_exe=sys.executable)
+    assert result.outcome == "generation_failed"
+    repeated = ["did not fix" in detail for detail in llm.seen_failures]
+    assert repeated == [False, True, False, True]
+    assert all("boom in test_" in detail for detail in llm.seen_failures)
+
+
+def test_report_keeps_the_rejected_code_for_every_failed_outcome(tmp_path: Path) -> None:
+    _, target = _make_mini_repo(tmp_path)
+    meta = RunMetadata("fake", 1, 1, 2, 1.0, "abc1234")
+    case = _spec_case("test_exact_equal_not_overdue")
+    for outcome in ("weak_tests", "generation_failed", "suspected_app_bug"):
+        result = TargetResult(
+            target=target, outcome=outcome, cases=[case], generated_code="REJECTED = 1\n"
+        )
+        assert "REJECTED = 1" in render_markdown([result], meta), outcome
+    accepted = TargetResult(
+        target=target, outcome="accepted", cases=[case], generated_code="REJECTED = 1\n"
+    )
+    assert "REJECTED = 1" not in render_markdown([accepted], meta)
+
+
+def test_report_shows_a_spec_quote_that_did_not_match() -> None:
+    target = load_targets(TARGETS_YAML, REPO_ROOT)[0]
+    case = _spec_case("test_exact_equal_not_overdue")
+    checked = verify_and_lock_cases([case], "Some other specification text.")
+    assert checked[0].source == "inferred_from_code"
+    assert not checked[0].locked
+    result = TargetResult(target=target, outcome="accepted", cases=checked)
+    text = render_markdown([result], RunMetadata("fake", 1, 1, 2, 1.0, "abc1234"))
+    assert "Trích dẫn không khớp đặc tả" in text
+    assert case.evidence_quote in text
+
+
+def test_rejected_repair_still_shows_the_original_problem_and_a_way_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, target = _make_mini_repo(tmp_path)
+    name = "test_exact_equal_not_overdue"
+    monkeypatch.setattr(
+        agent_main,
+        "run_checks",
+        lambda *_a, **_k: CheckResult(ok=True, stage="all", output="", test_statuses={name: "passed"}),
+    )
+    surviving = MutantOutcome(Mutant("m1", "mod.py", "`due < now` changed to `due <= now`", ""), False, "survived")
+    monkeypatch.setattr(
+        agent_main,
+        "run_target_mutations",
+        lambda *_a, **_k: MutationReport(1, 0, (surviving,), (), (surviving,)),
+    )
+    good = f"def {name}() -> None:\n    assert is_late(5, 5) is False\n"
+    weakened = f"def {name}() -> None:\n    assert True\n"
+    llm = FakeLLM([_spec_case(name)], good, repairs=[weakened, weakened, good, good])
+    agent_main.run_target(repo, target, llm, python_exe=sys.executable)
+    for detail in llm.seen_failures[1:3]:
+        assert "Rejected edit that modified locked spec assertions" in detail
+        assert "`due < now` changed to `due <= now`" in detail  # not lost after a rejected edit
+        assert detail.count("Rejected edit") == 1
+        assert "# type: ignore[" in detail
+    # The suggested way out is really allowed by the guard.
+    with_ignore = good.replace("is False\n", "is False  # type: ignore[index]\n")
+    assert check_locked_assertions(good, with_ignore, {name}, "backend") == []
+
+
+def test_spec_quote_may_drop_markdown_marks_but_not_words() -> None:
+    spec = "- **Cursor:** invalid cursors return `422 INVALID_CURSOR`. Pagination runs **after** filtering."
+
+    def locked(quote: str) -> bool:
+        case = _spec_case("test_x")
+        case.evidence_quote = quote
+        return verify_and_lock_cases([case], spec)[0].locked
+
+    assert locked("invalid cursors return `422 INVALID_CURSOR`")
+    assert locked("invalid cursors return 422 INVALID_CURSOR")
+    assert locked("Pagination runs after filtering")
+    assert not locked("invalid cursors return 400 INVALID_CURSOR")
+    assert not locked("invalid cursor returns 422 INVALID_CURSOR")
+    assert not locked("`` ** `` ** ``")
+
+
+def test_mutant_feedback_asks_for_an_observable_difference() -> None:
+    outcome = MutantOutcome(Mutant("m1", "mod.py", "`a or b` changed to `a and b`", ""), False, "survived")
+    feedback = agent_main._format_survived_mutants(MutationReport(1, 0, (outcome,), (), (outcome,)))
+    assert "error message" in feedback
+    assert "original and the changed code" in feedback
+
+
+def test_frontend_context_shows_the_modules_the_model_has_to_mock() -> None:
+    ctx = build_target_context(REPO_ROOT, load_targets(TARGETS_YAML, REPO_ROOT)[-1])
+    # Without these the model guesses which module exports what, and which fields a result has.
+    assert "features/submissions/api.ts (imported by the target)" in ctx.full_sources
+    assert "features/submissions/submissionDetail.tsx (imported by the target)" in ctx.full_sources
+    assert "export interface ReviewCreateResponse" in ctx.full_sources
+    assert ctx.full_sources.count("export function SubmissionDetailView(") == 1  # a target, not repeated
+    assert "SubmissionDetailPage.mock.tsx" not in ctx.full_sources
+    assert "ReviewCreateResponse" not in ctx.signatures  # the planning call stays blind to code

@@ -68,6 +68,8 @@ class PlannedCase:
     locked: bool = False
     repairs: int = 0
     flipped_fail_to_pass: bool = False
+    # A claimed spec quote that is not in the specification, kept only for the report.
+    rejected_quote: str = ""
 
 
 @dataclass(frozen=True)
@@ -299,6 +301,20 @@ def extract_ts_signatures(sources_by_file: dict[str, str], func_names: tuple[str
     return "\n\n".join(interfaces + found)
 
 
+def _sibling_module_sources(repo_root: Path, sources_by_file: dict[str, str]) -> list[str]:
+    """Sources of the `./module` files that the target imports and a test usually mocks."""
+    found: dict[str, str] = {}
+    for rel, content in sources_by_file.items():
+        for name in re.findall(r"""from\s+['"]\./([\w.-]+)['"]""", content):
+            for suffix in (".ts", ".tsx"):
+                sibling = (Path(rel).parent / f"{name}{suffix}").as_posix()
+                path = _assert_safe_repo_path(repo_root, sibling)
+                if name.endswith(".mock") or sibling in sources_by_file or not path.is_file():
+                    continue
+                found[sibling] = path.read_text(encoding="utf-8")
+    return [f"// {rel} (imported by the target)\n{content}" for rel, content in found.items()]
+
+
 def build_target_context(
     repo_root: Path,
     target: Target,
@@ -342,7 +358,8 @@ def build_target_context(
     else:
         signatures = extract_ts_signatures(sources_by_file, target.functions)
         full_sources = "\n\n".join(
-            f"// {rel}\n{content}" for rel, content in sources_by_file.items()
+            [f"// {rel}\n{content}" for rel, content in sources_by_file.items()]
+            + _sibling_module_sources(repo_root, sources_by_file)
         )
 
     excerpts: list[tuple[str, str]] = []
@@ -366,15 +383,16 @@ def build_target_context(
     )
 
 
-def _normalize_ws(text: str) -> str:
-    return " ".join(text.split())
+def _normalize_quote(text: str) -> str:
+    """Ignore whitespace and Markdown code/bold marks, which the model drops; words must still match."""
+    return " ".join(text.replace("`", "").replace("**", "").split())
 
 
 def verify_evidence_quote(quote: str, spec_text: str) -> bool:
-    norm_quote = _normalize_ws(quote)
+    norm_quote = _normalize_quote(quote)
     if len(norm_quote) < _MIN_QUOTE_LEN or not spec_text.strip():
         return False
-    return norm_quote in _normalize_ws(spec_text)
+    return norm_quote in _normalize_quote(spec_text)
 
 
 def verify_and_lock_cases(cases: list[PlannedCase], spec_text: str) -> list[PlannedCase]:
@@ -402,6 +420,7 @@ def verify_and_lock_cases(cases: list[PlannedCase], spec_text: str) -> list[Plan
                     input_state=case.input_state,
                     expected_behavior=case.expected_behavior,
                     locked=False,
+                    rejected_quote=case.evidence_quote if case.source == "spec" else "",
                 )
             )
     return verified

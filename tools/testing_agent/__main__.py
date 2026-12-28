@@ -28,6 +28,7 @@ from tools.testing_agent.runner import (
     CheckResult,
     EnvError,
     check_locked_assertions,
+    find_unproven_spec_cases,
     prepare_temp_workspace,
     resolve_python,
     run_checks,
@@ -35,7 +36,7 @@ from tools.testing_agent.runner import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MAX_REPAIRS = 2
+MAX_REPAIRS = 4
 
 
 def _format_survived_mutants(report: MutationReport) -> str:
@@ -44,8 +45,18 @@ def _format_survived_mutants(report: MutationReport) -> str:
     ]
     for item in report.survived:
         lines.append(f"- {item.mutant.id}: {item.mutant.description} ({item.reason})")
-    lines.append("Add assertions or boundary cases to kill every surviving mutant.")
+    lines.append(
+        "Your tests pass on both versions. For each mutant, find an input where the original and the changed code "
+        "give a different observable result (return value, error message, status, rendered text, calls made), "
+        "then add a test that asserts the exact result of the original code."
+    )
     return "\n".join(lines)
+
+
+def _failure_signature(stage: str, check: CheckResult, mutants: MutationReport | None) -> tuple[str, ...]:
+    if mutants is not None:
+        return (stage, *sorted(o.mutant.id for o in mutants.survived))
+    return (stage, *(sorted(check.failed_tests) or [check.output]))
 
 
 def _match_locked_failures(
@@ -53,7 +64,8 @@ def _match_locked_failures(
     check: CheckResult,
 ) -> list[SuspectedBugDetail]:
     bugs: list[SuspectedBugDetail] = []
-    if check.stage not in ("pytest", "vitest") or not check.failed_tests:
+    # Code that also fails lint or types is a broken test, not evidence against the app.
+    if check.stage not in ("pytest", "vitest") or not check.failed_tests or check.has_static_errors:
         return bugs
     for case in cases:
         if not case.locked:
@@ -116,6 +128,8 @@ def run_target(
 
     with prepare_temp_workspace(repo_root, target.kind) as temp_root:
         pending_guard_feedback: str | None = None
+        last_signature: tuple[str, ...] | None = None
+        checked_failure = ""
         while True:
             if pending_guard_feedback is None:
                 last_check = run_checks(target, temp_root, code, python_exe=python_exe)
@@ -123,6 +137,19 @@ def run_target(
                     _update_case_flip_tracking(cases, prev_statuses, last_check.test_statuses)
                 if last_check.test_statuses:
                     prev_statuses = dict(last_check.test_statuses)
+                if last_check.code:
+                    code = last_check.code
+
+                if last_check.ok:
+                    unproven = find_unproven_spec_cases(last_check.test_statuses, locked_names)
+                    if unproven:
+                        last_check = CheckResult(
+                            ok=False,
+                            stage="missing_spec_case",
+                            output="These LOCKED spec cases have no passing test with that exact name. "
+                            "Add them:\n" + "\n".join(f"- {name}" for name in unproven),
+                            test_statuses=last_check.test_statuses,
+                        )
 
                 if last_check.ok:
                     last_mutants = run_target_mutations(target, temp_root, python_exe=python_exe)
@@ -148,6 +175,14 @@ def run_target(
                     last_mutants = None
                     failure_stage = last_check.stage
                     failure_detail = last_check.output
+                signature = _failure_signature(failure_stage, last_check, last_mutants)
+                if signature == last_signature:
+                    failure_detail = (
+                        "Your previous edit did not fix this failure. Trace the target source step by step "
+                        "to find why it happens, then use a different approach.\n" + failure_detail
+                    )
+                last_signature = signature
+                checked_failure = f"Original failure ({failure_stage}):\n{failure_detail}"
             else:
                 failure_stage = "locked_assertion_guard"
                 failure_detail = pending_guard_feedback
@@ -172,7 +207,10 @@ def run_target(
                 pending_guard_feedback = (
                     "Rejected edit that modified locked spec assertions:\n"
                     + "\n".join(lock_violations)
-                    + f"\n\nOriginal failure ({last_check.stage}):\n{last_check.output}"
+                    + "\nKeep every locked assertion exactly as it is. Change setup or mocks instead, or put "
+                    "new assertions in a new test. For a type error on a locked assertion, only append "
+                    "`# type: ignore[<mypy code>]` to that line.\n\n"
+                    + checked_failure
                 )
                 continue
             code = candidate_code
@@ -237,6 +275,15 @@ def run_all(
                 )
             )
             break
+        except Exception as exc:  # noqa: BLE001 - one unusable model answer must not lose the other targets
+            results.append(
+                TargetResult(
+                    target=target,
+                    outcome="generation_failed",
+                    final_stage="agent_error",
+                    final_error=f"{type(exc).__name__}: {exc}",
+                )
+            )
 
     meta = RunMetadata(
         model=llm.model,

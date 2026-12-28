@@ -52,6 +52,9 @@ class CheckResult:
     test_statuses: dict[str, str] = field(default_factory=dict)
     failed_tests: dict[str, str] = field(default_factory=dict)
     timed_out: bool = False
+    # Test code as it was checked, after automatic lint fixes.
+    code: str = ""
+    has_static_errors: bool = False
 
 
 def sanitized_env() -> dict[str, str]:
@@ -307,6 +310,11 @@ def check_locked_assertions(
     return violations
 
 
+def find_unproven_spec_cases(statuses: dict[str, str], locked_test_names: set[str]) -> list[str]:
+    """Locked spec cases that did not run and pass (never written, renamed, or skipped)."""
+    return sorted(name for name in locked_test_names if statuses.get(name) != "passed")
+
+
 def _run_cmd(
     cmd: list[str],
     cwd: Path,
@@ -424,13 +432,27 @@ def _run_vitest_single(
     timeout: int,
 ) -> CheckResult:
     vitest_bin = _node_bin(web_dir, "vitest")
+    # Vitest 5 writes the JSON report to a file instead of stdout, so name that file explicitly
+    # and delete it first: a run that crashes must not be read as the previous run's result.
+    report_path = web_dir / ".testing-agent-vitest.json"
+    report_path.unlink(missing_ok=True)
     rc, out, timed_out = _run_cmd(
-        [vitest_bin, "run", rel_test_in_web, "--reporter=json"],
+        [
+            vitest_bin,
+            "run",
+            rel_test_in_web,
+            "--reporter=default",
+            "--reporter=json",
+            f"--outputFile.json={report_path}",
+        ],
         cwd=web_dir,
         env=env,
         timeout=timeout,
     )
-    statuses, failed, parsed = _parse_vitest_json(out)
+    report_text = report_path.read_text(encoding="utf-8") if report_path.is_file() else ""
+    statuses, failed, parsed = _parse_vitest_json(report_text)
+    if failed:
+        out = "\n\n".join(f"FAILED {name}\n{message}" for name, message in failed.items())
     ok = rc == 0 and not timed_out and parsed and len(statuses) > 0
     return CheckResult(
         ok=ok,
@@ -450,7 +472,7 @@ def run_checks(
     python_exe: str,
     timeout: int = 90,
 ) -> CheckResult:
-    """Run safety guard and cheapest-first lint -> test -> typecheck in temp_root."""
+    """Run the safety guard, then tests, lint and typecheck together in temp_root."""
     violations = check_test_safety(test_code, target.kind)
     if violations:
         return CheckResult(ok=False, stage="safety", output="\n".join(violations))
@@ -460,60 +482,47 @@ def run_checks(
     test_path.write_text(test_code, encoding="utf-8")
     env = sanitized_env()
 
+    def run_stage(stage: str, cmd: list[str], cwd: Path) -> CheckResult:
+        rc, out, timed_out = _run_cmd(cmd, cwd, env, timeout)
+        return CheckResult(ok=rc == 0 and not timed_out, stage=stage, output=out, timed_out=timed_out)
+
+    # Safe automatic lint fixes run first so that style alone never costs a model call.
     if target.kind == "backend":
         api_dir = temp_root / "apps" / "api"
         rel_test = Path(target.output_path).relative_to(Path("apps/api")).as_posix()
-
-        rc, out, timed_out = _run_cmd(
-            [python_exe, "-m", "ruff", "check", rel_test], api_dir, env, timeout
-        )
-        if rc != 0 or timed_out:
-            return CheckResult(ok=False, stage="ruff", output=out, timed_out=timed_out)
-
+        ruff = [python_exe, "-m", "ruff", "check"]
+        _run_cmd([*ruff, "--fix", "--quiet", rel_test], api_dir, env, timeout)
         test_res = _run_pytest_single(python_exe, api_dir, rel_test, env, timeout)
-        if not test_res.ok:
-            return test_res
+        others = [
+            run_stage("ruff", [*ruff, rel_test], api_dir),
+            run_stage("mypy", [python_exe, "-m", "mypy", "--strict", rel_test], api_dir),
+        ]
+    else:
+        web_dir = temp_root / "apps" / "web"
+        rel_test = Path(target.output_path).relative_to(Path("apps/web")).as_posix()
+        eslint = [_node_bin(web_dir, "eslint"), "--max-warnings", "0"]
+        _run_cmd([*eslint, "--fix", rel_test], web_dir, env, timeout)
+        test_res = _run_vitest_single(web_dir, rel_test, env, timeout)
+        others = [
+            run_stage("eslint", [*eslint, rel_test], web_dir),
+            run_stage("tsc", [_node_bin(web_dir, "tsc"), "--noEmit", "--pretty", "false"], web_dir),
+        ]
+    return _combine_checks(test_res, others, test_path.read_text(encoding="utf-8"))
 
-        rc, out, timed_out = _run_cmd(
-            [python_exe, "-m", "mypy", "--strict", rel_test], api_dir, env, timeout
-        )
-        if rc != 0 or timed_out:
-            return CheckResult(
-                ok=False,
-                stage="mypy",
-                output=out,
-                test_statuses=test_res.test_statuses,
-                timed_out=timed_out,
-            )
-        return CheckResult(ok=True, stage="all", output="", test_statuses=test_res.test_statuses)
 
-    web_dir = temp_root / "apps" / "web"
-    rel_test = Path(target.output_path).relative_to(Path("apps/web")).as_posix()
-
-    eslint_bin = _node_bin(web_dir, "eslint")
-    rc, out, timed_out = _run_cmd(
-        [eslint_bin, "--max-warnings", "0", rel_test], web_dir, env, timeout
+def _combine_checks(test_res: CheckResult, others: list[CheckResult], code: str) -> CheckResult:
+    """Merge every failure into one result so a single repair can address all of them."""
+    failures = [res for res in (test_res, *others) if not res.ok]
+    return CheckResult(
+        ok=not failures,
+        stage=failures[0].stage if failures else "all",
+        output="\n\n".join(f"[{res.stage}]\n{res.output}" for res in failures),
+        test_statuses=test_res.test_statuses,
+        failed_tests=test_res.failed_tests,
+        timed_out=any(res.timed_out for res in failures),
+        code=code,
+        has_static_errors=any(not res.ok for res in others),
     )
-    if rc != 0 or timed_out:
-        return CheckResult(ok=False, stage="eslint", output=out, timed_out=timed_out)
-
-    test_res = _run_vitest_single(web_dir, rel_test, env, timeout)
-    if not test_res.ok:
-        return test_res
-
-    tsc_bin = _node_bin(web_dir, "tsc")
-    rc, out, timed_out = _run_cmd(
-        [tsc_bin, "--noEmit", "--pretty", "false"], web_dir, env, timeout
-    )
-    if rc != 0 or timed_out:
-        return CheckResult(
-            ok=False,
-            stage="tsc",
-            output=out,
-            test_statuses=test_res.test_statuses,
-            timed_out=timed_out,
-        )
-    return CheckResult(ok=True, stage="all", output="", test_statuses=test_res.test_statuses)
 
 
 def run_target_mutations(
