@@ -487,3 +487,31 @@ def test_propose_again_follows_the_changed_instruction() -> None:
         ("max_length", 50),
         ("min_length", 5),
     }
+
+
+def test_changing_a_reviewed_requirement_withdraws_checklist_approval(client: TestClient) -> None:
+    template = _create_reviewed_uploaded_template(client)
+    tid = template["id"]
+
+    def approve() -> None:
+        response = client.put(
+            f"/api/templates/{tid}/checklist", json={"approve": True, "fields": []}
+        )
+        assert response.status_code == 200, response.text
+
+    def resave(**changes: object) -> bool:
+        current = client.get(f"/api/templates/{tid}").json()
+        candidates = current["review"]["candidates"]
+        candidates[0].update(changes)
+        response = client.put(
+            f"/api/templates/{tid}/field-review",
+            json={"revision": current["review"]["revision"], "candidates": candidates},
+        )
+        assert response.status_code == 200, response.text
+        return bool(response.json()["checklist_approved"])
+
+    approve()
+    assert resave(label="Tên hiển thị khác") is True  # wording only, nothing to check again
+    assert resave(instructions=[{"text": "Tối đa 50 ký tự"}]) is False
+    approve()
+    assert resave() is True

@@ -146,8 +146,36 @@ class FormGenerationStore:
             )
             generation.status = "needs_review" if has_proposals else "ready"
             generation.updated_at = utc_now()
+            reviewed = self._requirements(template)
             self._save_review(template, generation)
+            if template.checklist_approved and not template.is_one_off:
+                current = self._requirements(template)
+                # A removed Field leaves nothing to check; anything new or changed does.
+                template.checklist_approved = all(
+                    reviewed.get(key) == requirement for key, requirement in current.items()
+                )
             return generation
+
+    def _requirements(self, template: DocumentTemplate) -> dict[str, tuple[object, ...]]:
+        """What the Verification Checklist was approved for, per Field."""
+        fields = self.db.scalars(
+            select(TemplateField).where(TemplateField.template_id == template.id)
+        )
+        return {
+            field.field_key: (
+                str(field.field_type),
+                field.instructions or "",
+                sorted(
+                    (str(rule.get("rule_type")), str(rule.get("value")))
+                    for rule in field.automatic_rules
+                ),
+                [
+                    str(c.get("criterion") or c.get("description") or "").strip()
+                    for c in field.semantic_criteria
+                ],
+            )
+            for field in fields
+        }
 
     def _load(
         self, generation_id: str, *, for_update: bool = False
