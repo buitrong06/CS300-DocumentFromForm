@@ -10,10 +10,22 @@ from app.modules.llm.schemas import CorrectionSuggestion, ProofreadLLMStatus
 from app.modules.templates.lifecycle import TemplateFieldView
 
 
+def _trimmed_title(value: str) -> str:
+    trimmed = value.strip()
+    if not trimmed:
+        raise ValueError("Title must not be empty")
+    return trimmed
+
+
 class CreateDraftRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: str = Field(min_length=1, max_length=500)
+
+    @field_validator("title")
+    @classmethod
+    def strip_non_empty_title(cls, value: str) -> str:
+        return _trimmed_title(value)
 
 
 class RenameDraftRequest(BaseModel):
@@ -25,10 +37,7 @@ class RenameDraftRequest(BaseModel):
     @field_validator("title")
     @classmethod
     def strip_non_empty_title(cls, value: str) -> str:
-        trimmed = value.strip()
-        if not trimmed:
-            raise ValueError("Title must not be empty")
-        return trimmed
+        return _trimmed_title(value)
 
 
 class DraftSavePayload(BaseModel):
