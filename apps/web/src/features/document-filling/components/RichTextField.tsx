@@ -1,6 +1,6 @@
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 const allowedStarterKit = StarterKit.configure({
   blockquote: false,
@@ -38,12 +38,18 @@ export function RichTextField({
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
+  // Values sent to the page that have not come back through `value` yet, oldest first.
+  const inFlight = useRef<string[]>([]);
   const editor = useEditor({
     extensions: [allowedStarterKit],
     content: initialContent(value),
     editable: !disabled,
     immediatelyRender: false,
-    onUpdate: ({ editor: current }) => onChange(JSON.stringify(current.getJSON())),
+    onUpdate: ({ editor: current }) => {
+      const next = JSON.stringify(current.getJSON());
+      inFlight.current.push(next);
+      onChange(next);
+    },
     editorProps: {
       attributes: {
         id,
@@ -56,11 +62,23 @@ export function RichTextField({
   useEffect(() => {
     if (!editor) return;
     editor.setEditable(!disabled, false);
+  }, [disabled, editor]);
+
+  useEffect(() => {
+    if (!editor) return;
+    // While the user types fast, `value` can lag behind the editor. Loading our own older value
+    // again would undo the newest keystrokes, so only values from outside are loaded.
+    const echoed = inFlight.current.lastIndexOf(value);
+    if (echoed !== -1) {
+      inFlight.current.splice(0, echoed + 1);
+      return;
+    }
+    inFlight.current = [];
     const next = initialContent(value);
     if (JSON.stringify(editor.getJSON()) !== JSON.stringify(next)) {
       editor.commands.setContent(next, { emitUpdate: false });
     }
-  }, [disabled, editor, value]);
+  }, [editor, value]);
 
   if (!editor) return <div className="doc-rich-editor-content" aria-busy="true" />;
 
