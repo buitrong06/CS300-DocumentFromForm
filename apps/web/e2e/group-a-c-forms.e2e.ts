@@ -580,15 +580,21 @@ test.describe("UC-A06 Điền biểu mẫu", () => {
     const { page, id } = await openToTrinh(browser, "A06 Định dạng");
     await page.getByLabel(/^Trích yếu/).fill("Về việc sửa chữa phòng học");
     const field = page.locator('[data-field-key="noi_dung_de_xuat"]');
-    await field.locator("[contenteditable]").click();
-    await button(field, "In đậm").click();
+    const text = field.locator("[contenteditable]");
+    // A toolbar button returns the focus to the text one frame later; typing before that is lost.
+    const format = async (name: string) => {
+      await button(field, name).click();
+      await expect(text).toBeFocused();
+    };
+    await text.click();
+    await format("In đậm");
     await page.keyboard.type("Phần chữ đậm");
-    await button(field, "In đậm").click();
-    await button(field, "In nghiêng").click();
+    await format("In đậm");
+    await format("In nghiêng");
     await page.keyboard.type(" và chữ nghiêng");
-    await button(field, "In nghiêng").click();
+    await format("In nghiêng");
     await page.keyboard.press("Enter");
-    await button(field, "Danh sách đánh số").click();
+    await format("Danh sách đánh số");
     await page.keyboard.type("Sửa mái");
     await page.keyboard.press("Enter");
     await page.keyboard.type("Thay cửa");
