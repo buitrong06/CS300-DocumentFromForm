@@ -5,8 +5,9 @@ from typing import Any
 
 import pytest
 
+from app.contracts.validation import FindingStatus
 from app.core.models import TemplateField
-from app.modules.validation.service import validate_field
+from app.modules.validation.service import check_values, validate_field
 
 
 def doc_json(*blocks: dict[str, Any]) -> str:
@@ -71,4 +72,66 @@ def test_invalid_numeric_rule_threshold_does_not_crash_validation(
     findings = validate_field(field("number", [{"rule_type": rule_type, "value": expected}]), "10")
 
     assert findings == []
+
+
+@pytest.mark.parametrize(
+    ("field_type", "rule_type", "threshold", "value", "fails"),
+    [
+        ("short_text", "min_length", 20, "a" * 19, True),
+        ("short_text", "min_length", 20, "a" * 20, False),
+        ("short_text", "min_length", 20, "a" * 21, False),
+        ("short_text", "max_length", 20, "a" * 19, False),
+        ("short_text", "max_length", 20, "a" * 20, False),
+        ("short_text", "max_length", 20, "a" * 21, True),
+        ("number", "minimum", 0, "-1", True),
+        ("number", "minimum", 0, "0", False),
+        ("number", "minimum", 0, "1", False),
+        ("number", "maximum", 100, "99", False),
+        ("number", "maximum", 100, "100", False),
+        ("number", "maximum", 100, "101", True),
+        ("number", "decimal_places", 2, "1.2", False),
+        ("number", "decimal_places", 2, "1.23", False),
+        ("number", "decimal_places", 2, "1.234", True),
+    ],
+)
+def test_validation_rule_boundaries(
+    field_type: str, rule_type: str, threshold: int, value: str, fails: bool
+) -> None:
+    target = field(field_type, [{"rule_type": rule_type, "value": threshold}])
+    findings = validate_field(target, value)
+
+    assert any(f.status is FindingStatus.FAILED for f in findings) is fails
+
+
+def test_gate_blocks_required_and_auto_rules_but_not_semantic_findings() -> None:
+    semantic_only = TemplateField(
+        template_id=1,
+        field_key="note",
+        label="Ghi chú",
+        field_type="short_text",
+        is_required=False,
+        automatic_rules=[],
+        semantic_criteria=[{"id": "c1", "description": "Nêu rõ lý do"}],
+        choice_options=[],
+    )
+    findings, gate = check_values({"note": "Đề xuất hợp lý"}, [semantic_only])
+    assert gate.final_export_allowed is True
+    assert gate.submit_allowed is True
+    assert gate.warning_codes == ["semantic.note.c1"]
+    assert findings[0].status is FindingStatus.UNCERTAIN
+
+    required_field = TemplateField(
+        template_id=1,
+        field_key="title",
+        label="Tiêu đề",
+        field_type="short_text",
+        is_required=True,
+        automatic_rules=[],
+        semantic_criteria=[],
+        choice_options=[],
+    )
+    _, blocked_gate = check_values({"note": "ok"}, [required_field, semantic_only])
+    assert blocked_gate.final_export_allowed is False
+    assert blocked_gate.submit_allowed is False
+    assert blocked_gate.blocking_codes == ["required.title"]
 

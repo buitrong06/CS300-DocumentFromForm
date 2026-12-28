@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiDownload, ApiError } from "../../../shared/api/http";
 import { createSubmission, type SubmissionCreateResponse } from "../../submissions/api";
-import { getDraft, requestPreview, runSemanticCheck, saveDraft } from "../api";
+import { exportDraft, getDraft, requestPreview, runSemanticCheck, saveDraft } from "../api";
 import { DraftFieldInput } from "../components/DraftFieldInput";
 import { DraftEditorPage } from "../DraftEditorPage";
 import type { DraftEditor, SemanticCheckResult } from "../types";
@@ -912,5 +912,102 @@ describe("DraftEditorPage saving", () => {
     type("Đúng");
     await wait(750);
     expect(saveDraft).toHaveBeenCalledTimes(2);
+  });
+
+  const later = <T,>(value: T, ms: number) =>
+    new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
+
+  it("keeps text typed while the Draft reloads after a successful Submit", async () => {
+    vi.mocked(getDraft).mockResolvedValueOnce(editorAt(1, "Gốc", true));
+    vi.mocked(getDraft).mockImplementation(() => later(editorAt(1, "Gốc", true), 300));
+    vi.mocked(saveDraft).mockResolvedValue(editorAt(2, "Gõ sau khi nộp", true));
+    vi.mocked(createSubmission).mockResolvedValue(submitted);
+    await openEditor();
+    confirmSubmit();
+    await wait(50);
+
+    type("Gõ sau khi nộp");
+    await wait(5_000);
+
+    expect(input().value).toBe("Gõ sau khi nộp");
+    expect(savedRequests()).toEqual([
+      { expected_version: 1, field_values: { ten: "Gõ sau khi nộp" } },
+    ]);
+  });
+
+  it("keeps text already autosaved when an older reload arrives late", async () => {
+    vi.mocked(getDraft).mockResolvedValueOnce(editorAt(1, "Gốc", true));
+    vi.mocked(getDraft).mockImplementation(() => later(editorAt(1, "Gốc", true), 2_000));
+    vi.mocked(saveDraft).mockResolvedValue(editorAt(2, "Gõ sau khi nộp", true));
+    vi.mocked(createSubmission).mockResolvedValue(submitted);
+    await openEditor();
+    confirmSubmit();
+    await wait(50);
+    type("Gõ sau khi nộp");
+    await wait(5_000);
+
+    expect(input().value).toBe("Gõ sau khi nộp");
+    expect(screen.getByText("Bản nháp v2")).toBeTruthy();
+  });
+
+  it("waits for a running autosave and then submits the saved version", async () => {
+    vi.mocked(getDraft).mockResolvedValue(editorAt(1, "Gốc", true));
+    vi.mocked(saveDraft).mockImplementation(() => later(editorAt(2, "Mới", true), 1_000));
+    vi.mocked(createSubmission).mockResolvedValue(submitted);
+    await openEditor();
+    type("Mới");
+    await wait(800);
+
+    confirmSubmit();
+    await wait(3_000);
+
+    expect(vi.mocked(createSubmission).mock.calls).toEqual([
+      [{ assignment_id: 9, expected_draft_version: 2 }],
+    ]);
+  });
+
+  it.each([
+    ["an empty", "", "editable"],
+    ["a plain-text", "Chữ thường", "editable"],
+    ["a readonly", "Chữ thường", "readonly"],
+  ] as const)("does not save when a Draft with %s long-text Field is only opened", async (_name, value, mode) => {
+    const editor = editorAt(1, value, true);
+    editor.fields[0].field_type = "long_text";
+    editor.assignment_context!.field_access[0].access_mode = mode;
+    vi.mocked(getDraft).mockResolvedValue(editor);
+    vi.mocked(saveDraft).mockResolvedValue(editor);
+
+    await openEditor();
+    await wait(5_000);
+
+    expect(saveDraft).not.toHaveBeenCalled();
+  });
+
+  it("shows AI error without blocking final export when semantic check fails (UC-A07 A1)", async () => {
+    const editor = editorAt(1, "Gốc");
+    editor.fields[0].semantic_criteria = [{ id: "c1", description: "Rõ mục tiêu" }];
+    vi.mocked(getDraft).mockResolvedValue(editor);
+    vi.mocked(runSemanticCheck).mockRejectedValue(new Error("Dịch vụ AI tạm ngừng"));
+
+    await openEditor();
+    fireEvent.click(button("Mở thanh kiểm tra và xuất"));
+    fireEvent.click(button("Kiểm tra ngữ nghĩa (AI)"));
+    await wait();
+
+    expect(screen.getByText(/Lỗi AI: Dịch vụ AI tạm ngừng/)).toBeTruthy();
+    expect(button("Tải DOCX bản cuối").disabled).toBe(false);
+  });
+
+  it("shows an error and keeps export buttons clickable for retry when rendering fails (UC-A09 A3)", async () => {
+    vi.mocked(getDraft).mockResolvedValue(editorAt(1, "Gốc"));
+    vi.mocked(exportDraft).mockRejectedValue(new Error("Xuất DOCX thất bại"));
+
+    await openEditor();
+    fireEvent.click(button("Mở thanh kiểm tra và xuất"));
+    fireEvent.click(button("Tải DOCX bản cuối"));
+    await wait();
+
+    expect(screen.getByText("Xuất DOCX thất bại")).toBeTruthy();
+    expect(button("Tải DOCX bản cuối").disabled).toBe(false);
   });
 });

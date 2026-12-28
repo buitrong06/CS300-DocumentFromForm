@@ -23,6 +23,23 @@ from tests.fixtures.workspace_workflow import (
 
 __all__ = ["workflow_client", "workflow_scenario", "workflow_sessions"]
 
+_DB_FIXTURES = {
+    "postgres_sessions",
+    "owner",
+    "client",
+    "workflow_sessions",
+    "workflow_client",
+    "workflow_scenario",
+}
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    db_mark = pytest.mark.db
+    for item in items:
+        fixturenames = getattr(item, "fixturenames", ())
+        if _DB_FIXTURES.intersection(fixturenames):
+            item.add_marker(db_mark)
+
 
 @pytest.fixture
 def postgres_sessions() -> Iterator[sessionmaker[Session]]:

@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { presetDetailFixture } from "../../presets/__tests__/fixtures";
+import { createDraft } from "../../document-filling/api";
 import { click, createTestView, typeText } from "../../workspaces/__tests__/dom";
 import {
   createOneOffDraft,
@@ -23,6 +24,10 @@ import {
 } from "../api";
 import type { TemplateDraft } from "../formGeneration";
 import { TemplateImportPage } from "../TemplateImportPage";
+
+vi.mock("../../document-filling/api", () => ({
+  createDraft: vi.fn(),
+}));
 
 vi.mock("../api", () => ({
   createOneOffDraft: vi.fn(),
@@ -1018,5 +1023,71 @@ describe("TemplateImportPage", () => {
     expect(view.container.textContent).toContain("Quay lại thư viện");
     expect(view.container.textContent).not.toContain("Tạo Mẫu biểu");
     expect(view.container.textContent).not.toContain("Chọn tệp DOCX");
+  });
+
+  it("creates a personal Draft from a published Template and navigates to it (UC-C02)", async () => {
+    vi.mocked(getTemplate).mockResolvedValue({
+      ...makeDraftTemplate("accepted"),
+      status: "published",
+      is_one_off: false,
+    });
+    vi.mocked(createDraft).mockResolvedValue({ draft: { id: 55 } } as never);
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+          <Route path="/app/drafts/:draftId" element={<div>Draft Editor 55</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const titleInput = view.element<HTMLInputElement>('input[aria-label="Tên Bản nháp"]');
+    const createBtn = view.button("Tạo Bản nháp");
+    await typeText(titleInput, "   ");
+    expect(createBtn.disabled).toBe(true);
+
+    await typeText(titleInput, "  Tờ trình tháng 12  ");
+    expect(createBtn.disabled).toBe(false);
+    await click(createBtn);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(createDraft).toHaveBeenCalledWith(7, "Tờ trình tháng 12");
+    expect(view.container.textContent).toContain("Draft Editor 55");
+  });
+
+  it("stays on the Template page when creating a personal Draft fails (UC-C02 A3)", async () => {
+    vi.mocked(getTemplate).mockResolvedValue({
+      ...makeDraftTemplate("accepted"),
+      status: "published",
+      is_one_off: false,
+    });
+    vi.mocked(createDraft).mockRejectedValue(new Error("Không thể tạo bản nháp"));
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms/7"]}>
+        <Routes>
+          <Route path="/app/forms/:templateId" element={<TemplateImportPage />} />
+          <Route path="/app/drafts/:draftId" element={<div>Draft Editor 55</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await typeText(view.element<HTMLInputElement>('input[aria-label="Tên Bản nháp"]'), "Bản nháp lỗi");
+    await click(view.button("Tạo Bản nháp"));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(view.showToast).toHaveBeenCalledWith("Không thể tạo bản nháp", undefined, "error");
+    expect(view.container.textContent).not.toContain("Draft Editor 55");
   });
 });

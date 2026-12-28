@@ -185,6 +185,17 @@ describe("shared http client", () => {
     await expect(apiJson("/api/x")).rejects.toBe(aborted);
   });
 
+  it("explains a lost connection in Vietnamese", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+
+    const failure: unknown = await apiJson("/api/x").catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(ApiError);
+    expect((failure as Error).message).not.toContain("Failed to fetch");
+    expect((failure as Error).message).toMatch(/kết nối|mạng/);
+  });
+
   it.each([
     ["FastAPI validation errors", JSON.stringify({ detail: [{ msg: "Lỗi A." }, {}, { msg: "Lỗi B." }] }), "Lỗi A. Lỗi B."],
     ["a body that is not JSON", "<html>Bad gateway</html>", "Yêu cầu thất bại."],
