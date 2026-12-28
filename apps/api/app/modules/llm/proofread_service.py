@@ -12,7 +12,7 @@ from app.modules.llm.ports import InjectionGuardPort, ProofreaderPort
 from app.modules.llm.proofread_guard import (
     CandidateSuggestion,
     finalize_field_suggestions,
-    ground_llm_suggestion,
+    ground_field_suggestions,
 )
 from app.modules.llm.proofread_rules import run_deterministic_proofread
 from app.modules.llm.schemas import (
@@ -179,19 +179,15 @@ class ProofreadingService:
             )
             diagnostics.extend(llm_diagnostics)
 
-            clean_by_key = {task.field_key: task for task in clean_tasks}
-            for raw in raw_llm:
-                task = clean_by_key.get(raw.field_key)
-                if task is None:
-                    continue
-                grounded = ground_llm_suggestion(
-                    raw,
-                    field_label=task.label,
-                    source_text=task.value,
-                    confidence_threshold=prompt_cfg.defaults.confidence_threshold,
+            for task in clean_tasks:
+                candidates_by_field[task.field_key].extend(
+                    ground_field_suggestions(
+                        [raw for raw in raw_llm if raw.field_key == task.field_key],
+                        field_label=task.label,
+                        source_text=task.value,
+                        confidence_threshold=prompt_cfg.defaults.confidence_threshold,
+                    )
                 )
-                if grounded is not None:
-                    candidates_by_field[task.field_key].append(grounded)
         else:
             diagnostics.append("LLM proofreader is disabled; deterministic rules ran.")
 

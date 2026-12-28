@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
@@ -54,6 +55,9 @@ _PROPER_ENTITY_PREFIX_RE = re.compile(
 )
 _SENTENCE_START_RE = re.compile(r"(?:^|[\n.!?:\-•])\s*$")
 _NON_ALNUM_RE = re.compile(rf"[^{_WORD_CHARS}]+")
+_WORD_RE = re.compile(rf"[{_WORD_CHARS}]+")
+_NEGATIONS = frozenset({"không", "chưa", "chẳng", "chả", "đừng", "chớ", "cấm"})
+_NEGATION_TYPOS = {"ko": "không", "khong": "không", "chua": "chưa"}
 _CURRENCY_ACRONYMS = frozenset({"VNĐ", "VND", "USD", "EUR"})
 
 
@@ -108,6 +112,7 @@ def _has_proper_name_signal(
     prefix_context: str,
     *,
     is_whole_field_uppercase: bool,
+    include_sentence_start: bool = False,
 ) -> bool:
     if is_whole_field_uppercase:
         return False
@@ -119,7 +124,7 @@ def _has_proper_name_signal(
             return True
     for cap_match in _CAPITALIZED_WORD_RE.finditer(text):
         local_before = prefix_context + text[: cap_match.start()]
-        if not _SENTENCE_START_RE.search(local_before):
+        if include_sentence_start or not _SENTENCE_START_RE.search(local_before):
             return True
     return False
 
@@ -132,8 +137,13 @@ def detect_sensitive_entity_reasons(
     original_text: str,
     suggested_text: str,
     is_whole_field_uppercase: bool = False,
+    include_sentence_start: bool = False,
 ) -> list[SensitiveEntityReason]:
-    """Deterministically detect whether a suggestion touches a date, number, or proper name."""
+    """Deterministically detect whether a suggestion touches a date, number, or proper name.
+
+    At the start of a sentence a capital letter does not tell a name from an ordinary word.
+    `include_sentence_start` treats it as a possible name, for sources that cannot tell either.
+    """
     reasons: list[SensitiveEntityReason] = []
 
     # 1) Date detection: matches inside original/suggested OR overlapping date span in source.
@@ -175,10 +185,12 @@ def detect_sensitive_entity_reasons(
         original_text,
         prefix_context,
         is_whole_field_uppercase=is_whole_field_uppercase,
+        include_sentence_start=include_sentence_start,
     ) or _has_proper_name_signal(
         suggested_text,
         prefix_context,
         is_whole_field_uppercase=is_whole_field_uppercase,
+        include_sentence_start=include_sentence_start,
     ):
         reasons.append("proper_name")
 
@@ -224,14 +236,79 @@ def _trim_shared_outer_words(
     return orig, sugg, start, end
 
 
+def _changes_negation(original: str, suggested: str) -> bool:
+    """Whether a fix adds or drops a negation, which would reverse the meaning."""
+
+    def words(text: str) -> list[str]:
+        return [word.casefold() for word in _WORD_RE.findall(text)]
+
+    before = Counter(word for word in words(original) if word in _NEGATIONS)
+    after = Counter(word for word in words(suggested) if word in _NEGATIONS)
+    if before - after:
+        return True
+    # A misspelled negation ("ko", "khong") may be corrected, because it was already there.
+    misspelled = Counter(_NEGATION_TYPOS[w] for w in words(original) if w in _NEGATION_TYPOS)
+    return bool((after - before) - misspelled)
+
+
+def _find_occurrences(source_text: str, original: str) -> list[int]:
+    """Offsets of `original`, not counting places where it is only a part of a longer word."""
+    if not original:
+        return []
+    head = rf"(?<![{_WORD_CHARS}])" if _WORD_RE.match(original[0]) else ""
+    tail = rf"(?![{_WORD_CHARS}])" if _WORD_RE.match(original[-1]) else ""
+    return [m.start() for m in re.finditer(head + re.escape(original) + tail, source_text)]
+
+
+def ground_field_suggestions(
+    raws: list[RawCorrectionSuggestion],
+    *,
+    field_label: str,
+    source_text: str,
+    confidence_threshold: float,
+) -> list[CandidateSuggestion]:
+    """Ground all LLM proposals of one Field, including a mistake that appears several times."""
+    grouped: dict[tuple[str, str], list[RawCorrectionSuggestion]] = {}
+    for raw in raws:
+        if raw.confidence >= confidence_threshold:
+            key = (
+                unicodedata.normalize("NFC", raw.original_text),
+                unicodedata.normalize("NFC", raw.suggested_text),
+            )
+            grouped.setdefault(key, []).append(raw)
+
+    candidates: list[CandidateSuggestion] = []
+    for (original, _), group in grouped.items():
+        offsets = _find_occurrences(source_text, original)
+        raw = group[0]
+        if len(group) < len(offsets) or any(item.is_sensitive_entity for item in group):
+            # The LLM did not say which place it meant, so the Filler confirms each one.
+            raw = raw.model_copy(update={"is_sensitive_entity": True})
+        for offset in offsets:
+            candidate = ground_llm_suggestion(
+                raw,
+                field_label=field_label,
+                source_text=source_text,
+                confidence_threshold=confidence_threshold,
+                start_offset=offset,
+            )
+            if candidate is not None:
+                candidates.append(candidate)
+    return candidates
+
+
 def ground_llm_suggestion(
     raw: RawCorrectionSuggestion,
     *,
     field_label: str,
     source_text: str,
     confidence_threshold: float,
+    start_offset: int | None = None,
 ) -> CandidateSuggestion | None:
-    """Validate an LLM proposal against verbatim anchor and anti-rephrase guardrails."""
+    """Validate an LLM proposal against verbatim anchor and anti-rephrase guardrails.
+
+    Without `start_offset` the text must appear exactly once in the source.
+    """
     if raw.confidence < confidence_threshold:
         return None
     original = unicodedata.normalize("NFC", raw.original_text)
@@ -249,16 +326,15 @@ def ground_llm_suggestion(
         return None
     if abs(len(orig_words) - len(sugg_words)) > MAX_LLM_WORD_DELTA:
         return None
-
-    # Exact verbatim anchor lookup; drop if missing or ambiguous (>1 match).
-    first_idx = source_text.find(original)
-    if first_idx < 0:
-        return None
-    if source_text.find(original, first_idx + 1) >= 0:
+    if _changes_negation(original, suggested):
         return None
 
-    start_offset = first_idx
-    end_offset = first_idx + len(original)
+    if start_offset is None:
+        # Exact verbatim anchor lookup; drop if missing or ambiguous (>1 match).
+        start_offset = source_text.find(original)
+        if start_offset < 0 or source_text.find(original, start_offset + 1) >= 0:
+            return None
+    end_offset = start_offset + len(original)
     original, suggested, start_offset, end_offset = _trim_shared_outer_words(
         original,
         suggested,
@@ -371,6 +447,7 @@ def finalize_field_suggestions(
             original_text=candidate.original_text,
             suggested_text=candidate.suggested_text,
             is_whole_field_uppercase=candidate.is_whole_field_uppercase,
+            include_sentence_start=candidate.source == "llm",
         )
         is_sensitive = candidate.llm_sensitive_flag or bool(reasons)
         ctx_before, ctx_after = _extract_context(

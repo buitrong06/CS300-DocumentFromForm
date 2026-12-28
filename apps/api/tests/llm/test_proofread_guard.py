@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import pytest
+
 from app.modules.llm.proofread_guard import (
     CandidateSuggestion,
     finalize_field_suggestions,
+    ground_field_suggestions,
     ground_llm_suggestion,
 )
 from app.modules.llm.schemas import RawCorrectionSuggestion
@@ -221,3 +224,74 @@ def test_finalize_prefers_rule_over_overlapping_llm_suggestion() -> None:
     assert len(final) == 1
     assert final[0].source == "rule"
     assert final[0].original_text == "Kính gữi"
+
+
+def _raw(original: str, suggested: str, **changes: object) -> RawCorrectionSuggestion:
+    data: dict[str, object] = {
+        "field_key": "noi_dung",
+        "category": "spelling",
+        "original_text": original,
+        "suggested_text": suggested,
+        "reason": "Sửa lỗi chính tả.",
+        "confidence": 1.0,
+        **changes,
+    }
+    return RawCorrectionSuggestion.model_validate(data)
+
+
+def _shown(source: str, *raws: RawCorrectionSuggestion) -> list[tuple[int, str, str, bool]]:
+    candidates = ground_field_suggestions(
+        list(raws), field_label="Nội dung", source_text=source, confidence_threshold=0.7
+    )
+    return [
+        (s.start_offset, s.original_text, s.suggested_text, s.is_sensitive_entity)
+        for s in finalize_field_suggestions(source, candidates)
+    ]
+
+
+def test_a_repeated_typo_is_suggested_at_every_place() -> None:
+    source = "Ban tổ chức giử gìn vệ sinh, sinh viên giử gìn tài sản"
+    first, second = source.index("giử"), source.rindex("giử")
+    raw = _raw("giử gìn", "giữ gìn")
+
+    assert _shown(source, raw, raw) == [
+        (first, "giử", "giữ", False),
+        (second, "giử", "giữ", False),
+    ]
+    # The model reported one of two places: show both, but let the Filler confirm each one.
+    assert _shown(source, raw) == [(first, "giử", "giữ", True), (second, "giử", "giữ", True)]
+
+
+def test_a_typo_is_not_matched_inside_another_word() -> None:
+    source = "Số tiền mười triệu đồng, viết tắt là mười triệu đồn"
+    assert [item[0] for item in _shown(source, _raw("đồn", "đồng"))] == [source.rindex("đồn")]
+
+
+@pytest.mark.parametrize(
+    ("source", "original", "suggested"),
+    [
+        ("Không được hoàn trả kinh phí", "Không được", "Được"),
+        ("Sinh viên không được nghỉ", "không được", "được"),
+        ("Khi chưa hoàn thành đề tài", "chưa hoàn thành", "hoàn thành"),
+        ("Sinh viên được nghỉ học", "được nghỉ", "không được nghỉ"),
+        ("Đơn vị chưa nộp báo cáo", "chưa", "chua"),
+    ],
+)
+def test_a_suggestion_may_not_add_or_drop_a_negation(
+    source: str, original: str, suggested: str
+) -> None:
+    for category in ("spelling", "terminology", "convention"):
+        assert _shown(source, _raw(original, suggested, category=category)) == []
+
+
+@pytest.mark.parametrize("typo", ["ko", "khong", "Khong"])
+def test_a_misspelled_negation_can_still_be_fixed(typo: str) -> None:
+    fixed = "Không" if typo[0].isupper() else "không"
+    source = f"{typo} nghỉ học"
+    assert [item[2] for item in _shown(source, _raw(typo, fixed))] == [fixed]
+
+
+def test_a_capitalized_word_at_the_start_of_a_sentence_needs_confirmation() -> None:
+    assert _shown("Phuc đề nghị cấp phòng", _raw("Phuc", "Phúc"))[0][3] is True
+    assert _shown("Đã họp. Kien phụ trách", _raw("Kien", "Kiên"))[0][3] is True
+    assert _shown("Đề nghi cấp phòng", _raw("Đề nghi", "Đề nghị"))[0][3] is False
