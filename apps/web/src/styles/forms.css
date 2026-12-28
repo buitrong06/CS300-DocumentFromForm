@@ -64,6 +64,12 @@
   vertical-align: top;
 }
 
+/* A dotted area of the source file that no Field fills. */
+.docx-form-field-unlabeled {
+  border-style: dashed;
+  opacity: 0.6;
+}
+
 .docx-form-field-line {
   display: block;
   width: 100%;

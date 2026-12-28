@@ -866,7 +866,8 @@ class DocxPreviewRenderer:
         if area:
             height = int(area.group(1)) * 38
             return (
-                f'<textarea class="docx-form-field docx-form-field-area" data-field-id="{escape(field_id)}" '
+                f'<textarea class="docx-form-field docx-form-field-area docx-form-field-unlabeled" '
+                f'data-field-id="{escape(field_id)}" placeholder="Chưa gắn trường" '
                 f'aria-label="{escape(label)}" title="{escape(label)}" style="height:{height}px"></textarea>'
             )
         if field_id in getattr(self, "_long_text_field_ids", set()):

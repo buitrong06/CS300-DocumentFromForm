@@ -173,6 +173,22 @@ describe("UC-A08 Review Correction Suggestions in DraftEditorPage", () => {
     expect(saveDraft).not.toHaveBeenCalled();
   });
 
+  it("requires a content check before suggestions can be requested (UC-A08 pre-condition)", async () => {
+    const editor = makeEditor();
+    editor.fields[0].semantic_criteria = [
+      { id: "c1", criterion: "Nêu rõ mục đích", check_at: "draft", source: "manual" },
+    ];
+    vi.mocked(getDraft).mockResolvedValue(editor);
+
+    renderEditor();
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Gợi ý sửa lỗi" });
+
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText("Hãy chạy kiểm tra nội dung trước khi yêu cầu gợi ý sửa lỗi."))
+      .toBeTruthy();
+    expect(requestCorrectionSuggestions).not.toHaveBeenCalled();
+  });
+
   it("rejecting all suggestions leaves Draft untouched without saving (UC-A08 A2)", async () => {
     const initial = makeEditor();
     vi.mocked(getDraft).mockResolvedValue(initial);

@@ -1381,6 +1381,9 @@ export function TemplateImportPage({
                     >
                       Tạo bản nháp &amp; Điền ngay
                     </button>
+                    {!draftTitle.trim() && (
+                      <span className="app-muted">Nhập tên trước khi tạo (không chỉ khoảng trắng).</span>
+                    )}
                   </>
                 ) : (
                   <button
@@ -1410,6 +1413,9 @@ export function TemplateImportPage({
                 >
                   Tạo Bản nháp
                 </button>
+                {!draftTitle.trim() && (
+                  <span className="app-muted">Nhập tên trước khi tạo (không chỉ khoảng trắng).</span>
+                )}
               </>
             )}
             {template.status === "published" && template.is_one_off && (
