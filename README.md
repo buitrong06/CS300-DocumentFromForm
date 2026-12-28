@@ -69,8 +69,26 @@ python scripts/run_unit_tests.py
 
 On Windows, use the backend virtual environment (`apps/api/.venv/Scripts/python.exe`) together with Windows Node (`npm` / `npx` on `PATH`). The runner sets an unreachable `DATABASE_URL`, strips `GEMINI_API_KEY`, and fails if any suite executes 0 tests.
 
-To generate and verify new unit tests with the Lean testing agent (requires `GEMINI_API_KEY` and `google-genai` installed via `pip install -e ".[llm]"` in `apps/api`):
+### Generating Unit Tests with the Testing Agent
+
+The testing agent asks Gemini for unit tests, checks them, and reports the result. One command runs every target in [`tools/testing_agent/targets.yaml`](tools/testing_agent/targets.yaml) (service, controller, data access, utility, frontend). Run it from the repository root:
 
 ```bash
 python -m tools.testing_agent
 ```
+
+It needs `GEMINI_API_KEY` in the environment (it does not read `.env`), the backend virtual environment with `pip install -e ".[dev,llm]"` run in `apps/api`, and `npm install` run in `apps/web`. It does not need PostgreSQL. Add `--target NAME` to run one target, or `--dry-run` to check without saving tests. Three targets run at the same time; change this with `--jobs N` (at most 4, and at most one per 3 CPUs), and use `--jobs 1` if Gemini reports a rate limit.
+
+For each target the agent plans cases from the specification before it sees the code, writes a test file, and runs the tests, linter, and type checker in a temporary copy. It then makes small changes to the target code (mutants). A test file is saved only if every check passes and the tests fail for every mutant. Otherwise the agent repairs it up to four times and then rejects it. `python scripts/run_unit_tests.py` also runs the saved tests.
+
+Each run writes the same report to `docs/test-reports/` and to `reports/e2e/` (ignored by Git). Commit only reports worth keeping. How to read a report:
+
+| Result | Meaning |
+| :--- | :--- |
+| **Nhận** | Accepted and saved in the repository (with `--dry-run`, not saved). |
+| **Test yếu** | The tests pass, but a listed mutant survived. |
+| **Không sinh được** | The tests still failed a check after the last repair. |
+| **Nghi lỗi app** | A case quoted from the specification fails. Check whether the app or the test is wrong. |
+| **Lỗi môi trường** | A tool or the API key is missing, or the Gemini quota is used up. |
+
+`Số test đã chạy` counts the tests in the accepted file, and `Mutant bắt được` shows caught/total mutants. `đặc tả (khóa)` marks a case with a verified specification quote; repairs cannot change its assertions. The exit code is `0` if all targets are accepted, `1` if any is rejected, and `2` for an environment error.
