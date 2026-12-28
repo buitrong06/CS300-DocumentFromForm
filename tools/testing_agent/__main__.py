@@ -95,6 +95,14 @@ def _update_case_flip_tracking(
             case.flipped_fail_to_pass = True
 
 
+def _add_new_cases(cases: list[PlannedCase], extra_cases: list[PlannedCase]) -> None:
+    known = {c.test_name for c in cases}
+    for extra in extra_cases:
+        if extra.test_name not in known:
+            cases.append(extra)
+            known.add(extra.test_name)
+
+
 def run_target(
     repo_root: Path,
     target: Target,
@@ -114,11 +122,7 @@ def run_target(
 
     # Call 2: generate tests with full source + sample test.
     code, extra_cases = llm.generate_tests(ctx, cases)
-    existing_names = {c.test_name for c in cases}
-    for extra in extra_cases:
-        if extra.test_name not in existing_names:
-            cases.append(extra)
-            existing_names.add(extra.test_name)
+    _add_new_cases(cases, extra_cases)
 
     locked_names = {c.test_name for c in cases if c.locked}
     repairs_used = 0
@@ -161,6 +165,7 @@ def run_target(
                         return TargetResult(
                             target=target,
                             outcome="accepted",
+                            test_names=tuple(last_check.test_statuses),
                             cases=cases,
                             mutation_report=last_mutants,
                             repairs_used=repairs_used,
@@ -200,7 +205,9 @@ def run_target(
                 ):
                     case.repairs += 1
 
-            candidate_code = llm.repair_tests(ctx, cases, code, failure_stage, failure_detail)
+            candidate_code, extra_cases = llm.repair_tests(
+                ctx, cases, code, failure_stage, failure_detail
+            )
             lock_violations = check_locked_assertions(code, candidate_code, locked_names, target.kind)
             if lock_violations:
                 # Reject weakened code without discarding the underlying failure state.
@@ -214,6 +221,7 @@ def run_target(
                 )
                 continue
             code = candidate_code
+            _add_new_cases(cases, extra_cases)
 
     suspected_bugs = _match_locked_failures(cases, last_check)
     outcome: TargetOutcome

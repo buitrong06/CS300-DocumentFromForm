@@ -49,6 +49,8 @@ class TargetResult:
     final_error: str = ""
     generated_code: str = ""
     suspected_bugs: list[SuspectedBugDetail] = field(default_factory=list)
+    # Tests that ran in the accepted file; empty when no file was accepted.
+    test_names: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,11 @@ def _esc(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ").strip()
 
 
+def _reported_cases(res: TargetResult) -> list[PlannedCase]:
+    """Planned cases, without those a repair renamed or never wrote into the accepted file."""
+    return [c for c in res.cases if not res.test_names or c.test_name in res.test_names]
+
+
 def _rejected_code(res: TargetResult) -> list[str]:
     lang = "python" if res.target.kind == "backend" else "tsx"
     return [f"**Code test đã sinh (chưa đưa vào repo):**\n\n```{lang}\n{res.generated_code}\n```"]
@@ -92,14 +99,15 @@ def render_markdown(results: list[TargetResult], meta: RunMetadata) -> str:
         "",
         "## 1. Bảng tổng hợp",
         "",
-        "| Target | Nhóm | Kết quả | Thường | Biên | Lỗi | Mutant bắt được |",
-        "| :--- | :--- | :--- | :-: | :-: | :-: | :-: |",
+        "| Target | Nhóm | Kết quả | Thường | Biên | Lỗi | Số test đã chạy | Mutant bắt được |",
+        "| :--- | :--- | :--- | :-: | :-: | :-: | :-: | :-: |",
     ]
 
     for res in results:
-        normal = sum(1 for c in res.cases if c.category == "normal")
-        boundary = sum(1 for c in res.cases if c.category == "boundary")
-        error = sum(1 for c in res.cases if c.category == "error")
+        cases = _reported_cases(res)
+        normal = sum(1 for c in cases if c.category == "normal")
+        boundary = sum(1 for c in cases if c.category == "boundary")
+        error = sum(1 for c in cases if c.category == "error")
         mut_str = (
             f"{res.mutation_report.killed}/{res.mutation_report.total}"
             if res.mutation_report is not None
@@ -107,7 +115,7 @@ def render_markdown(results: list[TargetResult], meta: RunMetadata) -> str:
         )
         lines.append(
             f"| `{res.target.name}` | `{res.target.group}` | **{_OUTCOME_LABELS[res.outcome]}** "
-            f"| {normal} | {boundary} | {error} | {mut_str} |"
+            f"| {normal} | {boundary} | {error} | {len(res.test_names) or '–'} | {mut_str} |"
         )
 
     lines.extend(["", "## 2. Chi tiết từng ca test", ""])
@@ -124,7 +132,8 @@ def render_markdown(results: list[TargetResult], meta: RunMetadata) -> str:
                 "| :--- | :-: | :-: | :--- | :-: | :--- |",
             ]
         )
-        for case in res.cases:
+        cases = _reported_cases(res)
+        for case in cases:
             src_label = "đặc tả (khóa)" if case.source == "spec" and case.locked else "suy từ code"
             quote = _esc(case.evidence_quote) if case.evidence_quote else "–"
             notes = ["Đổi từ fail sang pass sau sửa"] if case.flipped_fail_to_pass else []
@@ -135,6 +144,10 @@ def render_markdown(results: list[TargetResult], meta: RunMetadata) -> str:
                 f"| `{_esc(case.test_name)}` | {case.category} | {src_label} "
                 f"| {quote} | {case.repairs} | {note} |"
             )
+        planned_names = {c.test_name for c in cases}
+        for name in res.test_names:
+            if name not in planned_names:
+                lines.append(f"| `{_esc(name)}` | – | suy từ code | – | – | Thêm khi sửa |")
         if res.mutation_report and res.mutation_report.survived:
             lines.append("")
             lines.append("Mutant còn sống:")

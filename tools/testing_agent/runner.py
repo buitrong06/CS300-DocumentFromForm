@@ -37,7 +37,9 @@ _FORBIDDEN_TS_PATTERNS = (
     re.compile(r"\bnew\s+Function\s*\("),
     re.compile(r"""\bfetch\s*\(\s*['"]https?://"""),
 )
-_PYTEST_RESULT_RE = re.compile(r"^(PASSED|FAILED|ERROR)\s+([^\s]+?::([^\s\[]+)(?:\[[^\]]+\])?)", re.MULTILINE)
+_PYTEST_RESULT_RE = re.compile(
+    r"^(PASSED|FAILED|ERROR)\s+([^\s]+?::([^\s\[]+)(?:\[[^\]]+\])?)(.*)", re.MULTILINE
+)
 
 
 class EnvError(RuntimeError):
@@ -287,6 +289,9 @@ def check_locked_assertions(
     if kind == "backend":
         try:
             prev_map = _extract_py_func_assertions(prev_code)
+        except SyntaxError:
+            return []  # Code that never parsed has no assertions to protect yet.
+        try:
             new_map = _extract_py_func_assertions(new_code)
         except SyntaxError as exc:
             return [f"SyntaxError while verifying locked assertions: {exc}"]
@@ -361,7 +366,7 @@ def _parse_pytest_statuses(output: str) -> tuple[dict[str, str], dict[str, str]]
         if func_name not in statuses or norm != "passed":
             statuses[func_name] = norm
         if norm in ("failed", "error"):
-            failed[func_name] = f"{status} {full_id}"
+            failed[func_name] = f"{status} {full_id}{match.group(4)}"
     return statuses, failed
 
 

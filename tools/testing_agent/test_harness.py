@@ -69,6 +69,7 @@ class FakeLLM:
         self._fail_with_env_error = fail_with_env_error
         self.seen_plan_signatures = ""
         self.seen_failures: list[str] = []
+        self.repair_cases: list[PlannedCase] = []
 
     def plan_cases(self, ctx: TargetContext) -> list[PlannedCase]:
         if self._fail_with_env_error:
@@ -90,18 +91,29 @@ class FakeLLM:
         prev_code: str,
         failure_stage: str,
         failure_detail: str,
-    ) -> str:
+    ) -> tuple[str, list[PlannedCase]]:
         self.usage.add(150, 80, 230)
         self.seen_failures.append(failure_detail)
-        return self._repairs.pop(0) if self._repairs else prev_code
+        return (self._repairs.pop(0) if self._repairs else prev_code), list(self.repair_cases)
 
 
 def test_load_targets_and_context_hides_bodies_in_call1() -> None:
     targets = load_targets(TARGETS_YAML, REPO_ROOT)
     assert [t.name for t in targets] == [
         "tasks_deadline_and_overdue",
+        "preset_import_upload_guard",
+        "submission_visibility_query",
+        "pagination_cursor_and_page",
         "submission_detail_b2_conflict",
     ]
+    # Every main component group has a target.
+    assert {t.group for t in targets} == {
+        "service",
+        "controller",
+        "data-access",
+        "utility",
+        "frontend",
+    }
 
     backend_ctx = build_target_context(REPO_ROOT, targets[0], include_specs=True)
     assert "def compute_overdue(" in backend_ctx.signatures
@@ -651,7 +663,7 @@ def test_repair_prompt_contains_the_target_source(tmp_path: Path) -> None:
         api_key="test", client=SimpleNamespace(interactions=SimpleNamespace(create=create))
     )
     ctx = build_target_context(repo, target)
-    client.repair_tests(ctx, [], "old code", "pytest", "boom")
+    assert client.repair_tests(ctx, [], "old code", "pytest", "boom") == ("x = 1", [])
     assert "return due < now" in prompts[0]
 
     client.generate_tests(ctx, [])
@@ -714,6 +726,7 @@ def test_one_check_reports_lint_and_test_failures_together(tmp_path: Path) -> No
     assert not result.ok
     assert result.stage == "pytest"  # a failing test outranks style
     assert result.failed_tests.keys() == {"test_wrong"}
+    assert "assert False is True" in result.failed_tests["test_wrong"]  # shown for a suspected app bug
     assert "F841" in result.output
     assert "assert False is True" in result.output
     assert "UP017" not in result.output  # safe style fixes are applied, not sent to the model
@@ -859,3 +872,107 @@ def test_frontend_context_shows_the_modules_the_model_has_to_mock() -> None:
     assert ctx.full_sources.count("export function SubmissionDetailView(") == 1  # a target, not repeated
     assert "SubmissionDetailPage.mock.tsx" not in ctx.full_sources
     assert "ReviewCreateResponse" not in ctx.signatures  # the planning call stays blind to code
+
+
+def test_backend_context_shows_the_definitions_the_target_uses() -> None:
+    targets = {t.name: t for t in load_targets(TARGETS_YAML, REPO_ROOT)}
+    pagination = build_target_context(REPO_ROOT, targets["pagination_cursor_and_page"])
+    # The model must see that this helper raises HTTPException, and which fields a Page has.
+    assert "apps/api/app/shared/errors.py (used by the target)" in pagination.full_sources
+    assert "raise HTTPException(status_code=status_code, detail=detail)" in pagination.full_sources
+    assert "class Page[T](ContractModel):" in pagination.full_sources
+    assert pagination.full_sources.count("def build_page[T](") == 1  # a target, not repeated
+    assert "raise HTTPException" not in pagination.signatures  # planning stays blind to code
+
+    controller = build_target_context(REPO_ROOT, targets["preset_import_upload_guard"])
+    assert "MAX_SAMPLE_BYTES = 25 * 1024 * 1024" in controller.full_sources
+    assert "class PresetImportView(" in controller.full_sources
+    assert "def analyze_preset_docx(" in controller.full_sources
+    assert "class PresetOptionView(" not in controller.full_sources  # unused by this target
+
+    # Models are re-exported by the `app.core.models` package; table names matter for SQL checks.
+    query = build_target_context(REPO_ROOT, targets["submission_visibility_query"])
+    assert '__tablename__ = "submissions"' in query.full_sources
+    assert '__tablename__ = "workspace_members"' in query.full_sources
+
+
+@pytest.mark.skipif(importlib.util.find_spec("sqlalchemy") is None, reason="sqlalchemy required")
+def test_data_access_rules_ask_for_checks_on_the_statement(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "apps" / "api"))
+    from app.core.models import User
+    from sqlalchemy import select
+
+    calls: list[dict[str, Any]] = []
+
+    def create(**kwargs: Any) -> SimpleNamespace:
+        calls.append(kwargs)
+        return SimpleNamespace(output_text=json.dumps({"code": "x = 1"}), usage=None)
+
+    client = GeminiAgentClient(
+        api_key="test", client=SimpleNamespace(interactions=SimpleNamespace(create=create))
+    )
+    targets = {t.group: t for t in load_targets(TARGETS_YAML, REPO_ROOT)}
+    for group in ("data-access", "service"):
+        client.generate_tests(build_target_context(REPO_ROOT, targets[group]), [])
+    assert "complete `detail`" in calls[1]["system_instruction"]
+    # A fake session returns whatever the test says, so only the statement proves the query.
+    assert "literal_binds" in calls[0]["system_instruction"]
+    assert "in every test" in calls[0]["system_instruction"]
+    assert "literal_binds" not in calls[1]["system_instruction"]
+    # What the rules say about the SQL text must match what SQLAlchemy really prints.
+    recipe = "sql = ' '.join(str(stmt.compile(compile_kwargs={'literal_binds': True})).split())"
+    assert recipe in calls[0]["system_instruction"]
+    assert "`.is_(True)` prints as `IS true`" in calls[0]["system_instruction"]
+    assert "same operand order as the source" in calls[0]["system_instruction"]
+    stmt = select(User.id).where(User.id == 7, User.is_active.is_(True))
+    scope: dict[str, Any] = {"stmt": stmt}
+    exec(recipe, scope)  # noqa: S102 - the recipe is a constant from our own prompt
+    assert scope["sql"] == "SELECT users.id FROM users WHERE users.id = 7 AND users.is_active IS true"
+
+
+def test_repair_of_unparsable_code_is_not_rejected_forever() -> None:
+    broken = 'def test_a() -> None:\n    assert ""user".id = 1" in sql\n'
+    fixed = "def test_a() -> None:\n    assert 'user.id = 1' in sql\n"
+    # Nothing can be locked in code that never parsed.
+    assert check_locked_assertions(broken, fixed, {"test_a"}, "backend") == []
+    # Once code parses, a repair may neither break it nor change its assertions.
+    assert check_locked_assertions(fixed, broken, {"test_a"}, "backend")
+    assert check_locked_assertions(fixed, fixed.replace("= 1", "= 2"), {"test_a"}, "backend")
+
+
+def test_report_lists_the_tests_that_really_ran(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, target = _make_mini_repo(tmp_path)
+    locked = _spec_case("test_exact_equal_not_overdue")
+    renamed = PlannedCase("test_old_name", "normal", "inferred_from_code", "", "", "")
+    passed = {"test_exact_equal_not_overdue": "passed"}
+    checks = iter(
+        [
+            CheckResult(ok=False, stage="pytest", output="boom", test_statuses={**passed, "test_old_name": "failed"}),
+            CheckResult(
+                ok=True,
+                stage="all",
+                output="",
+                test_statuses={**passed, "test_added_error": "passed", "test_unannounced": "passed"},
+            ),
+        ]
+    )
+    monkeypatch.setattr(agent_main, "run_checks", lambda *_a, **_k: next(checks))
+    monkeypatch.setattr(
+        agent_main, "run_target_mutations", lambda *_a, **_k: MutationReport(1, 1, (), (), ())
+    )
+    llm = FakeLLM([locked, renamed], "def test_exact_equal_not_overdue() -> None:\n    assert True\n")
+    llm.repair_cases = [
+        PlannedCase("test_added_error", "error", "inferred_from_code", "", "", ""),
+        PlannedCase("test_never_written", "error", "inferred_from_code", "", "", ""),
+    ]
+    result = agent_main.run_target(repo, target, llm, python_exe=sys.executable)
+    assert result.outcome == "accepted"
+    text = render_markdown([result], RunMetadata("fake", 1, 1, 2, 1.0, "abc1234"))
+    assert "test_old_name" not in text  # replaced during a repair
+    assert "test_never_written" not in text
+    assert "| `test_added_error` | error |" in text
+    assert "| `test_unannounced` | – |" in text
+    # normal, boundary, error, then all tests that ran
+    assert "| **Nhận** | 0 | 1 | 1 | 3 | 1/1 |" in text

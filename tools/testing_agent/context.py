@@ -18,6 +18,8 @@ CaseSource = Literal["spec", "inferred_from_code"]
 
 _VALID_GROUPS: set[str] = {"service", "controller", "data-access", "utility", "frontend"}
 _MIN_QUOTE_LEN = 8
+# Longer helpers are shown to the model as a signature only.
+_MAX_HELPER_LINES = 30
 
 
 @dataclass(frozen=True)
@@ -251,6 +253,73 @@ def extract_py_sources(source: str, func_names: tuple[str, ...]) -> str:
     return "\n\n".join(chunks)
 
 
+def _defined_names(node: ast.stmt) -> list[str]:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return [node.name]
+    targets: list[ast.expr] = []
+    if isinstance(node, ast.Assign):
+        targets = node.targets
+    elif isinstance(node, ast.AnnAssign):
+        targets = [node.target]
+    return [t.id for t in targets if isinstance(t, ast.Name)]
+
+
+def _definition_text(source: str, node: ast.stmt) -> str:
+    end = node.end_lineno or node.lineno
+    if (
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and end - node.lineno > _MAX_HELPER_LINES
+    ):
+        stub = copy.deepcopy(node)
+        stub.body = [ast.Expr(value=ast.Constant(value=...))]
+        return ast.unparse(stub)
+    decorators = getattr(node, "decorator_list", [])
+    start = decorators[0].lineno if decorators else node.lineno
+    return "\n".join(source.splitlines()[start - 1 : end])
+
+
+def extract_py_dependencies(
+    repo_root: Path, rel_file: str, source: str, func_names: tuple[str, ...]
+) -> list[str]:
+    """App definitions that the target functions use directly (helpers, models, constants)."""
+    tree = ast.parse(source)
+    used = {
+        sub.id
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in func_names
+        for sub in ast.walk(node)
+        if isinstance(sub, ast.Name)
+    } - set(func_names)
+
+    wanted: dict[str, set[str]] = {rel_file: set(used)}
+
+    def add_imports(module_tree: ast.Module, names: set[str]) -> None:
+        for node in module_tree.body:
+            if not (isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("app.")):
+                continue
+            imported = {a.name for a in node.names if (a.asname or a.name) in names}
+            base = f"apps/api/{node.module.replace('.', '/')}"
+            package = _assert_safe_repo_path(repo_root, f"{base}/__init__.py")
+            if imported and package.is_file():  # a package re-exports names from its modules
+                add_imports(ast.parse(package.read_text(encoding="utf-8")), imported)
+            elif imported and _assert_safe_repo_path(repo_root, f"{base}.py").is_file():
+                wanted.setdefault(f"{base}.py", set()).update(imported)
+
+    add_imports(tree, used)
+
+    blocks: list[str] = []
+    for rel, names in wanted.items():
+        text = source if rel == rel_file else (repo_root / rel).read_text(encoding="utf-8")
+        found = [
+            _definition_text(text, node)
+            for node in ast.parse(text).body
+            if names.intersection(_defined_names(node))
+        ]
+        if found:
+            blocks.append(f"# {rel} (used by the target)\n" + "\n\n".join(found))
+    return blocks
+
+
 def _extract_ts_signature_block(text: str, name: str) -> str | None:
     pattern = re.compile(
         rf"(?:export\s+)?(?:async\s+)?function\s+{re.escape(name)}\s*\([^)]*\)(?:\s*:\s*[^{{]+)?\s*\{{",
@@ -336,6 +405,7 @@ def build_target_context(
     if target.kind == "backend":
         sig_parts: list[str] = []
         src_parts: list[str] = []
+        dependencies: list[str] = []
         remaining = list(target.functions)
         for rel, content in sources_by_file.items():
             tree = ast.parse(content)
@@ -350,11 +420,12 @@ def build_target_context(
             if in_file:
                 sig_parts.append(f"# {rel}\n{extract_py_signatures(content, in_file)}")
                 src_parts.append(f"# {rel}\n{extract_py_sources(content, in_file)}")
+                dependencies.extend(extract_py_dependencies(repo_root, rel, content, in_file))
                 remaining = [fn for fn in remaining if fn not in in_file]
         if remaining:
             raise ValueError(f"Target Python function(s) not found: {', '.join(remaining)}")
         signatures = "\n\n".join(sig_parts)
-        full_sources = "\n\n".join(src_parts)
+        full_sources = "\n\n".join(src_parts + dependencies)
     else:
         signatures = extract_ts_signatures(sources_by_file, target.functions)
         full_sources = "\n\n".join(

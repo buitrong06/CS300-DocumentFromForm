@@ -15,8 +15,8 @@ from tools.testing_agent.context import (
     CaseCategory,
     CaseSource,
     PlannedCase,
+    Target,
     TargetContext,
-    TargetKind,
 )
 from tools.testing_agent.runner import EnvError
 
@@ -76,7 +76,7 @@ class AgentLLM(Protocol):
         prev_code: str,
         failure_stage: str,
         failure_detail: str,
-    ) -> str: ...
+    ) -> tuple[str, list[PlannedCase]]: ...
 
 
 _WRAPPED_TITLE_RE = re.compile(r"""^(?:it|test)\(\s*(['"`])(?P<title>.+?)\1\s*(?:,.*)?\)?;?$""", re.DOTALL)
@@ -95,6 +95,21 @@ def _to_planned_cases(items: list[PlannedCasePayload]) -> list[PlannedCase]:
             category=item.category,
             source=item.source,
             evidence_quote=item.evidence_quote.strip(),
+            input_state=item.input_state.strip(),
+            expected_behavior=item.expected_behavior.strip(),
+        )
+        for item in items
+    ]
+
+
+def _to_inferred_cases(items: list[PlannedCasePayload]) -> list[PlannedCase]:
+    """Cases added while writing code are never spec cases, whatever the model claims."""
+    return [
+        PlannedCase(
+            test_name=_plain_test_name(item.test_name),
+            category=item.category,
+            source="inferred_from_code",
+            evidence_quote="",
             input_state=item.input_state.strip(),
             expected_behavior=item.expected_behavior.strip(),
         )
@@ -144,8 +159,18 @@ def _format_cases(cases: list[PlannedCase]) -> str:
     return "\n".join(lines)
 
 
-def _writing_rules(kind: TargetKind) -> str:
-    if kind == "backend":
+_DATA_ACCESS_RULES = (
+    " A fake session returns whatever the test tells it to, so a returned value does not prove the query. "
+    "So in every test capture the statement passed to the session and compile it exactly like this: "
+    "`sql = ' '.join(str(stmt.compile(compile_kwargs={'literal_binds': True})).split())`. "
+    "Keep its letter case and write each condition in the same operand order as the source. Assert every join and filter condition with one short `in` check each, "
+    "using different numbers for each ID. `.is_(True)` prints as `IS true`. "
+    "Take table names from `__tablename__`; write strings that contain double quotes in single quotes."
+)
+
+
+def _writing_rules(target: Target) -> str:
+    if target.kind == "backend":
         return (
             "Write a standalone pytest file for apps/api that passes `ruff check`, `pytest`, and `mypy --strict`. "
             "Use `unittest.mock` or plain fakes; NEVER touch PostgreSQL, subprocess, network, or files outside tmp_path. "
@@ -153,8 +178,9 @@ def _writing_rules(kind: TargetKind) -> str:
             "Lines have at most 100 characters; put reasoning in `analysis`, never in code comments. "
             "`HTTPException.detail` is typed as `str`: when it is a dict, write "
             "`detail: Any = exc_info.value.detail` and assert on `detail`. "
+            "For every expected error assert the status code and the complete `detail`, including its message. "
             "Use the exact `test_name` from the planned cases."
-        )
+        ) + (_DATA_ACCESS_RULES if target.group == "data-access" else "")
     return (
         "Write a standalone Vitest + React Testing Library file starting with `// @vitest-environment jsdom` "
         "that passes `eslint --max-warnings 0`, `vitest run`, and `tsc --noEmit`. "
@@ -275,7 +301,7 @@ class GeminiAgentClient:
         self, ctx: TargetContext, cases: list[PlannedCase]
     ) -> tuple[str, list[PlannedCase]]:
         system = (
-            f"You are a unit test author. {_writing_rules(ctx.target.kind)} "
+            f"You are a unit test author. {_writing_rules(ctx.target)} "
             "For LOCKED spec cases, assert the exact spec-defined expected behavior and post-reload state "
             "even if you suspect the current implementation has a bug. "
             "You may add extra code-only cases in added_inferred_cases with source='inferred_from_code'."
@@ -287,19 +313,7 @@ class GeminiAgentClient:
             f"=== SAMPLE TEST (FOLLOW STYLE) ===\n{ctx.sample_test_code}\n"
         )
         resp: CodeResponse = self._call_structured(system, prompt, CodeResponse)
-        extra = [
-            PlannedCase(
-                test_name=_plain_test_name(c.test_name),
-                category=c.category,
-                source="inferred_from_code",
-                evidence_quote="",
-                input_state=c.input_state.strip(),
-                expected_behavior=c.expected_behavior.strip(),
-                locked=False,
-            )
-            for c in resp.added_inferred_cases
-        ]
-        return resp.code, extra
+        return resp.code, _to_inferred_cases(resp.added_inferred_cases)
 
     def repair_tests(
         self,
@@ -308,13 +322,14 @@ class GeminiAgentClient:
         prev_code: str,
         failure_stage: str,
         failure_detail: str,
-    ) -> str:
+    ) -> tuple[str, list[PlannedCase]]:
         system = (
-            f"You are repairing a unit test file. {_writing_rules(ctx.target.kind)} "
+            f"You are repairing a unit test file. {_writing_rules(ctx.target)} "
             "First use `analysis` to trace the target source and find the cause of each failure or the exact "
             "result that differs for each surviving mutant, including which error message each version gives. "
             "CRITICAL RULE: NEVER remove, rename, or alter any assertion or expected post-state in a LOCKED spec case. "
             "Only fix imports, types, lint issues, test setup/mocks, or add new assertions/cases to kill surviving mutants. "
+            "List every test you add in added_inferred_cases. "
             "If a LOCKED spec case fails because the app code violates the spec, keep that assertion untouched."
         )
         prompt = (
@@ -326,4 +341,4 @@ class GeminiAgentClient:
             f"=== PREVIOUS TEST CODE ===\n{prev_code}\n"
         )
         resp: CodeResponse = self._call_structured(system, prompt, CodeResponse)
-        return resp.code
+        return resp.code, _to_inferred_cases(resp.added_inferred_cases)
