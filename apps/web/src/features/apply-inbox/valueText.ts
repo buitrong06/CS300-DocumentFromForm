@@ -1,7 +1,7 @@
 import type { ApplyContribution } from "./types";
 import type { JsonValue } from "../../shared/api/contracts";
 
-type RichNode = { type?: unknown; text?: unknown; content?: unknown };
+type RichNode = { type?: unknown; text?: unknown; content?: unknown; attrs?: unknown };
 
 function nodeText(node: RichNode): string {
   if (typeof node.text === "string") return node.text;
@@ -15,9 +15,11 @@ function richTextToPlain(parsed: RichNode): string | null {
   for (const block of parsed.content as RichNode[]) {
     if (block.type === "bulletList" || block.type === "orderedList") {
       const ordered = block.type === "orderedList";
+      const rawStart = (block.attrs as { start?: unknown } | undefined)?.start;
+      const start = ordered && typeof rawStart === "number" && Number.isInteger(rawStart) && rawStart >= 1 ? rawStart : 1;
       const items = Array.isArray(block.content) ? (block.content as RichNode[]) : [];
       items.forEach((item, index) => {
-        lines.push(`${ordered ? `${index + 1}.` : "•"} ${nodeText(item)}`);
+        lines.push(`${ordered ? `${start + index}.` : "•"} ${nodeText(item)}`);
       });
     } else {
       lines.push(nodeText(block));

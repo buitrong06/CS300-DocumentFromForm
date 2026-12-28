@@ -115,8 +115,10 @@ export function DraftEditorPage() {
         return;
       }
       if (!preserveLocalEdits && editorRef.current === null) setSaveState("loading");
+      const valuesBeforeLoad = valuesRef.current;
       try {
         const loaded = await getDraft(Number(draftId));
+        if (!preserveLocalEdits && valuesRef.current !== valuesBeforeLoad) return;
         assignEditor(loaded);
         if (!preserveLocalEdits) {
           dirtyRef.current = false;
@@ -530,6 +532,7 @@ export function DraftEditorPage() {
                   if (saveState === "conflict") {
                     throw new Error("Hãy xử lý xung đột và lưu bản nháp trước khi nộp.");
                   }
+                  await saveInFlight.current?.catch(() => {});
                   const version = await saveCurrent();
                   if (version === null || dirtyRef.current) {
                     throw new Error("Không thể lưu bản nháp trước khi nộp. Vui lòng thử lại.");

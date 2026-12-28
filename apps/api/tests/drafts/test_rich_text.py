@@ -12,7 +12,9 @@ from lxml import etree
 
 from app.core.models import TemplateField
 from app.modules.drafts.rich_text import (
+    MAX_RICH_TEXT_CHARS,
     RichTextError,
+    ordered_list_start,
     rich_text_to_word_runs,
     validate_rich_text,
 )
@@ -200,4 +202,33 @@ def test_rich_text_line_breaks_do_not_stretch_justified_lines(justified: bool, t
         assert line_break is not None
         assert line_break.getprevious() is not None
         assert etree.QName(line_break.getprevious()).localname == "tab"
+
+
+@pytest.mark.parametrize(
+    ("length", "fails"),
+    [
+        (MAX_RICH_TEXT_CHARS - 1, False),
+        (MAX_RICH_TEXT_CHARS, False),
+        (MAX_RICH_TEXT_CHARS + 1, True),
+    ],
+)
+def test_rich_text_size_limit_boundary(length: int, fails: bool) -> None:
+    payload = "a" * length
+    if fails:
+        with pytest.raises(RichTextError, match="size limit"):
+            validate_rich_text(payload)
+    else:
+        assert len(validate_rich_text(payload).lines[0][0].text) == length
+
+
+@pytest.mark.parametrize(
+    ("start", "valid"),
+    [(0, False), (1, True), (9999, True), (10000, False), (True, False), (False, False)],
+)
+def test_ordered_list_start_boundaries(start: int | bool, valid: bool) -> None:
+    if valid:
+        assert ordered_list_start({"start": start}) == start
+    else:
+        with pytest.raises(RichTextError):
+            ordered_list_start({"start": start})
 

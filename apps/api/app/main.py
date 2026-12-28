@@ -48,7 +48,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Content-Disposition", "X-Render-Snapshot-Id", "X-Artifact-SHA256"],
+    expose_headers=["Content-Disposition", "X-Render-Snapshot-Id", "X-Artifact-SHA256", "ETag"],
 )
 
 app.include_router(auth_router)

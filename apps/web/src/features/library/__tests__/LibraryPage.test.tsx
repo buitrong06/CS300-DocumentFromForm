@@ -390,4 +390,60 @@ describe("LibraryPage", () => {
     expect(status.getAttribute("aria-label") ?? status.textContent).toContain("Đang tải");
     expect(view.container.querySelector(".ui-skeleton-list")).not.toBeNull();
   });
+
+  it("shows an error toast when importing an invalid personal DOCX (UC-C01 A1)", async () => {
+    vi.mocked(uploadTemplate).mockRejectedValue(new Error("Tệp DOCX không hợp lệ"));
+
+    await view.render(
+      <MemoryRouter initialEntries={["/app/forms"]}>
+        <Routes>
+          <Route path="/app/forms" element={<LibraryPage />} />
+          <Route path="/app/forms/:templateId" element={<div>One-off Review</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const input = view.element<HTMLInputElement>('input[aria-label="Chọn tệp DOCX cá nhân"]');
+    const file = new File(["bad"], "hong.docx", {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    await act(async () => {
+      Object.defineProperty(input, "files", { value: [file], configurable: true });
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    expect(view.showToast).toHaveBeenCalledWith(
+      "Không thể phân tích tài liệu DOCX cá nhân.",
+      "Tệp DOCX không hợp lệ",
+      "error",
+    );
+    expect(view.container.textContent).not.toContain("One-off Review");
+  });
+
+  it("shows empty state when the user has no personal drafts (UC-C03 A1)", async () => {
+    vi.mocked(listDrafts).mockResolvedValue([]);
+
+    await renderLibrary();
+
+    expect(view.container.textContent).toContain("Chưa có tài liệu cá nhân nào.");
+  });
+
+  it("keeps the personal draft and shows an error toast when deleting fails (UC-C03 A3)", async () => {
+    vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
+    vi.mocked(deleteDraft).mockRejectedValue(new Error("Không thể xóa"));
+
+    await renderLibrary();
+    await openDraftMenu();
+    await click(view.button("Xóa"));
+
+    expect(view.showToast).toHaveBeenCalledWith(
+      "Không thể xóa bản nháp.",
+      "Không thể xóa",
+      "error",
+    );
+    expect(view.container.textContent).toContain("Bản nháp tháng 12");
+  });
 });

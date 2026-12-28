@@ -37,9 +37,21 @@ interface LibraryEntryItemState {
   /** Number of automatic refresh retries spent on the current preview path. */
   retries: number;
   menuOpen: boolean;
+  /** True until the card has come near the viewport for the first time. */
+  revealed: boolean;
 }
 
 const MAX_PREVIEW_RETRIES = 1;
+
+/**
+ * The Library can hold many cards, and each preview is a first-page render (a
+ * DOCX fill, a LibreOffice conversion and a rasterise on a cache miss). Cards off
+ * screen therefore show only their placeholder until they scroll close: a
+ * Library with 30 forms must not queue 30 renders on mount.
+ */
+function supportsIntersectionObserver(): boolean {
+  return typeof IntersectionObserver !== "undefined";
+}
 
 /**
  * One document in the Library: first-page preview, then title, status and the
@@ -54,22 +66,44 @@ export class LibraryEntryItem extends Component<LibraryEntryItemProps, LibraryEn
     previewState: "loading",
     retries: 0,
     menuOpen: false,
+    revealed: false,
   };
 
   private mounted = false;
   private requestId = 0;
   private objectUrl: string | null = null;
   private menuRoot: HTMLDivElement | null = null;
+  private root: HTMLElement | null = null;
+  private observer: IntersectionObserver | null = null;
 
   componentDidMount(): void {
     this.mounted = true;
     document.addEventListener("pointerdown", this.handlePointerDown);
     document.addEventListener("keydown", this.handleKeyDown);
-    void this.loadPreview(this.props.previewPath, 0);
+    if (!supportsIntersectionObserver()) {
+      this.reveal();
+      return;
+    }
+    const root = this.root;
+    if (!root) {
+      this.reveal();
+      return;
+    }
+    this.observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          this.observer?.disconnect();
+          this.observer = null;
+          this.reveal();
+        }
+      },
+      { rootMargin: "200px 0px" },
+    );
+    this.observer.observe(root);
   }
 
   componentDidUpdate(previous: LibraryEntryItemProps): void {
-    if (previous.previewPath !== this.props.previewPath) {
+    if (previous.previewPath !== this.props.previewPath && this.state.revealed) {
       this.releasePreview();
       void this.loadPreview(this.props.previewPath, 0);
     }
@@ -79,7 +113,15 @@ export class LibraryEntryItem extends Component<LibraryEntryItemProps, LibraryEn
     this.mounted = false;
     document.removeEventListener("pointerdown", this.handlePointerDown);
     document.removeEventListener("keydown", this.handleKeyDown);
+    this.observer?.disconnect();
+    this.observer = null;
     this.releasePreview();
+  }
+
+  private reveal(): void {
+    if (this.state.revealed || !this.props.previewPath) return;
+    this.setState({ revealed: true });
+    void this.loadPreview(this.props.previewPath, 0);
   }
 
   private handlePointerDown = (event: PointerEvent): void => {
@@ -131,6 +173,17 @@ export class LibraryEntryItem extends Component<LibraryEntryItemProps, LibraryEn
   private renderPreview(): ReactNode {
     const { title, previewKindLabel = "Tài liệu" } = this.props;
     const { previewUrl, previewState } = this.state;
+    if (!this.state.revealed) {
+      return (
+        <div
+          className="lib-entry-preview-skeleton"
+          role="status"
+          aria-label={`Chưa tải xem trước ${title}`}
+        >
+          <span className="lib-entry-page-glyph lib-entry-page-glyph-plain" aria-hidden="true" />
+        </div>
+      );
+    }
     if (previewState === "ready" && previewUrl) {
       return (
         <img
@@ -218,7 +271,12 @@ export class LibraryEntryItem extends Component<LibraryEntryItemProps, LibraryEn
   render(): ReactNode {
     const { to, title, statusLabel, statusTone, updatedAt, onOpen } = this.props;
     return (
-      <article className="lib-entry">
+      <article
+        className="lib-entry"
+        ref={(element) => {
+          this.root = element;
+        }}
+      >
         <Link className="lib-entry-preview" to={to} tabIndex={-1} aria-hidden="true" onClick={onOpen}>
           {this.renderPreview()}
         </Link>

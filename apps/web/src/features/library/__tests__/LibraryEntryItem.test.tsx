@@ -93,6 +93,41 @@ describe("LibraryEntryItem", () => {
     expect(view.container.textContent).toContain("Tờ trình cơ quan");
   });
 
+  it("waits until the card is near the viewport before requesting a preview", async () => {
+    const callbacks: Array<(entries: Partial<IntersectionObserverEntry>[]) => void> = [];
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    class FakeIntersectionObserver {
+      constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+        callbacks.push(callback);
+      }
+      observe = observe;
+      disconnect = disconnect;
+      unobserve = vi.fn();
+    }
+    const original = globalThis.IntersectionObserver;
+    // @ts-expect-error test double for the browser API
+    globalThis.IntersectionObserver = FakeIntersectionObserver;
+    fetchPreviewBlob.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
+    try {
+      await renderItem();
+      expect(observe).toHaveBeenCalledTimes(1);
+      expect(fetchPreviewBlob).not.toHaveBeenCalled();
+      expect(view.container.querySelector(".lib-entry-preview-skeleton")).not.toBeNull();
+
+      await act(async () => {
+        callbacks[0]?.([{ isIntersecting: true }]);
+        await Promise.resolve();
+      });
+
+      expect(fetchPreviewBlob).toHaveBeenCalledWith("/api/templates/7/preview");
+      expect(view.element(".lib-entry-preview-image")).toBeTruthy();
+      expect(disconnect).toHaveBeenCalled();
+    } finally {
+      globalThis.IntersectionObserver = original;
+    }
+  });
+
   it("hides the settings menu when there are no actions", async () => {
     fetchPreviewBlob.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
 
