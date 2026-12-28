@@ -476,8 +476,10 @@ test.describe("UC-B07 Trao đổi trong công việc", () => {
     );
     const field = history(assignee).getByRole("link", { name: /Tên doanh nghiệp/ });
     await expect(field).toHaveAttribute("href", `/app/drafts/${work.draftId}?field=${work.companyKey}`);
-    await field.click(); // the Draft opens but does not focus the Field yet: ISS-028
-    await expect(assignee.getByLabel(/^Tên doanh nghiệp/)).toHaveValue("Công ty Nhắc Đến");
+    await field.click();
+    const companyInput = assignee.getByLabel(/^Tên doanh nghiệp/);
+    await expect(companyInput).toHaveValue("Công ty Nhắc Đến");
+    await expect(companyInput).toBeFocused();
     await assignee.context().close();
   });
 

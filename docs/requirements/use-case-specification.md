@@ -192,7 +192,7 @@ UC-A01 to UC-A09 covers preparing templates (importing formatting presets, creat
 **Alternative Flows**
 
 - **A1 (step 3):** Language model service is unavailable; system shows automatic rule results and states that semantic feedback is missing.
-- **A2 (step 2):** The template or document has no approved checklist; system checks required fields and field types only and informs the filler.
+- **A2 (step 2):** The template or document has no approved checklist; system still checks required fields, field types, and any automatic rules already configured on the fields (per the export/submit gatekeeper invariant), skips checklist-specific semantic criteria, and informs the filler.
 - **A3 (step 4):** No issues found; system shows a successful check.
 
 #### UC-A08 — Review Correction Suggestions

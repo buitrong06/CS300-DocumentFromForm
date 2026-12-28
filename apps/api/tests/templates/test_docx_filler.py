@@ -411,6 +411,67 @@ def test_strip_word_comments_handles_xml_comments_across_parts() -> None:
     assert "Đã điền thành công" in word_document_text(filled)
 
 
+def test_pure_dotted_long_text_preserves_first_line_indent_and_skips_empty_bullets() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>1. Nội dung chi tiết:</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr>'
+        "<w:r><w:t>………………………………</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr>'
+        "<w:r><w:t>………………………………</w:t></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "pure-dotted-indent.docx")
+    field = generation.candidates[0].model_copy(
+        update={"status": CandidateStatus.ACCEPTED, "type": FieldType.LONG_TEXT}
+    )
+    generation.candidates = [field]
+    tiptap = (
+        '{"type":"doc","content":['
+        '{"type":"paragraph","content":[{"type":"text","text":"Đoạn một."}]},'
+        '{"type":"bulletList","content":['
+        '{"type":"listItem","content":[{"type":"paragraph","content":['
+        '{"type":"text","text":"Mục một"}]}]},'
+        '{"type":"listItem","content":[{"type":"paragraph"}]}'
+        "]}]}"
+    )
+
+    output = DocxFiller().fill(source, generation, FillRequest(values={field.id: tiptap}))
+    xml = word_document_text(output)
+
+    assert "Đoạn một." in xml
+    assert "- Mục một" in xml
+    assert xml.count('w:firstLine="720"') == 2
+    assert xml.count("- ") == 1
+    assert "• " not in xml
+    assert "………………………………" not in xml
+
+
+def test_dashed_dotted_long_text_does_not_force_dash_onto_numbered_headings() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>1. Kết quả thực hiện:</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr>'
+        "<w:r><w:t>- ………………………………</w:t></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "dashed-headings.docx")
+    field = generation.candidates[0].model_copy(
+        update={"status": CandidateStatus.ACCEPTED, "type": FieldType.LONG_TEXT}
+    )
+    generation.candidates = [field]
+    tiptap = (
+        '{"type":"doc","content":['
+        '{"type":"paragraph","content":[{"type":"text","text":"1.1 Về tiến độ:"}]},'
+        '{"type":"bulletList","content":['
+        '{"type":"listItem","content":[{"type":"paragraph","content":['
+        '{"type":"text","text":"Hoàn thành đúng hạn"}]}]}'
+        "]}]}"
+    )
+
+    output = DocxFiller().fill(source, generation, FillRequest(values={field.id: tiptap}))
+    xml = word_document_text(output)
+
+    assert "1.1 Về tiến độ:" in xml
+    assert "- 1.1 Về tiến độ:" not in xml
+    assert "- Hoàn thành đúng hạn" in xml
+
 
 def test_detects_single_ellipsis_blanks_for_time_and_place() -> None:
     """UC-A03 TC11 — the BM-06 lines."""

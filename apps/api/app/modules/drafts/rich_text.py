@@ -77,7 +77,8 @@ def parse_list(block: dict[str, Any], *, ordered: bool) -> list[tuple[RichTextRu
     if not isinstance(items, list):
         raise RichTextError("Rich text list content must be a list")
     lines: list[tuple[RichTextRun, ...]] = []
-    for index, item in enumerate(items, start=first_number):
+    current_number = first_number
+    for item in items:
         if not isinstance(item, dict) or item.get("type") != "listItem":
             raise RichTextError("Rich text lists may contain only listItem nodes")
         if set(item) - {"type", "content"}:
@@ -85,8 +86,12 @@ def parse_list(block: dict[str, Any], *, ordered: bool) -> list[tuple[RichTextRu
         paragraphs = item.get("content")
         if not isinstance(paragraphs, list) or len(paragraphs) != 1:
             raise RichTextError("Rich text list items require exactly one paragraph")
-        prefix = f"{index}. " if ordered else "• "
-        lines.append(parse_paragraph(paragraphs[0], prefix=prefix))
+        prefix = f"{current_number}. " if ordered else "• "
+        parsed = parse_paragraph(paragraphs[0], prefix=prefix)
+        if not parsed:
+            continue
+        lines.append(parsed)
+        current_number += 1
     return lines
 
 
@@ -122,8 +127,8 @@ def parse_paragraph(block: dict[str, Any], *, prefix: str) -> tuple[RichTextRun,
             raise RichTextError("Rich text text nodes require a string value")
         bold, italic = parse_marks(node.get("marks", []))
         runs.append(RichTextRun(text=text, bold=bold, italic=italic))
-    if not runs:
-        return (RichTextRun(prefix),) if prefix else tuple()
+    if not runs or not "".join(run.text for run in runs).strip():
+        return tuple()
     if prefix:
         first = runs[0]
         runs[0] = RichTextRun(text=prefix + first.text, bold=first.bold, italic=first.italic)
