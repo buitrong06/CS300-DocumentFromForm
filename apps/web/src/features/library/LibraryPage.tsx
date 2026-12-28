@@ -34,7 +34,7 @@ export function LibraryPage() {
   const [importingPersonalDoc, setImportingPersonalDoc] = useState(false);
   const [templateSort, setTemplateSort] = useState(DEFAULT_SORT);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("published");
 
   useEffect(() => {
     let active = true;
@@ -305,14 +305,6 @@ export function LibraryPage() {
         <div className="lib-status-pills" role="group" aria-label="Lọc trạng thái mẫu biểu">
           <button
             type="button"
-            className={statusFilter === "all" ? "lib-status-pill active" : "lib-status-pill"}
-            aria-pressed={statusFilter === "all"}
-            onClick={() => setStatusFilter("all")}
-          >
-            Tất cả ({searchedTemplates?.length ?? 0})
-          </button>
-          <button
-            type="button"
             className={statusFilter === "published" ? "lib-status-pill active" : "lib-status-pill"}
             aria-pressed={statusFilter === "published"}
             onClick={() => setStatusFilter("published")}
@@ -326,6 +318,14 @@ export function LibraryPage() {
             onClick={() => setStatusFilter("draft")}
           >
             Đang cấu hình ({draftCount})
+          </button>
+          <button
+            type="button"
+            className={statusFilter === "all" ? "lib-status-pill active" : "lib-status-pill"}
+            aria-pressed={statusFilter === "all"}
+            onClick={() => setStatusFilter("all")}
+          >
+            Tất cả ({searchedTemplates?.length ?? 0})
           </button>
         </div>
         {!templates && <SkeletonList rows={4} label="Đang tải…" />}

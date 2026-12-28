@@ -1,5 +1,6 @@
 import {
   Toast,
+  ToastBody,
   Toaster,
   ToastTitle,
   useId,
@@ -19,8 +20,9 @@ export function AppToastProvider({ children }: { children: ReactNode }) {
   const { dispatchToast, dismissToast } = useToastController(toasterId);
 
   const showToast = useCallback(
-    (title: string, _body?: string, intent: ToastIntent = "info") => {
+    (title: string, body?: string, intent: ToastIntent = "info") => {
       const toastId = `${toasterId}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const detail = body?.trim();
       dispatchToast(
         <Toast>
           <ToastTitle
@@ -31,17 +33,20 @@ export function AppToastProvider({ children }: { children: ReactNode }) {
                 </span>
               ) : undefined
             }
+            action={
+              <button
+                type="button"
+                className="app-toast-dismiss"
+                aria-label="Đóng thông báo"
+                onClick={() => dismissToast(toastId)}
+              >
+                <Dismiss16Regular aria-hidden="true" />
+              </button>
+            }
           >
             <span className="app-toast-title-text">{title}</span>
           </ToastTitle>
-          <button
-            type="button"
-            className="app-toast-dismiss"
-            aria-label="Đóng thông báo"
-            onClick={() => dismissToast(toastId)}
-          >
-            <Dismiss16Regular aria-hidden="true" />
-          </button>
+          {detail ? <ToastBody className="app-toast-body">{detail}</ToastBody> : null}
         </Toast>,
         { toastId, intent, timeout: TOAST_TIMEOUT_MS },
       );

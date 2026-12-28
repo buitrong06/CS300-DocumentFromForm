@@ -202,6 +202,8 @@ test.describe("UC-A02 Tạo Mẫu biểu", () => {
     await page.getByLabel("Nhãn Field").fill("Tên công ty đầy đủ");
     await button(page, "← Lưu và quay lại thư viện").click();
 
+    await expect(libraryEntry(page, "Mẫu biểu", "A02 Làm dở.docx")).toHaveCount(0);
+    await page.getByRole("button", { name: /^Đang cấu hình/ }).click();
     const entry = libraryEntry(page, "Mẫu biểu", "A02 Làm dở.docx");
     await expect(entry).toContainText("Đang cấu hình");
     await entry.getByRole("link", { name: "A02 Làm dở.docx" }).click();

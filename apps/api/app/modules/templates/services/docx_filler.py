@@ -58,7 +58,9 @@ SAFE_XML_PARSER = etree.XMLParser(resolve_entities=False, no_network=True)
 ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 PURE_DOTTED_PARAGRAPH_RE = re.compile(r"[\s.…·]{8,}")
 BULLETED_DOTTED_PARAGRAPH_RE = re.compile(r"^(\s*)([-+•–—])(\s*)(?:[.…·]\s*){3,}\s*$")
-EXISTING_ITEM_PREFIX_RE = re.compile(r"^(?:[-+•–—]\s|\d+[.)]\s)")
+EXISTING_ITEM_PREFIX_RE = re.compile(
+    r"^(?:[-+•–—]\s|\d+(?:\.\d+)+[.)]?\s|\d+[.)]\s|[IVXLCDM]+\.\s|[a-zA-ZđĐ][.)]\s)"
+)
 TRAILING_CURRENCY_RE = re.compile(
     r"^\s*(?:vn[dđ]|đồng|đ\b|usd|eur|\$|€)", flags=re.IGNORECASE
 )
@@ -294,10 +296,15 @@ class DocxFiller:
                 )
                 dotted_anchors.append((last_paragraph, BULLETED_DOTTED_PARAGRAPH_RE))
                 continue
-            if block_id in multiline_dotted_blocks and PURE_DOTTED_PARAGRAPH_RE.fullmatch(
-                original_text
+            if (
+                block_id in multiline_dotted_blocks
+                and len(spans) == 1
+                and PURE_DOTTED_PARAGRAPH_RE.fullmatch(original_text)
             ):
-                dotted_anchors.append((paragraph, PURE_DOTTED_PARAGRAPH_RE))
+                rich_doc = validate_rich_text(raw_long_text_by_block[block_id])
+                last_paragraph = self._fill_multiline_paragraph(paragraph, rich_doc)
+                dotted_anchors.append((last_paragraph, PURE_DOTTED_PARAGRAPH_RE))
+                continue
             self._apply_replacements(paragraph, spans)
 
         for paragraph, pattern in dotted_anchors:
@@ -873,6 +880,51 @@ class DocxFiller:
                     parent.insert(insert_pos, target)
                     insert_pos += 1
             for item in normalized_runs:
+                if not item.text:
+                    continue
+                run = self._styled_text_run(template_run, item)
+                text = etree.SubElement(run, f"{{{W}}}t")
+                self._set_text(text, item.text)
+                target.append(run)
+            last_paragraph = target
+        return last_paragraph
+
+    def _fill_multiline_paragraph(
+        self,
+        paragraph: etree._Element,
+        document: RichTextDocument,
+    ) -> etree._Element:
+        """Expand pure dotted long_text lines into sibling paragraphs preserving w:pPr."""
+        template_ppr = paragraph.find("w:pPr", NS)
+        first_run = paragraph.find("w:r", NS)
+        template_run = (
+            deepcopy(first_run) if first_run is not None else etree.Element(f"{{{W}}}r")
+        )
+        non_empty_lines = [
+            line for line in document.lines if "".join(run.text for run in line).strip()
+        ]
+
+        for child in list(paragraph):
+            if child.tag != f"{{{W}}}pPr":
+                paragraph.remove(child)
+        if not non_empty_lines:
+            return paragraph
+
+        parent = paragraph.getparent()
+        insert_pos = parent.index(paragraph) + 1 if parent is not None else 0
+        last_paragraph = paragraph
+
+        for line_index, line in enumerate(non_empty_lines):
+            if line_index == 0:
+                target = paragraph
+            else:
+                target = etree.Element(f"{{{W}}}p")
+                if template_ppr is not None:
+                    target.append(deepcopy(template_ppr))
+                if parent is not None:
+                    parent.insert(insert_pos, target)
+                    insert_pos += 1
+            for item in line:
                 if not item.text:
                     continue
                 run = self._styled_text_run(template_run, item)

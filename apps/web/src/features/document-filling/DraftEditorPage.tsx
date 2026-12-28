@@ -234,11 +234,22 @@ export function DraftEditorPage() {
       location.state && typeof location.state === "object"
         ? (location.state as Record<string, unknown>)
         : {};
-    navigate(".", {
-      replace: true,
-      state: { ...currentState, navSection: "tasks" },
-    });
-  }, [backState?.navSection, editor?.assignment_context, location.state, navigate]);
+    navigate(
+      { pathname: location.pathname, search: location.search, hash: location.hash },
+      {
+        replace: true,
+        state: { ...currentState, navSection: "tasks" },
+      },
+    );
+  }, [
+    backState?.navSection,
+    editor?.assignment_context,
+    location.hash,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+  ]);
 
   useEffect(() => {
     if (!editor || !dirtyRef.current || saveState === "error" || saveState === "conflict") return;
@@ -251,6 +262,16 @@ export function DraftEditorPage() {
     if (saveState !== "error" || retryDelay === null) return;
     const timer = window.setTimeout(() => void saveCurrent(), retryDelay);
     return () => window.clearTimeout(timer);
+  }, [retryDelay, saveCurrent, saveState]);
+
+  // ISS-025: retry pending transient autosave immediately when the browser comes back online.
+  useEffect(() => {
+    if (saveState !== "error" || retryDelay === null) return;
+    const handleOnline = () => {
+      if (dirtyRef.current) void saveCurrent();
+    };
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
   }, [retryDelay, saveCurrent, saveState]);
 
   useEffect(() => {
@@ -273,8 +294,12 @@ export function DraftEditorPage() {
   const focusDraftField = useCallback((fieldKey: string) => {
     const targetField = editorRef.current?.fields.find((item) => item.field_key === fieldKey);
     setActiveFieldKey(fieldKey);
+    const escapedKey =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(fieldKey)
+        : fieldKey.replace(/["\\]/g, "\\$&");
     const wrapper = document.querySelector<HTMLElement>(
-      `[data-field-key="${CSS.escape(fieldKey)}"]`,
+      `[data-field-key="${escapedKey}"]`,
     );
     wrapper?.scrollIntoView({ behavior: "smooth", block: "center" });
     if (targetField) {
