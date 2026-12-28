@@ -58,9 +58,9 @@ SAFE_XML_PARSER = etree.XMLParser(resolve_entities=False, no_network=True)
 ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 PURE_DOTTED_PARAGRAPH_RE = re.compile(r"[\s.…·]{8,}")
 BULLETED_DOTTED_PARAGRAPH_RE = re.compile(r"^(\s*)([-+•–—])(\s*)(?:[.…·]\s*){3,}\s*$")
-EXISTING_ITEM_PREFIX_RE = re.compile(
-    r"^(?:[-+•–—]\s|\d+(?:\.\d+)+[.)]?\s|\d+[.)]\s|[IVXLCDM]+\.\s|[a-zA-ZđĐ][.)]\s)"
-)
+EXISTING_ITEM_PREFIX_RE = re.compile(r"^(?:[-+•–—]\s|\d+[.)]\s)")
+LIST_LINE_RE = re.compile(r"^(?:•\s|\d+\.\s)")
+SUB_HEADING_RE = re.compile(r"^\d+(?:\.\d+)+\.?\s")
 TRAILING_CURRENCY_RE = re.compile(
     r"^\s*(?:vn[dđ]|đồng|đ\b|usd|eur|\$|€)", flags=re.IGNORECASE
 )
@@ -296,15 +296,18 @@ class DocxFiller:
                 )
                 dotted_anchors.append((last_paragraph, BULLETED_DOTTED_PARAGRAPH_RE))
                 continue
-            if (
-                block_id in multiline_dotted_blocks
-                and len(spans) == 1
-                and PURE_DOTTED_PARAGRAPH_RE.fullmatch(original_text)
+            if block_id in multiline_dotted_blocks and PURE_DOTTED_PARAGRAPH_RE.fullmatch(
+                original_text
             ):
-                rich_doc = validate_rich_text(raw_long_text_by_block[block_id])
-                last_paragraph = self._fill_multiline_paragraph(paragraph, rich_doc)
-                dotted_anchors.append((last_paragraph, PURE_DOTTED_PARAGRAPH_RE))
-                continue
+                list_doc = self._list_document(raw_long_text_by_block[block_id])
+                if list_doc is not None and len(spans) == 1:
+                    self._indent_like_previous(paragraph)
+                    last_paragraph = self._fill_bulleted_list_paragraph(
+                        paragraph, list_doc, leading_ws="", bullet_prefix="- "
+                    )
+                    dotted_anchors.append((last_paragraph, PURE_DOTTED_PARAGRAPH_RE))
+                    continue
+                dotted_anchors.append((paragraph, PURE_DOTTED_PARAGRAPH_RE))
             self._apply_replacements(paragraph, spans)
 
         for paragraph, pattern in dotted_anchors:
@@ -866,9 +869,18 @@ class DocxFiller:
         insert_pos = parent.index(paragraph) + 1 if parent is not None else 0
         last_paragraph = paragraph
 
+        # Next to a list, a plain line is a sub-heading or note and keeps no dash.
+        has_list = any(
+            LIST_LINE_RE.match("".join(run.text for run in line)) for line in non_empty_lines
+        )
+
         for line_index, line in enumerate(non_empty_lines):
+            text_value = "".join(run.text for run in line)
+            plain = not LIST_LINE_RE.match(text_value) and (
+                has_list or SUB_HEADING_RE.match(text_value) is not None
+            )
             normalized_runs = self._normalize_bullet_line(
-                line, leading_ws=leading_ws, bullet_prefix=bullet_prefix
+                line, leading_ws=leading_ws, bullet_prefix="" if plain else bullet_prefix
             )
             if line_index == 0:
                 target = paragraph
@@ -889,50 +901,36 @@ class DocxFiller:
             last_paragraph = target
         return last_paragraph
 
-    def _fill_multiline_paragraph(
-        self,
-        paragraph: etree._Element,
-        document: RichTextDocument,
-    ) -> etree._Element:
-        """Expand pure dotted long_text lines into sibling paragraphs preserving w:pPr."""
-        template_ppr = paragraph.find("w:pPr", NS)
-        first_run = paragraph.find("w:r", NS)
-        template_run = (
-            deepcopy(first_run) if first_run is not None else etree.Element(f"{{{W}}}r")
-        )
-        non_empty_lines = [
-            line for line in document.lines if "".join(run.text for run in line).strip()
-        ]
+    def _list_document(self, raw: str) -> RichTextDocument | None:
+        """The rich text of a long_text value, only when it contains a list."""
+        if not raw.lstrip().startswith(("{", "[")):
+            return None
+        document = validate_rich_text(raw)
+        for line in document.lines:
+            if LIST_LINE_RE.match("".join(run.text for run in line)):
+                return document
+        return None
 
-        for child in list(paragraph):
-            if child.tag != f"{{{W}}}pPr":
-                paragraph.remove(child)
-        if not non_empty_lines:
-            return paragraph
-
-        parent = paragraph.getparent()
-        insert_pos = parent.index(paragraph) + 1 if parent is not None else 0
-        last_paragraph = paragraph
-
-        for line_index, line in enumerate(non_empty_lines):
-            if line_index == 0:
-                target = paragraph
-            else:
-                target = etree.Element(f"{{{W}}}p")
-                if template_ppr is not None:
-                    target.append(deepcopy(template_ppr))
-                if parent is not None:
-                    parent.insert(insert_pos, target)
-                    insert_pos += 1
-            for item in line:
-                if not item.text:
-                    continue
-                run = self._styled_text_run(template_run, item)
-                text = etree.SubElement(run, f"{{{W}}}t")
-                self._set_text(text, item.text)
-                target.append(run)
-            last_paragraph = target
-        return last_paragraph
+    def _indent_like_previous(self, paragraph: etree._Element) -> None:
+        """Give an unindented blank line the first-line indent of the text above it."""
+        if paragraph.find("w:pPr/w:ind", NS) is not None:
+            return
+        for sibling in paragraph.itersiblings(f"{{{W}}}p", preceding=True):
+            if not self._plain_paragraph_text(sibling).strip():
+                continue
+            indent = sibling.find("w:pPr/w:ind", NS)
+            if indent is None or indent.get(f"{{{W}}}firstLine") is None:
+                return
+            properties = paragraph.find("w:pPr", NS)
+            if properties is None:
+                properties = etree.Element(f"{{{W}}}pPr")
+                paragraph.insert(0, properties)
+            position = next(
+                (i for i, child in enumerate(properties) if child.tag in IND_SUCCESSORS),
+                len(properties),
+            )
+            properties.insert(position, deepcopy(indent))
+            return
 
     def _normalize_bullet_line(
         self,

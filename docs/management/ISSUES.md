@@ -1,4 +1,4 @@
-    # Issues & Conflicts Log
+# Issues & Conflicts Log
 
 Track blocking ambiguities, spec disagreements, and technical debt discovered while exploring or implementing slices.
 

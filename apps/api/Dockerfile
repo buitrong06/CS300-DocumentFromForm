@@ -16,7 +16,7 @@ WORKDIR /app
 # 4. Dependency layer (cached until pyproject.toml changes)
 COPY pyproject.toml ./
 RUN mkdir -p app \
-    && pip install --no-cache-dir . \
+    && pip install --no-cache-dir ".[llm]" \
     && rm -rf app
 
 # 5. Application source & Alembic migrations (changes frequently, placed after pip install)
