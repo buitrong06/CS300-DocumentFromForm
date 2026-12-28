@@ -177,3 +177,15 @@ def test_uppercase_and_ends_format_rules() -> None:
     assert len(ends) == 1
     assert ends[0].original_text == "í"
     assert ends[0].suggested_text == "í."
+
+
+def test_a_year_before_a_word_starting_with_dong_is_not_money() -> None:
+    for text in (
+        "Trong năm 2026 đồng thời triển khai hai dự án",
+        "Kế hoạch 2026 đồng hành cùng sinh viên",
+        "Năm 2026 đồng chí Bí thư phụ trách",
+    ):
+        assert _run(text) == []
+    assert [s.suggested_text for s in _run("Kinh phí 1500000 đồng cho chương trình")] == [
+        "1.500.000 đồng"
+    ]

@@ -34,6 +34,8 @@ _MONEY_PROSE_RE = re.compile(
     r"(\d{4,15}|\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+)"
     r"\s*(đồng|VNĐ|VND|vnđ|vnd|đ)"
     rf"(?![{_WORD_VN}])"
+    # "năm 2026 đồng thời/đồng hành/đồng chí": "đồng" starts another word here.
+    r"(?!\s+(?:thời|hành|chí|bộ|loạt|nghiệp|tình|ý|lòng|đội|bào|đều|nhất|chủ|phục)\b)"
 )
 
 _SO_PREFIX_RE = re.compile(r"^\s*Số\s*:\s*", re.IGNORECASE)
