@@ -194,4 +194,46 @@ describe("corrections splice engine", () => {
     expect(staled[0].status).toBe("stale");
     expect(staled[1].status).toBe("pending");
   });
+
+  it("applies suggestions that come after an emoji, for plain and rich text", () => {
+    // The server counts characters; JavaScript counts an emoji as two.
+    const first = makeSuggestion({
+      id: "s1",
+      original_text: "đề nghi",
+      suggested_text: "đề nghị",
+      start_offset: 2,
+      end_offset: 9,
+    });
+    const second = makeSuggestion({
+      id: "s2",
+      original_text: "đảm bão 🎯",
+      suggested_text: "đảm bảo",
+      start_offset: 10,
+      end_offset: 19,
+    });
+    const third = makeSuggestion({
+      id: "s3",
+      original_text: "gữi",
+      suggested_text: "gửi",
+      start_offset: 20,
+      end_offset: 23,
+    });
+    const text = "🎉 đề nghi đảm bão 🎯 gữi";
+    const rich = JSON.stringify({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+    });
+
+    for (const [type, start] of [["short_text", text], ["long_text", rich]] as const) {
+      let items = toTrackedSuggestionItems([first, second, third]);
+      let value: string = start;
+      for (const id of ["s1", "s2", "s3"]) {
+        const next = applySuggestionToValue(type, value, items.find((item) => item.id === id)!);
+        expect(next).not.toBeNull();
+        value = next!;
+        items = rebaseFieldSuggestions(items, id);
+      }
+      expect(extractEditableText(type, value)).toBe("🎉 đề nghị đảm bảo gửi");
+    }
+  });
 });

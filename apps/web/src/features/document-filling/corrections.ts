@@ -84,6 +84,16 @@ export function extractEditableText(fieldType: DraftFieldType, value: string): s
     .join("\n");
 }
 
+/** Length as the server counts it: one per character, where JavaScript counts an emoji as two. */
+function characterCount(text: string): number {
+  return Array.from(text).length;
+}
+
+/** Turn a server character offset into a JavaScript string index. */
+function toStringIndex(text: string, offset: number): number {
+  return Array.from(text).slice(0, offset).join("").length;
+}
+
 /**
  * Apply one tracked-change suggestion character-by-character.
  * Returns `null` if the live text at `[start_offset, end_offset)` no longer matches `original_text`.
@@ -96,12 +106,14 @@ export function applySuggestionToValue(
     "start_offset" | "end_offset" | "original_text" | "suggested_text"
   >,
 ): string | null {
-  const { start_offset: start, end_offset: end, original_text: original, suggested_text: replacement } =
+  const { start_offset, end_offset, original_text: original, suggested_text: replacement } =
     suggestion;
-  if (start < 0 || end <= start) return null;
+  if (start_offset < 0 || end_offset <= start_offset) return null;
 
   const editable = extractEditableText(fieldType, currentValue);
-  if (end > editable.length) return null;
+  if (end_offset > characterCount(editable)) return null;
+  const start = toStringIndex(editable, start_offset);
+  const end = toStringIndex(editable, end_offset);
   if (editable.slice(start, end) !== original) return null;
 
   if (fieldType !== "long_text") {
@@ -180,7 +192,7 @@ function spansOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number
 
 /**
  * Mark the accepted suggestion as `"accepted"`, shift subsequent pending offsets in the
- * same field by `suggested_text.length - original_text.length`, and mark overlapping
+ * same field by the change in character count, and mark overlapping
  * pending suggestions in the same field as `"stale"`.
  */
 export function rebaseFieldSuggestions(
@@ -189,7 +201,7 @@ export function rebaseFieldSuggestions(
 ): TrackedSuggestionItem[] {
   const accepted = items.find((item) => item.id === acceptedId);
   if (!accepted) return items;
-  const delta = accepted.suggested_text.length - accepted.original_text.length;
+  const delta = characterCount(accepted.suggested_text) - characterCount(accepted.original_text);
 
   return items.map((item) => {
     if (item.id === acceptedId) {
