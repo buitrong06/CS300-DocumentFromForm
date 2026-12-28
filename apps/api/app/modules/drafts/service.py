@@ -18,8 +18,10 @@ from app.core.models import (
     User,
     WorkspaceMember,
 )
-from app.modules.drafts.rich_text import RichTextError
+from app.modules.drafts.rich_text import RichTextError, extract_editable_text
 from app.modules.drafts.schemas import (
+    CorrectionSuggestionsRequest,
+    CorrectionSuggestionsView,
     DraftEditorView,
     DraftSavePayload,
     DraftSummary,
@@ -28,7 +30,12 @@ from app.modules.drafts.schemas import (
     SemanticCheckRequest,
     SemanticCheckView,
 )
-from app.modules.llm.schemas import SEMANTIC_CHECK_RESULT_VERSION, SemanticCriterionTask
+from app.modules.llm.proofread_service import ProofreadingService
+from app.modules.llm.schemas import (
+    SEMANTIC_CHECK_RESULT_VERSION,
+    ProofreadFieldTask,
+    SemanticCriterionTask,
+)
 from app.modules.llm.service import SemanticVerificationService
 from app.modules.tasks.scope import TaskFieldScopeSet, resolve_task_field_scope
 from app.modules.templates.lifecycle import (
@@ -290,6 +297,7 @@ def editor_view(
             updated_at=draft.updated_at,
         ),
         template_name=template.name,
+        checklist_approved=template.checklist_approved,
         fields=[
             TemplateFieldView.model_validate(template_field_view(field))
             for field in visible_fields
@@ -643,5 +651,134 @@ def run_draft_semantic_check(
         findings=safe_findings,
         diagnostics=list(result.diagnostics),
         cached=False,
+        is_stale=is_stale,
+    )
+
+
+_PROOFREAD_FIELD_TYPES = frozenset({"short_text", "long_text"})
+
+
+def _has_non_empty_theo_de_nghi(
+    fields: list[TemplateField], field_values: dict[str, Any]
+) -> bool:
+    for other in fields:
+        if other.field_key != "theo_de_nghi":
+            continue
+        try:
+            return bool(visible_text(other.field_type, field_values.get("theo_de_nghi")).strip())
+        except RichTextError:
+            return False
+    return False
+
+
+def build_proofread_tasks(
+    fields: list[TemplateField],
+    field_values: dict[str, Any],
+    *,
+    field_keys: set[str] | None = None,
+) -> list[ProofreadFieldTask]:
+    """Build ProofreadFieldTask items from editable text Draft fields."""
+    has_theo_de_nghi = _has_non_empty_theo_de_nghi(fields, field_values)
+    tasks: list[ProofreadFieldTask] = []
+    for field in fields:
+        if field.field_type not in _PROOFREAD_FIELD_TYPES:
+            continue
+        if field_keys is not None and field.field_key not in field_keys:
+            continue
+        raw_value = field_values.get(field.field_key)
+        try:
+            editable_text = extract_editable_text(field.field_type, raw_value)
+        except RichTextError:
+            continue
+        if not editable_text.strip():
+            continue
+        format_rules: list[str] = []
+        for rule in field.automatic_rules:
+            if not isinstance(rule, dict) or rule.get("rule_type") != "format":
+                continue
+            rule_val = rule.get("value")
+            if not isinstance(rule_val, str) or not rule_val.strip():
+                continue
+            resolved = (
+                "can_cu:semicolon_end"
+                if field.field_key == "can_cu" and has_theo_de_nghi and rule_val == "can_cu"
+                else rule_val.strip()
+            )
+            format_rules.append(resolved)
+        tasks.append(
+            ProofreadFieldTask(
+                field_key=field.field_key,
+                label=field.label,
+                field_type=field.field_type,
+                value=editable_text,
+                format_rules=format_rules,
+            )
+        )
+    return tasks
+
+
+def run_draft_correction_suggestions(
+    db: Session,
+    owner_id: int,
+    draft_id: int,
+    payload: CorrectionSuggestionsRequest,
+    proofreading_service: ProofreadingService,
+) -> CorrectionSuggestionsView | None:
+    """Run UC-A08 minor-fix proofreading outside DB transactions without mutating the Draft."""
+    requested_keys = (
+        {key.strip() for key in payload.field_keys if key.strip()}
+        if payload.field_keys is not None
+        else None
+    )
+
+    # Short DB tx #1: verify authorization, resolve editable scope, and extract text.
+    with db.begin():
+        accessible = resolve_accessible_draft(db, owner_id, draft_id)
+        if accessible is None:
+            return None
+        draft = accessible.draft
+        template = accessible.template
+        scope = accessible.scope
+        all_fields = fields_for_template(db, template.id)
+        editable_fields = (
+            [field for field in all_fields if field.id in scope.editable_field_ids]
+            if scope is not None and scope.is_scoped
+            else all_fields
+        )
+        editable_keys = {field.field_key for field in editable_fields}
+        expected_version = draft.version
+        tasks = build_proofread_tasks(
+            editable_fields,
+            draft.field_values,
+            field_keys=requested_keys,
+        )
+
+    # Outside DB transaction: run deterministic rules + optional guarded LLM proofreader.
+    result = proofreading_service.proofread(tasks)
+    checked_at = datetime.now(UTC)
+    safe_suggestions = [
+        suggestion
+        for suggestion in result.suggestions
+        if suggestion.field_key in editable_keys
+    ]
+
+    # Short read-only DB tx #2: detect concurrent Draft edits without mutating the row.
+    with db.begin():
+        fresh_version = db.scalar(
+            select(DocumentDraft.version)
+            .where(DocumentDraft.id == draft_id, DocumentDraft.deleted_at.is_(None))
+            .execution_options(populate_existing=True)
+        )
+        is_stale = fresh_version is None or fresh_version != expected_version
+
+    return CorrectionSuggestionsView(
+        draft_version=expected_version,
+        provider=result.provider,
+        model=result.model,
+        guard_provider=result.guard_provider,
+        prompt_version=result.prompt_version,
+        checked_at=checked_at,
+        suggestions=safe_suggestions,
+        diagnostics=list(result.diagnostics),
         is_stale=is_stale,
     )

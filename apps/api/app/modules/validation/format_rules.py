@@ -14,6 +14,13 @@ NUMBER_PART = r"(?:0[1-9]|[1-9]\d+|…|\.{3})"
 CODE_PART = r"[^\s/]+"
 
 
+def is_supported_format_rule(rule: object) -> bool:
+    if not isinstance(rule, str) or not rule.strip():
+        return False
+    kind, _, _ = rule.partition(":")
+    return kind in _CHECKERS
+
+
 def format_failure(label: str, value: str, rule: object) -> str | None:
     if not isinstance(rule, str):
         return None

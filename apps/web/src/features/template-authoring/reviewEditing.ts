@@ -152,6 +152,10 @@ function applicableRules(candidate: FieldCandidate): FieldRules {
     if (value !== null && value !== undefined) rules[key] = value;
   }
   if (candidate.type === "money") rules.currency = candidate.rules.currency;
+  if (candidate.type === "date") {
+    if (candidate.rules.min_date) rules.min_date = candidate.rules.min_date;
+    if (candidate.rules.max_date) rules.max_date = candidate.rules.max_date;
+  }
   // Preset format rules (Decree 30 conventions) are not editable here but must survive a save.
   if (candidate.rules.format) rules.format = candidate.rules.format;
   return rules;

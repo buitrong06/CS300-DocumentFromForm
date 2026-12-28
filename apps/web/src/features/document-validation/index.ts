@@ -1,1 +1,8 @@
-export type { CorrectionSuggestion, RuleFinding } from "./model";
+export type {
+  CorrectionCategory,
+  CorrectionSource,
+  CorrectionSuggestion,
+  CorrectionSuggestionsResult,
+  RuleFinding,
+  SensitiveEntityReason,
+} from "./model";

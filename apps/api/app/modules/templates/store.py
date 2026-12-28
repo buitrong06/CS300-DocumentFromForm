@@ -63,6 +63,7 @@ class FormGenerationStore:
         preset_composition: Mapping[str, object] | None = None,
         version: int = 1,
         is_one_off: bool = False,
+        checklist_approved: bool = False,
     ) -> FormGeneration:
         """Persist a draft Template plus its source DOCX and candidate state."""
         storage_key = f"template-sources/{uuid4()}.docx"
@@ -91,6 +92,7 @@ class FormGenerationStore:
                     source_artifact_id=artifact.id,
                     org_constants=dict(org_constants or {}),
                     preset_composition=dict(preset_composition) if preset_composition else None,
+                    checklist_approved=checklist_approved,
                     is_one_off=is_one_off,
                     created_at=generation.created_at,
                 )

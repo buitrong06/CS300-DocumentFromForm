@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.modules.auth.dependencies import CurrentUserId
 from app.modules.drafts.schemas import (
+    CorrectionSuggestionsRequest,
+    CorrectionSuggestionsView,
     CreateDraftRequest,
     DraftEditorView,
     DraftSavePayload,
@@ -23,11 +25,12 @@ from app.modules.drafts.service import (
     get_editor_view,
     list_personal_drafts,
     rename_personal_draft,
+    run_draft_correction_suggestions,
     run_draft_semantic_check,
     save_draft,
     soft_delete_personal_draft,
 )
-from app.modules.llm.dependencies import SemanticServiceDep
+from app.modules.llm.dependencies import ProofreadingServiceDep, SemanticServiceDep
 
 router = APIRouter(prefix="/api", tags=["drafts"])
 
@@ -136,6 +139,29 @@ def run_semantic_check(
         draft_id,
         payload or SemanticCheckRequest(),
         semantic_service,
+    )
+    if result is None:
+        raise HTTPException(status_code=404, detail="Draft not found")
+    return result
+
+
+@router.post(
+    "/drafts/{draft_id}/correction-suggestions",
+    response_model=CorrectionSuggestionsView,
+)
+def run_correction_suggestions(
+    draft_id: int,
+    owner_id: CurrentUserId,
+    db: Database,
+    proofreading_service: ProofreadingServiceDep,
+    payload: CorrectionSuggestionsRequest | None = None,
+) -> CorrectionSuggestionsView:
+    result = run_draft_correction_suggestions(
+        db,
+        owner_id,
+        draft_id,
+        payload or CorrectionSuggestionsRequest(),
+        proofreading_service,
     )
     if result is None:
         raise HTTPException(status_code=404, detail="Draft not found")

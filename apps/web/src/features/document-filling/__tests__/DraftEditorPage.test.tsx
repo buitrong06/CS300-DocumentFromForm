@@ -20,6 +20,7 @@ vi.mock("../api", () => ({
   saveDraft: vi.fn(),
   exportDraft: vi.fn(),
   runSemanticCheck: vi.fn(),
+  requestCorrectionSuggestions: vi.fn(),
 }));
 
 vi.mock("../../submissions/api", () => ({ createSubmission: vi.fn() }));
@@ -1009,5 +1010,15 @@ describe("DraftEditorPage saving", () => {
 
     expect(screen.getByText("Xuất DOCX thất bại")).toBeTruthy();
     expect(button("Tải DOCX bản cuối").disabled).toBe(false);
+  });
+
+  it("informs the filler when the template has no approved checklist (UC-A07 A2)", async () => {
+    const editor = editorAt(1, "Gốc");
+    editor.checklist_approved = false;
+    vi.mocked(getDraft).mockResolvedValue(editor);
+
+    await openEditor();
+
+    expect(screen.getByText(/Chưa duyệt Checklist — chỉ kiểm tra bắt buộc/)).toBeTruthy();
   });
 });

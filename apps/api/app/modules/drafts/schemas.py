@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.contracts.validation import ValidationFinding, ValidationResult
 from app.contracts.workspace_workflow import AssignmentEditorContext
+from app.modules.llm.schemas import CorrectionSuggestion
 from app.modules.templates.lifecycle import TemplateFieldView
 
 
@@ -84,11 +85,32 @@ class SemanticCheckView(BaseModel):
     is_stale: bool = False
 
 
+class CorrectionSuggestionsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    field_keys: list[str] | None = None
+
+
+class CorrectionSuggestionsView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    draft_version: int = Field(ge=1)
+    provider: str
+    model: str
+    guard_provider: str
+    prompt_version: str
+    checked_at: datetime
+    suggestions: list[CorrectionSuggestion] = Field(default_factory=list)
+    diagnostics: list[str] = Field(default_factory=list)
+    is_stale: bool = False
+
+
 class DraftEditorView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     draft: DraftView
     template_name: str
+    checklist_approved: bool = False
     fields: list[TemplateFieldView]
     validation: ValidationResult
     required_complete: int

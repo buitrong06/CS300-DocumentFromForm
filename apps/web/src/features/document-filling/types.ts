@@ -1,4 +1,25 @@
 import type { AssignmentEditorContext } from "../../shared/api/contracts";
+import type {
+  CorrectionCategory,
+  CorrectionSource,
+  CorrectionSuggestion,
+  CorrectionSuggestionsResult,
+  SensitiveEntityReason,
+} from "../document-validation";
+
+export type {
+  CorrectionCategory,
+  CorrectionSource,
+  CorrectionSuggestion,
+  CorrectionSuggestionsResult,
+  SensitiveEntityReason,
+};
+
+export type CorrectionSuggestionStatus = "pending" | "accepted" | "rejected" | "stale";
+
+export interface TrackedSuggestionItem extends CorrectionSuggestion {
+  status: CorrectionSuggestionStatus;
+}
 
 export type DraftFieldType =
   | "short_text"
@@ -77,6 +98,7 @@ export interface SemanticCheckResult {
 export interface DraftEditor {
   draft: DraftState;
   template_name: string;
+  checklist_approved?: boolean;
   fields: DraftField[];
   validation: ValidationResult;
   required_complete: number;

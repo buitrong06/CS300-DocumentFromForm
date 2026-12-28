@@ -14,6 +14,15 @@ from app.modules.demo.task_mock_data import templates_payload
 from app.modules.drafts.schemas import CreateDraftRequest, DraftEditorView
 from app.modules.drafts.service import get_editor_view
 from app.modules.templates.bindings import BindingError
+from app.modules.templates.checklist import (
+    ApproveChecklistRequest,
+    ChecklistStateError,
+    ChecklistValidationError,
+    TemplateChecklistView,
+    get_template_checklist,
+    propose_template_checklist,
+    save_template_checklist,
+)
 from app.modules.templates.lifecycle import (
     ContentCheckView,
     CreatePresetTemplateRequest,
@@ -255,6 +264,53 @@ def update_template_field_review(
     if saved is None:
         raise HTTPException(status_code=404, detail="Template not found")
     return _with_compliance(db, settings, saved)
+
+
+@router.get("/{template_id}/checklist", response_model=TemplateChecklistView)
+def get_checklist_route(
+    template_id: int, owner_id: CurrentUserId, db: Database
+) -> TemplateChecklistView:
+    view = get_template_checklist(db, owner_id, template_id)
+    if view is None:
+        raise HTTPException(status_code=404, detail="Template not found")
+    return view
+
+
+@router.post("/{template_id}/checklist/propose", response_model=TemplateChecklistView)
+def propose_checklist_route(
+    template_id: int, owner_id: CurrentUserId, db: Database
+) -> TemplateChecklistView:
+    try:
+        proposed = propose_template_checklist(db, owner_id, template_id)
+    except ChecklistStateError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    if proposed is None:
+        raise HTTPException(status_code=404, detail="Template not found")
+    return proposed
+
+
+@router.put("/{template_id}/checklist", response_model=TemplateChecklistView)
+def save_checklist_route(
+    template_id: int,
+    request: ApproveChecklistRequest,
+    owner_id: CurrentUserId,
+    db: Database,
+) -> TemplateChecklistView:
+    try:
+        saved = save_template_checklist(db, owner_id, template_id, request)
+    except ChecklistStateError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    except ChecklistValidationError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": str(exc),
+                "issues": [issue.model_dump(mode="json") for issue in exc.issues],
+            },
+        ) from exc
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Template not found")
+    return saved
 
 
 @router.put("/{template_id}/compliance-preset", response_model=TemplateDraftView)
