@@ -9,6 +9,7 @@ import {
   draftFrom,
   myAssignment,
   openAs,
+  publishedFromPreset,
   publishedToTrinh,
   saveDraft,
   workspaceWith,
@@ -226,5 +227,67 @@ test.describe("UC-A08 Gợi ý sửa lỗi (Tracked Changes)", () => {
       subPage.locator(`[data-field-key="${readonlyField.field_key}"] .doc-suggestion-card`),
     ).toHaveCount(0);
     await subPage.context().close();
+  });
+
+  test("UC-A08 thể thức Quyết định: gợi ý sửa căn cứ, thẩm quyền và nơi nhận, nhận hết thì đúng quy cách", async ({
+    browser,
+  }) => {
+    const template = await publishedFromPreset(FILLER, "quyet_dinh", "A08 Quyết định");
+    const draft = await draftFrom(FILLER, template, "A08 Quyết định", {
+      so_ky_hieu: "Số: 5/QĐ-ĐHKHTN",
+      trich_yeu: CLEAN_SUMMARY,
+      tham_quyen_ban_hanh: "hiệu trưởng trường kiểm thử",
+      can_cu: "Căn cứ Luật Giáo dục đại học,\nNghị quyết của Hội đồng trường",
+      noi_dung: "Phê duyệt kế hoạch mua sắm thiết bị.",
+      noi_nhan: "- Như Điều 3\n- Lưu: VT",
+    });
+    const page = await openAs(browser, FILLER, `/app/drafts/${draft.id}`);
+    await requestSuggestions(page);
+    for (const key of ["so_ky_hieu", "tham_quyen_ban_hanh", "can_cu", "noi_nhan"])
+      await expect(page.locator(`[data-field-key="${key}"] .doc-suggestion-card`).first()).toBeVisible();
+
+    const safe = page.getByRole("button", { name: /Nhận tất cả gợi ý an toàn/ });
+    await safe.click();
+    await expect
+      .poll(async () => (await storedDraft(FILLER, draft.id)).field_values)
+      .toMatchObject({
+        tham_quyen_ban_hanh: "HIỆU TRƯỞNG TRƯỜNG KIỂM THỬ",
+        can_cu: "Luật Giáo dục đại học;\nNghị quyết của Hội đồng trường.",
+        noi_nhan: "- Như Điều 3\n- Lưu: VT.", // the line with a number waits for its own confirmation
+      });
+
+    const numbered = page.locator('[data-field-key="noi_nhan"] .doc-suggestion-card.is-sensitive');
+    await button(numbered, "✓ Nhận").click();
+    await button(numbered, "Xác nhận áp dụng").click();
+    await expect
+      .poll(async () => (await storedDraft(FILLER, draft.id)).field_values.noi_nhan)
+      .toBe("- Như Điều 3;\n- Lưu: VT.");
+    await page.context().close();
+  });
+
+  test("UC-A08 thể thức Công văn: gợi ý cho Kính gửi, số ký hiệu và gạch đầu dòng nơi nhận", async ({
+    browser,
+  }) => {
+    const template = await publishedFromPreset(FILLER, "cong_van", "A08 Công văn");
+    const draft = await draftFrom(FILLER, template, "A08 Công văn", {
+      so_ky_hieu: "7/đhkhtn-pđt",
+      trich_yeu_cong_van: CLEAN_SUMMARY,
+      kinh_gui: "Kính gửi: Phòng Đào tạo;",
+      noi_dung: "Đề nghị phối hợp tổ chức hội nghị .",
+      noi_nhan: "• Như trên,\n• Lưu: VT",
+    });
+    const page = await openAs(browser, FILLER, `/app/drafts/${draft.id}`);
+    await requestSuggestions(page);
+    for (const key of ["so_ky_hieu", "kinh_gui", "noi_dung", "noi_nhan"])
+      await expect(page.locator(`[data-field-key="${key}"] .doc-suggestion-card`).first()).toBeVisible();
+
+    await page.getByRole("button", { name: /Nhận tất cả gợi ý an toàn/ }).click();
+    await expect
+      .poll(async () => (await storedDraft(FILLER, draft.id)).field_values)
+      .toMatchObject({
+        noi_dung: "Đề nghị phối hợp tổ chức hội nghị.",
+        noi_nhan: "- Như trên;\n- Lưu: VT.",
+      });
+    await page.context().close();
   });
 });
