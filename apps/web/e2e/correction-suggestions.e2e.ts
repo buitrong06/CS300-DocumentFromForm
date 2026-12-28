@@ -38,7 +38,16 @@ async function openToTrinhDraft(
 const storedDraft = (uid: string, draftId: number) =>
   api<{ draft: Draft }>(uid, `/drafts/${draftId}`).then((res) => res.draft);
 
-const requestSuggestions = (page: Page) => button(page, "Gợi ý sửa lỗi").click();
+// UC-A08 pre-condition: a content check comes before suggestions.
+async function requestSuggestions(page: Page): Promise<void> {
+  const suggest = button(page, "Gợi ý sửa lỗi");
+  await expect(suggest).toBeVisible();
+  if (await suggest.isDisabled()) {
+    await button(page, "Kiểm tra ngữ nghĩa (AI)").click();
+    await expect(suggest).toBeEnabled();
+  }
+  await suggest.click();
+}
 
 test.describe("UC-A08 Gợi ý sửa lỗi (Tracked Changes)", () => {
   test("UC-A08 luồng chính: hiện tracked changes, nhận gợi ý quy tắc và AI rồi tự động lưu", async ({
