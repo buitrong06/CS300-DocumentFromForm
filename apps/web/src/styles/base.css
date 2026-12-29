@@ -9,6 +9,7 @@
   line-height: 1.5;
   color: var(--text-primary);
   background: var(--bg-canvas);
+  scroll-behavior: smooth;
 }
 
 * {

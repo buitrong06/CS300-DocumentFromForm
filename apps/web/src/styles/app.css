@@ -33,7 +33,7 @@
   position: sticky;
   top: 0;
   height: 100dvh;
-  transition: width 120ms ease;
+  transition: width var(--motion-base) var(--ease-out-expo);
 }
 
 .app-sidebar.is-collapsed {
@@ -118,6 +118,7 @@
 }
 
 .app-nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -135,7 +136,24 @@
   text-align: left;
   transition:
     background-color var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard);
+    color var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-out-expo);
+}
+
+.app-nav-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--brand-primary);
+  transform: scaleY(0);
+  opacity: 0;
+  transition:
+    transform var(--motion-base) var(--ease-out-expo),
+    opacity var(--motion-fast) var(--ease-standard);
 }
 
 .app-sidebar.is-collapsed .app-nav-item {
@@ -148,10 +166,19 @@
   color: var(--text-primary);
 }
 
+.app-sidebar:not(.is-collapsed) .app-nav-item:hover:not(.active) {
+  transform: translateX(2px);
+}
+
 .app-nav-item.active {
   background: var(--brand-tint);
   color: var(--brand-primary);
   font-weight: 600;
+}
+
+.app-nav-item.active::before {
+  transform: scaleY(1);
+  opacity: 1;
 }
 
 .app-nav-label {
@@ -232,6 +259,7 @@
   padding: 0 32px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 5%);
   position: sticky;
   top: 0;
   z-index: 20;
@@ -353,20 +381,49 @@
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+  box-shadow: 0 12px 30px rgb(15 23 42 / 14%);
   padding: 14px 16px 12px;
-  animation: app-popover-enter var(--motion-base) var(--ease-standard);
+  transform-origin: top right;
+  animation: app-popover-enter var(--motion-base) var(--ease-out-expo);
 }
 
 @keyframes app-popover-enter {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(-6px) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
+}
+
+@keyframes app-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.fui-Toast {
+  animation: app-toast-enter var(--motion-base) var(--ease-out-expo);
+}
+
+.app-input,
+.app-select,
+.app-textarea {
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard);
+}
+
+.app-shell iframe {
+  animation: app-page-fade var(--motion-enter) var(--ease-out-expo);
 }
 
 .app-notif-header {
@@ -509,7 +566,7 @@
 }
 
 .app-main-enter {
-  animation: app-page-fade var(--motion-base) var(--ease-standard);
+  animation: app-page-fade var(--motion-enter) var(--ease-out-expo);
 }
 
 .app-page-enter {
@@ -518,16 +575,153 @@
   gap: 14px;
   flex: 1;
   min-height: 0;
-  animation: app-page-fade var(--motion-base) var(--ease-standard);
+  animation: app-page-fade var(--motion-enter) var(--ease-out-expo);
 }
 
 @keyframes app-page-fade {
   from {
     opacity: 0;
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
+    transform: translateY(0);
   }
+}
+
+@keyframes app-item-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Smooth entrance on tab panels, auth card, and standalone headers */
+[role="tabpanel"],
+.auth-card,
+.tsk-header-card {
+  animation: app-page-fade var(--motion-enter) var(--ease-out-expo) backwards;
+}
+
+/* Staggered wave reveal across every major grid, card list, and feed */
+.app-metrics-grid > *,
+.app-overview-grid > *,
+.app-row-grid > *,
+.app-task-list > *,
+.workspace-list > li,
+.ai-inbox-list > *,
+.ov-kpi-grid > *,
+.ov-grid > *,
+.ov-list > .ov-row,
+.lib-forms-grid > *,
+.preset-list > *,
+.preset-grid > *,
+.tsk-snapshot-grid > *,
+.auth-brand-list > li {
+  animation: app-item-rise var(--motion-enter) var(--ease-out-expo) backwards;
+}
+
+.app-metrics-grid > *:nth-child(2),
+.app-overview-grid > *:nth-child(2),
+.app-row-grid > *:nth-child(2),
+.app-task-list > *:nth-child(2),
+.workspace-list > li:nth-child(2),
+.ai-inbox-list > *:nth-child(2),
+.ov-kpi-grid > *:nth-child(2),
+.ov-grid > *:nth-child(2),
+.ov-list > .ov-row:nth-child(2),
+.lib-forms-grid > *:nth-child(2),
+.preset-list > *:nth-child(2),
+.preset-grid > *:nth-child(2),
+.tsk-snapshot-grid > *:nth-child(2),
+.auth-brand-list > li:nth-child(2) {
+  animation-delay: 45ms;
+}
+
+.app-metrics-grid > *:nth-child(3),
+.app-row-grid > *:nth-child(3),
+.app-task-list > *:nth-child(3),
+.workspace-list > li:nth-child(3),
+.ai-inbox-list > *:nth-child(3),
+.ov-kpi-grid > *:nth-child(3),
+.ov-list > .ov-row:nth-child(3),
+.lib-forms-grid > *:nth-child(3),
+.preset-list > *:nth-child(3),
+.preset-grid > *:nth-child(3),
+.tsk-snapshot-grid > *:nth-child(3),
+.auth-brand-list > li:nth-child(3) {
+  animation-delay: 90ms;
+}
+
+.app-metrics-grid > *:nth-child(4),
+.app-row-grid > *:nth-child(4),
+.app-task-list > *:nth-child(4),
+.workspace-list > li:nth-child(4),
+.ai-inbox-list > *:nth-child(4),
+.ov-kpi-grid > *:nth-child(4),
+.ov-list > .ov-row:nth-child(4),
+.lib-forms-grid > *:nth-child(4),
+.preset-list > *:nth-child(4),
+.preset-grid > *:nth-child(4),
+.tsk-snapshot-grid > *:nth-child(4) {
+  animation-delay: 135ms;
+}
+
+.app-row-grid > *:nth-child(5),
+.app-task-list > *:nth-child(5),
+.workspace-list > li:nth-child(5),
+.ai-inbox-list > *:nth-child(5),
+.ov-list > .ov-row:nth-child(5),
+.lib-forms-grid > *:nth-child(5),
+.preset-list > *:nth-child(5),
+.preset-grid > *:nth-child(5) {
+  animation-delay: 180ms;
+}
+
+.app-row-grid > *:nth-child(6),
+.app-task-list > *:nth-child(6),
+.workspace-list > li:nth-child(6),
+.ai-inbox-list > *:nth-child(6),
+.ov-list > .ov-row:nth-child(6),
+.lib-forms-grid > *:nth-child(6),
+.preset-list > *:nth-child(6),
+.preset-grid > *:nth-child(6) {
+  animation-delay: 225ms;
+}
+
+.app-row-grid > *:nth-child(n + 7),
+.app-task-list > *:nth-child(n + 7),
+.workspace-list > li:nth-child(n + 7),
+.ai-inbox-list > *:nth-child(n + 7),
+.ov-list > .ov-row:nth-child(n + 7),
+.lib-forms-grid > *:nth-child(n + 7),
+.preset-list > *:nth-child(n + 7),
+.preset-grid > *:nth-child(n + 7) {
+  animation-delay: 260ms;
+}
+
+/* Tactile hover lift on feature cards across Library, Presets, and Tasks */
+.lib-forms-grid-item,
+.preset-spec-card,
+.tsk-card,
+.tsk-my-card {
+  transition:
+    transform var(--motion-base) var(--ease-out-expo),
+    box-shadow var(--motion-base) var(--ease-out-expo),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+.lib-forms-grid-item:hover,
+.preset-spec-card:hover,
+.tsk-card:hover,
+.tsk-my-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+  border-color: var(--brand-border);
 }
 
 .app-page-body.is-wide-grid {
@@ -617,7 +811,12 @@
     background-color var(--motion-fast) var(--ease-standard),
     border-color var(--motion-fast) var(--ease-standard),
     color var(--motion-fast) var(--ease-standard),
-    box-shadow var(--motion-fast) var(--ease-standard);
+    box-shadow var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-out-expo);
+}
+
+.app-btn:active:not(:disabled):not([disabled]) {
+  transform: scale(0.98);
 }
 
 .app-btn-sm {
@@ -845,6 +1044,16 @@
   background: #ffffff;
   border: 1px solid var(--border-default);
   border-radius: 12px;
+  transition:
+    transform var(--motion-base) var(--ease-out-expo),
+    box-shadow var(--motion-base) var(--ease-out-expo),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+.app-task-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+  border-color: var(--brand-border);
 }
 
 .app-task-title {
@@ -1035,6 +1244,16 @@
   border: 1px solid var(--border-default);
   border-radius: 12px;
   padding: 20px;
+  transition:
+    transform var(--motion-base) var(--ease-out-expo),
+    box-shadow var(--motion-base) var(--ease-out-expo),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+.app-metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+  border-color: var(--brand-border);
 }
 
 .app-metric-label {
@@ -1383,6 +1602,16 @@ a.app-row-title:hover {
 
 .workspace-list>li {
   overflow-wrap: anywhere;
+  transition:
+    transform var(--motion-base) var(--ease-out-expo),
+    box-shadow var(--motion-base) var(--ease-out-expo),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+.workspace-list>li:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-card-hover);
+  border-color: var(--brand-border);
 }
 
 .workspace-comment-body {
