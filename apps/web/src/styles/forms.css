@@ -515,9 +515,11 @@
   }
 }
 
-/* Two equal columns that fill the row in both authoring states:
-   State 1 (is-selecting) = field selection + form preview;
-   State 2 (is-configuring) = form preview (left) + field configuration (right). */
+/* Two columns that fill the row in both authoring states:
+   State 1 (is-selecting) = field selection (left, 1fr) + form preview (right, 2fr);
+   State 2 (is-configuring) = field configuration (left, 1fr) + form preview (right, 2fr).
+   Both states render the left panel first in DOM order, so the same 1fr/2fr tracks
+   give the configuration pane exactly the width of the field selection pane. */
 .doc-authoring-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
@@ -525,15 +527,12 @@
   align-items: stretch;
 }
 
-/* The preview is always the 2nd DOM child. State 1 has field list (1st) + preview
-   (2nd); State 2 hides the field list so preview (2nd) + config (3rd) take the two
-   tracks — preview 2fr, configuration 1fr. */
 .doc-authoring-grid.is-selecting {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
 }
 
 .doc-authoring-grid.is-configuring {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
 }
 
 /* Minimal motion: the newly shown panel fades in so the column swap is legible. */
@@ -1693,7 +1692,7 @@
   }
 
   .doc-authoring-grid.is-configuring {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
 
   .doc-authoring-grid>.doc-review-panel {
@@ -1720,7 +1719,7 @@
   }
 
   .doc-authoring-grid.is-configuring {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
 }
 

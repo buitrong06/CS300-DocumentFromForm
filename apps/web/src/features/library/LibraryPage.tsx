@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
-import { SkeletonList, useAppToast } from "../../shared/ui";
+import { ConfirmDialog, SkeletonList, useAppToast } from "../../shared/ui";
 import { deleteDraft, listDrafts, renameDraft } from "../document-filling/api";
 import type { DraftSummary } from "../document-filling/types";
 import { deleteTemplate, listTemplates, renameTemplate, uploadTemplate } from "../template-authoring/api";
@@ -18,6 +18,8 @@ type RenameTarget =
   | { kind: "draft"; id: number }
   | { kind: "template"; id: number };
 
+type DeleteTarget = RenameTarget;
+
 /** Template library (UC-A05) and the way back into a saved Draft (UC-A06 step 5). */
 export function LibraryPage() {
   const personaRevision = useDevPersonaRevision();
@@ -27,6 +29,7 @@ export function LibraryPage() {
   const [templates, setTemplates] = useState<TemplateSummary[] | null>(null);
   const [drafts, setDrafts] = useState<DraftSummary[] | null>(null);
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [renamingTitle, setRenamingTitle] = useState("");
   const [editingTitle, setEditingTitle] = useState("");
   const [busyDraftId, setBusyDraftId] = useState<number | null>(null);
@@ -117,30 +120,40 @@ export function LibraryPage() {
     }
   }
 
-  async function handleDeleteDraft(draft: DraftSummary) {
-    if (!window.confirm(`Xóa bản nháp "${draft.title}"?`)) {
+  async function confirmDelete() {
+    if (!deleteTarget || deleteBusy) return;
+    const target = deleteTarget;
+    if (target.kind === "draft") {
+      const draft = drafts?.find((item) => item.id === target.id);
+      if (!draft) {
+        setDeleteTarget(null);
+        return;
+      }
+      setBusyDraftId(draft.id);
+      try {
+        await deleteDraft(draft.id);
+        setDrafts((current) =>
+          current ? current.filter((item) => item.id !== draft.id) : current,
+        );
+        setDeleteTarget(null);
+        if (renameTarget?.kind === "draft" && renameTarget.id === draft.id) {
+          cancelRename();
+        }
+      } catch (cause: unknown) {
+        setDeleteTarget(null);
+        showToast(
+          "Không thể xóa bản nháp.",
+          cause instanceof Error ? cause.message : undefined,
+          "error",
+        );
+      } finally {
+        setBusyDraftId(null);
+      }
       return;
     }
-    setBusyDraftId(draft.id);
-    try {
-      await deleteDraft(draft.id);
-      setDrafts((current) => (current ? current.filter((item) => item.id !== draft.id) : current));
-      if (renameTarget?.kind === "draft" && renameTarget.id === draft.id) {
-        cancelRename();
-      }
-    } catch (cause: unknown) {
-      showToast(
-        "Không thể xóa bản nháp.",
-        cause instanceof Error ? cause.message : undefined,
-        "error",
-      );
-    } finally {
-      setBusyDraftId(null);
-    }
-  }
-
-  async function handleDeleteTemplate(template: TemplateSummary) {
-    if (!window.confirm(`Xóa mẫu biểu "${template.name}"?`)) {
+    const template = templates?.find((item) => item.id === target.id);
+    if (!template) {
+      setDeleteTarget(null);
       return;
     }
     setBusyTemplateId(template.id);
@@ -149,10 +162,12 @@ export function LibraryPage() {
       setTemplates((current) =>
         current ? current.filter((item) => item.id !== template.id) : current,
       );
+      setDeleteTarget(null);
       if (renameTarget?.kind === "template" && renameTarget.id === template.id) {
         cancelRename();
       }
     } catch (cause: unknown) {
+      setDeleteTarget(null);
       showToast(
         "Không thể xóa mẫu biểu.",
         cause instanceof Error ? cause.message : undefined,
@@ -185,6 +200,8 @@ export function LibraryPage() {
 
   const renameBusy =
     renameTarget?.kind === "draft" ? busyDraftId === renameTarget.id : busyTemplateId === renameTarget?.id;
+  const deleteBusy =
+    deleteTarget?.kind === "draft" ? busyDraftId === deleteTarget.id : busyTemplateId === deleteTarget?.id;
 
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase("vi");
   const searchedTemplates = useMemo(() => {
@@ -259,7 +276,7 @@ export function LibraryPage() {
         busyDraftId={busyDraftId}
         onAddClick={openAddDocumentPicker}
         onRename={(draft) => startRename("draft", draft.id, draft.title)}
-        onDelete={(draft) => void handleDeleteDraft(draft)}
+        onDelete={(draft) => setDeleteTarget({ kind: "draft", id: draft.id })}
       />
 
       {renameTarget && (
@@ -356,7 +373,7 @@ export function LibraryPage() {
                   },
                   {
                     label: "Xóa",
-                    onSelect: () => void handleDeleteTemplate(template),
+                    onSelect: () => setDeleteTarget({ kind: "template", id: template.id }),
                     disabled: busyTemplateId === template.id,
                     danger: true,
                   },
@@ -374,6 +391,24 @@ export function LibraryPage() {
           Đang phân tích tài liệu DOCX…
         </p>
       )}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={
+          deleteTarget?.kind === "draft"
+            ? "Xóa bản nháp?"
+            : "Xóa mẫu biểu?"
+        }
+        body={
+          deleteTarget?.kind === "draft"
+            ? `Xóa bản nháp "${drafts?.find((item) => item.id === deleteTarget.id)?.title ?? ""}"?`
+            : `Xóa mẫu biểu "${templates?.find((item) => item.id === deleteTarget?.id)?.name ?? ""}"?`
+        }
+        cancelLabel="Hủy"
+        confirmLabel="Xóa"
+        busy={deleteBusy}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmDelete()}
+      />
     </>
   );
 }

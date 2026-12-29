@@ -428,14 +428,9 @@ test.describe("UC-A05 Điền thử và lưu Mẫu biểu", () => {
     expect(text).toContain("Tên doanh nghiệp: Công ty Kiểm Thử");
 
     await button(page, "Đóng chế độ test").click();
-    let asked = false;
-    page.on("dialog", (dialog) => {
-      asked = true;
-      void dialog.accept();
-    });
     await button(page, "Xuất bản Mẫu biểu").click();
     await expect(button(page, "Tạo Bản nháp")).toBeVisible();
-    expect(asked).toBe(false);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
     expect((await api<Template>(AUTHOR, `/templates/${id}`)).status).toBe("published");
     expect(await draftTitles(AUTHOR)).toEqual(drafts); // no test content is stored
     await page.context().close();
@@ -446,20 +441,19 @@ test.describe("UC-A05 Điền thử và lưu Mẫu biểu", () => {
   }) => {
     const { id } = await approvedTemplate(AUTHOR, "vb-02-cong-van-thue.docx", "A05 Bỏ qua.docx");
     const page = await openAs(browser, AUTHOR, `/app/forms/${id}`);
-    const warnings: string[] = [];
-    page.once("dialog", (dialog) => {
-      warnings.push(dialog.message());
-      void dialog.dismiss();
-    });
+    const dialog = page.getByRole("alertdialog");
     await button(page, "Xuất bản Mẫu biểu").click();
-    expect(warnings[0]).toContain("Bạn chưa chạy kiểm tra nội dung trong chế độ test");
+    await expect(dialog).toContainText("Bạn chưa chạy kiểm tra nội dung trong chế độ test");
+    await dialog.getByRole("button", { name: "Quay lại" }).click();
+    await expect(dialog).toHaveCount(0);
     expect((await api<Template>(AUTHOR, `/templates/${id}`)).status).toBe("draft");
 
-    page.once("dialog", (dialog) => void dialog.accept());
     await button(page, "Xuất bản Mẫu biểu").click();
+    await dialog.getByRole("button", { name: "Vẫn xuất bản" }).click();
     await expect(toast(page)).toHaveText(
       "Mẫu biểu đã được xuất bản và không thể sửa trực tiếp.",
     );
+    await expect(dialog).toHaveCount(0);
     expect((await api<Template>(AUTHOR, `/templates/${id}`)).status).toBe("published");
     await page.context().close();
   });
@@ -1022,21 +1016,22 @@ test.describe("UC-C03 Quản lý tài liệu cá nhân", () => {
     await personalDraft(PERSONAL, "C03 Sắp xoá", "");
     const page = await openAs(browser, PERSONAL, "/app/forms");
     const entry = libraryEntry(page, "Bản nháp cá nhân", "C03 Sắp xoá");
-    const remove = async (accept: boolean): Promise<string> => {
-      let question = "";
-      page.once("dialog", (dialog) => {
-        question = dialog.message();
-        void (accept ? dialog.accept() : dialog.dismiss());
-      });
+    const dialog = page.getByRole("alertdialog");
+    const openDelete = async () => {
       await button(page, "Tùy chọn C03 Sắp xoá").click();
       await page.getByRole("menuitem", { name: "Xóa" }).click();
-      return question;
     };
 
-    expect(await remove(false)).toBe('Xóa bản nháp "C03 Sắp xoá"?');
+    await openDelete();
+    await expect(dialog).toContainText('Xóa bản nháp "C03 Sắp xoá"?');
+    await dialog.getByRole("button", { name: "Hủy" }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(entry).toBeVisible();
     expect(await draftTitles(PERSONAL)).toContain("C03 Sắp xoá");
-    await remove(true);
+
+    await openDelete();
+    await dialog.getByRole("button", { name: "Xóa" }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(entry).toHaveCount(0);
     expect(await draftTitles(PERSONAL)).not.toContain("C03 Sắp xoá");
     await page.context().close();
