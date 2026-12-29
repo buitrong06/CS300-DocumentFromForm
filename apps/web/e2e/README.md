@@ -6,11 +6,14 @@ Drives the real UI → API → PostgreSQL. Each scenario title starts with its u
 | :--- | :--- |
 | `preset-import.e2e.ts` | UC-A01 |
 | `group-a-c-forms.e2e.ts` | UC-A02, UC-A03, UC-A05, UC-A06, UC-A09, UC-C01, UC-C02, UC-C03 |
+| `checklist.e2e.ts` | UC-A04 |
 | `content-check.e2e.ts` | UC-A07 |
+| `correction-suggestions.e2e.ts` | UC-A08 |
 | `group-b-tasks.e2e.ts` | UC-B01, UC-B02, UC-B03, UC-B04, UC-B07, UC-B08 |
 | `submission-review.e2e.ts` | UC-B05 |
-| `apply-inbox.e2e.ts` | UC-B06, Inbox, scoped Subtask Submit |
-| `group-b-communication.e2e.ts`, `tv2-workflow-ui.e2e.ts` | Happy paths on the shared seeded data |
+| `apply-inbox.e2e.ts` | UC-B06, UC-B01, UC-B04 (scoped Subtask Submit), Inbox |
+| `group-b-communication.e2e.ts`, `tv2-workflow-ui.e2e.ts` | UC-B02, UC-B03, UC-B05, UC-B07, UC-B08 and Workspaces, on the shared seeded data |
+| `user-journeys.e2e.ts` | Menus, filters, lists and panels around UC-A02, A04, A05, A06, A08, B01, B02, B05..B08; runs last |
 
 `support.ts` holds the shared helpers. Not part of `npm test` or CI; run it locally with
 the steps below.
@@ -70,6 +73,7 @@ removed, and one synthetic file. Never add a file that holds real personal data.
 | `nd30-07-to-trinh.docx` | NĐ30-07 | Upload keeps the original, merging day/month/year |
 | `bm-02-phieu-dang-ky.docx` | BM-02 | Personal documents, export |
 | `khong-co-truong.docx` | Synthetic | No Field detected |
+| `phieu-cau-lac-bo.docx` | Synthetic (python-docx) | Checkboxes, empty table cells, brackets, Word comment |
 | `bm-01-don-hoc-bong.docx` | BM-01 | Filling in a real form |
 | `bm-05-bao-cao-cong-trinh.docx` | BM-05 | Filling in a real form |
 | `vb-04-to-trinh-kinh-phi.docx` | VB-04 | Filling in a real form, format comparison |

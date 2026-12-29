@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
@@ -76,6 +76,8 @@ class FieldRules(BaseModel):
     minimum: float | None = None
     maximum: float | None = None
     decimal_places: int | None = Field(default=None, ge=0, le=6)
+    min_date: str | None = None
+    max_date: str | None = None
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     format: str | None = Field(default=None, max_length=100)
 
@@ -89,6 +91,10 @@ class FieldRules(BaseModel):
             raise ValueError("min_length cannot exceed max_length")
         if self.minimum is not None and self.maximum is not None and self.minimum > self.maximum:
             raise ValueError("minimum cannot exceed maximum")
+        min_d = date.fromisoformat(self.min_date) if self.min_date else None
+        max_d = date.fromisoformat(self.max_date) if self.max_date else None
+        if min_d is not None and max_d is not None and min_d > max_d:
+            raise ValueError("min_date cannot exceed max_date")
         return self
 
 

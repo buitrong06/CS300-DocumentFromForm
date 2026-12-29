@@ -44,8 +44,8 @@ test.describe("Workspaces & Members", () => {
   });
 });
 
-test.describe("Tasks, Progress & Admin Privacy", () => {
-  test("assignee finds task in My Tasks and sees their assignment", async ({ browser }) => {
+test.describe("UC-B02 My Tasks", () => {
+  test("UC-B02 assignee finds task in My Tasks and sees their assignment", async ({ browser }) => {
     const page = await openAs(browser, "ws-assignee-a", "/app/tasks");
     const taskLink = page.getByRole("link", { name: "Lập tờ trình kinh phí MHX" });
     await expect(taskLink).toBeVisible();
@@ -57,7 +57,10 @@ test.describe("Tasks, Progress & Admin Privacy", () => {
     await page.context().close();
   });
 
-  test("assigner sees progress for both recipients", async ({ browser }) => {
+});
+
+test.describe("UC-B08 Tasks, Progress & Admin Privacy", () => {
+  test("UC-B08 assigner sees progress for both recipients", async ({ browser }) => {
     const page = await openAs(browser, "ws-assigner", "/app/tasks/1");
     const section = page.getByRole("region", { name: "Chi tiết công việc" });
     await expect(section.getByRole("heading", { name: "Tiến độ thực hiện" })).toBeVisible();
@@ -67,7 +70,7 @@ test.describe("Tasks, Progress & Admin Privacy", () => {
     await page.context().close();
   });
 
-  test("non-participating admin sees progress/cancel only (DEC-026)", async ({ browser }) => {
+  test("UC-B08 non-participating admin sees progress/cancel only (DEC-026)", async ({ browser }) => {
     const page = await openAs(browser, "ws-admin", "/app/tasks/1");
     await expect(page.getByRole("heading", { name: "Tiến độ thực hiện" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Hủy công việc" })).toBeVisible();
@@ -78,8 +81,8 @@ test.describe("Tasks, Progress & Admin Privacy", () => {
   });
 });
 
-test.describe("Submissions History", () => {
-  test("assigner inspects recipient submission snapshot", async ({ browser }) => {
+test.describe("UC-B05 Submissions History", () => {
+  test("UC-B05 assigner inspects recipient submission snapshot", async ({ browser }) => {
     const page = await openAs(browser, "ws-assigner", "/app/tasks/1?tab=submissions");
     await page.getByLabel("Người nhận:").selectOption("2");
     const subLink = page.getByRole("link", { name: "SUB-ROOT-0001" });
@@ -92,7 +95,7 @@ test.describe("Submissions History", () => {
     await page.context().close();
   });
 
-  test("outsider cannot open a subtask submission", async ({ browser }) => {
+  test("UC-B05 outsider cannot open a subtask submission", async ({ browser }) => {
     const page = await openAs(browser, "ws-outsider", "/app/tasks/2/submissions/2");
     await expect(page.getByRole("alert")).toBeVisible();
     await expect(page.getByRole("heading", { name: "SUB-2026-0002" })).toHaveCount(0);
@@ -100,8 +103,8 @@ test.describe("Submissions History", () => {
   });
 });
 
-test.describe("Two-Channel Task Discussion", () => {
-  test("shared and private channels isolate messages between siblings", async ({ browser }) => {
+test.describe("UC-B07 Two-Channel Task Discussion", () => {
+  test("UC-B07 shared and private channels isolate messages between siblings", async ({ browser }) => {
     const assignerPage = await openAs(browser, "ws-assigner", "/app/tasks/1?tab=discussion");
     await assignerPage.getByRole("textbox", { name: "Bình luận" }).fill("Thông báo chung E2E");
     await assignerPage.getByRole("button", { name: "Gửi bình luận" }).click();
@@ -125,8 +128,8 @@ test.describe("Two-Channel Task Discussion", () => {
   });
 });
 
-test.describe("Subtasks Delegation", () => {
-  test("parent assignee previews overlap warning and creates a cross-workspace subtask", async ({
+test.describe("UC-B03 Subtasks Delegation", () => {
+  test("UC-B03 parent assignee previews overlap warning and creates a cross-workspace subtask", async ({
     browser,
   }) => {
     const page = await openAs(browser, "ws-assignee-a", "/app/tasks/1?tab=subtasks");

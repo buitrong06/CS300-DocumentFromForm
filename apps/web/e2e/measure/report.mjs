@@ -57,9 +57,14 @@ const frontendRow = (file, coverage) => {
 /** Browser recordings mapped back to TypeScript; `files` also lists what no page ever loaded. */
 async function browserCoverage(files) {
   const folder = path.join(OUT, "system");
-  const recordings = readdirSync(folder)
-    .filter((name) => name.startsWith("web-"))
-    .map((name) => JSON.parse(readFileSync(path.join(folder, name), "utf8")));
+  // The sign-in suite (playwright.auth.config.ts) may record into its own folder.
+  const recordings = [folder, path.join(OUT, "system-auth")]
+    .filter(existsSync)
+    .flatMap((dir) =>
+      readdirSync(dir)
+        .filter((name) => name.startsWith("web-"))
+        .map((name) => JSON.parse(readFileSync(path.join(dir, name), "utf8"))),
+    );
   const sourceOf = (entry) => decodeURIComponent(new URL(entry.url).pathname).slice(1);
   // V8 sometimes omits the text of a script; another page loaded the same one.
   const texts = new Map(

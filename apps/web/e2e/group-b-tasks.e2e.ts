@@ -323,6 +323,83 @@ test.describe("UC-B03 Tạo và giao việc con", () => {
     expect(await companyIn(work)).toBe("Công ty Của Việc Cha");
     await child.context().close();
   });
+
+  test("UC-B03 luồng chính: giao mọi trường cho hai người, mỗi người một bản nháp, việc cha giữ nguyên", async ({
+    browser,
+  }) => {
+    const work = await assignedTask("B03 Hai người", {
+      otherMembers: ["subtask@example.test", "assignee-a@example.test"],
+    });
+    await saveCompany(work, "Công ty Của Việc Cha");
+    const page = await openAs(browser, ASSIGNEE, `/app/tasks/${work.taskId}?tab=subtasks`);
+    await openForm(page, "B03 Hai người");
+    await page.getByRole("checkbox", { name: "Phó ban Chi" }).check();
+    const scopes = page.getByRole("combobox", { name: /^Quyền trường / });
+    await expect(scopes.first()).toBeVisible();
+    const fieldCount = await scopes.count();
+    for (const scope of await scopes.all()) await scope.selectOption("editable");
+    await button(page, "Xác nhận tạo việc con").click();
+    await expect(page.getByRole("heading", { name: "B03 Hai người – việc con" })).toBeVisible();
+    const subtaskId = Number(page.url().split("/").pop());
+    expect(await subtaskCount(work)).toBe(1);
+
+    await page.goto(`/app/tasks/${work.taskId}?tab=subtasks`);
+    await expect(page.getByRole("region", { name: "Việc con" })).toContainText(
+      "B03 Hai người – việc con",
+    );
+    await page.context().close();
+
+    const dung = await myAssignment(DUNG, subtaskId);
+    const chi = await myAssignment(CHI, subtaskId);
+    expect(dung.draft_id).not.toBe(chi.draft_id);
+    const child = await openAs(browser, DUNG, `/app/drafts/${dung.draft_id}`);
+    await expect(child.locator(".doc-draft-field")).toHaveCount(fieldCount);
+    await child.getByLabel(/^Tên doanh nghiệp/).fill("Công ty Của Dũng");
+    await expect(child.getByText("Đã tự động lưu")).toBeVisible();
+    await child.context().close();
+    const { draft } = await api<{ draft: Draft }>(CHI, `/drafts/${chi.draft_id}`);
+    expect(draft.field_values[work.companyKey]).not.toBe("Công ty Của Dũng");
+    expect(await companyIn(work)).toBe("Công ty Của Việc Cha");
+  });
+
+  test("UC-B03 tiền điều kiện: phải giữ phân công cha và có quyền giao ở Workspace đích", async ({
+    browser,
+  }) => {
+    const work = await assignedTask("B03 Quyền giao", others);
+    const locked = await workspaceWith(
+      "B03 Không được giao",
+      ["assignee-b@example.test", "subtask@example.test"],
+      false,
+    );
+
+    const assigner = await openAs(browser, ASSIGNER, `/app/tasks/${work.taskId}?tab=subtasks`);
+    await expect(assigner.getByRole("tab", { name: "Thảo luận" })).toBeVisible();
+    await expect(assigner.getByRole("tab", { name: "Việc con" })).toHaveCount(0);
+    await expect(button(assigner, "Tạo việc con")).toHaveCount(0);
+    await assigner.context().close();
+
+    const page = await openAs(browser, ASSIGNEE, `/app/tasks/${work.taskId}?tab=subtasks`);
+    await button(page, "Tạo việc con").click();
+    const target = page.getByLabel("Không gian làm việc đích");
+    await expect(target.getByRole("option", { name: "B03 Quyền giao" })).toHaveCount(1);
+    await expect(target.getByRole("option", { name: "B03 Không được giao" })).toHaveCount(0);
+    await page.context().close();
+
+    const { fields } = await api<{ fields: { template_field_id: number }[] }>(
+      ASSIGNEE,
+      `/assignments/${work.assignmentId}/subtask-options`,
+    );
+    const request = (workspaceId: number) => ({
+      workspace_id: workspaceId,
+      title: "B03 Vượt quyền",
+      assignee_ids: [locked.memberIds[1]],
+      editable_template_field_ids: [fields[0]!.template_field_id],
+    });
+    const path = `/assignments/${work.assignmentId}/subtasks`;
+    expect((await send(ASSIGNEE, path, "POST", request(locked.id))).status).toBe(403);
+    expect((await send(DUNG, path, "POST", request(work.workspaceId))).status).toBe(404);
+    expect(await subtaskCount(work)).toBe(0);
+  });
 });
 
 test.describe("UC-B04 Nộp bài", () => {
@@ -476,8 +553,10 @@ test.describe("UC-B07 Trao đổi trong công việc", () => {
     );
     const field = history(assignee).getByRole("link", { name: /Tên doanh nghiệp/ });
     await expect(field).toHaveAttribute("href", `/app/drafts/${work.draftId}?field=${work.companyKey}`);
-    await field.click(); // the Draft opens but does not focus the Field yet: ISS-028
-    await expect(assignee.getByLabel(/^Tên doanh nghiệp/)).toHaveValue("Công ty Nhắc Đến");
+    await field.click();
+    const companyInput = assignee.getByLabel(/^Tên doanh nghiệp/);
+    await expect(companyInput).toHaveValue("Công ty Nhắc Đến");
+    await expect(companyInput).toBeFocused();
     await assignee.context().close();
   });
 

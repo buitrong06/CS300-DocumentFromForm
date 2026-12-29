@@ -223,6 +223,17 @@ def rule_failure_message(
         return f"{field.label} không được quá {expected} ký tự."
     if rule_type == "format":
         return format_failure(field.label, value, expected)
+    if rule_type in {"min_date", "max_date"} and isinstance(expected, str):
+        try:
+            actual_date = date.fromisoformat(value)
+            bound_date = date.fromisoformat(expected)
+        except ValueError:
+            return None
+        if rule_type == "min_date" and actual_date < bound_date:
+            return f"{field.label} phải từ ngày {bound_date.strftime('%d/%m/%Y')} trở đi."
+        if rule_type == "max_date" and actual_date > bound_date:
+            return f"{field.label} không được sau ngày {bound_date.strftime('%d/%m/%Y')}."
+        return None
     if rule_type in {"minimum", "maximum", "decimal_places"}:
         try:
             numeric = Decimal(value)

@@ -7,8 +7,22 @@ import { apiDownload, ApiError } from "../../shared/api/http";
 import { useDevPersonaRevision } from "../../shared/api/useDevPersonaRevision";
 import { SkeletonForm, SkeletonPreview, useAppToast } from "../../shared/ui";
 import { SubmitAssignmentAction } from "../submissions/SubmitAssignmentAction";
-import { exportDraft, getDraft, requestPreview, runSemanticCheck, saveDraft } from "./api";
+import {
+  exportDraft,
+  getDraft,
+  requestCorrectionSuggestions,
+  requestPreview,
+  runSemanticCheck,
+  saveDraft,
+} from "./api";
+import { CorrectionSuggestionsPanel } from "./components/CorrectionSuggestionsPanel";
 import { DraftFieldInput } from "./components/DraftFieldInput";
+import {
+  applySuggestionToValue,
+  markFieldSuggestionsStale,
+  rebaseFieldSuggestions,
+  toTrackedSuggestionItems,
+} from "./corrections";
 import {
   canExportPersistedDraft,
   hasUnsavedDraftEdits,
@@ -18,7 +32,13 @@ import {
   saveRetryDelayMs,
   type DraftSaveState,
 } from "./state";
-import type { DraftEditor, RenderSnapshot, SemanticCheckResult } from "./types";
+import type {
+  DraftEditor,
+  ProofreadLLMStatus,
+  RenderSnapshot,
+  SemanticCheckResult,
+  TrackedSuggestionItem,
+} from "./types";
 
 type SaveState = DraftSaveState;
 
@@ -81,6 +101,13 @@ export function DraftEditorPage() {
   const [semanticCheck, setSemanticCheck] = useState<SemanticCheckResult | null>(null);
   const [semanticChecking, setSemanticChecking] = useState(false);
   const [semanticError, setSemanticError] = useState<string | null>(null);
+  const [correctionItems, setCorrectionItems] = useState<TrackedSuggestionItem[] | null>(null);
+  const correctionItemsRef = useRef<TrackedSuggestionItem[] | null>(null);
+  const [correctionLoading, setCorrectionLoading] = useState(false);
+  const [correctionError, setCorrectionError] = useState<string | null>(null);
+  const [correctionStale, setCorrectionStale] = useState(false);
+  const [correctionLLMStatus, setCorrectionLLMStatus] = useState<ProofreadLLMStatus>("ok");
+  const [correctionPanelOpen, setCorrectionPanelOpen] = useState(false);
   const editorRef = useRef<DraftEditor | null>(null);
   const valuesRef = useRef<Record<string, string>>({});
   const saveInFlight = useRef<Promise<unknown> | null>(null);
@@ -108,6 +135,11 @@ export function DraftEditorPage() {
     setValues(next);
   }, []);
 
+  const assignCorrectionItems = useCallback((next: TrackedSuggestionItem[] | null) => {
+    correctionItemsRef.current = next;
+    setCorrectionItems(next);
+  }, []);
+
   const loadDraft = useCallback(
     async (preserveLocalEdits = false): Promise<void> => {
       if (!draftId || !Number.isInteger(Number(draftId))) {
@@ -123,10 +155,15 @@ export function DraftEditorPage() {
         if (!preserveLocalEdits) {
           dirtyRef.current = false;
           assignValues(loaded.draft.field_values);
+          assignCorrectionItems(null);
+          setCorrectionPanelOpen(false);
+          setCorrectionError(null);
+          setCorrectionStale(false);
           setSaveState("saved");
           setMessage(null);
         } else {
           dirtyRef.current = true;
+          setCorrectionStale(true);
           setSaveState("conflict");
           setMessage("Đã tải phiên bản mới. Chỉnh sửa cục bộ chưa bị ghi đè; hãy xem lại rồi lưu có chủ ý.");
         }
@@ -135,7 +172,7 @@ export function DraftEditorPage() {
         setMessage(errorMessage(error));
       }
     },
-    [assignEditor, assignValues, draftId],
+    [assignCorrectionItems, assignEditor, assignValues, draftId],
   );
 
   const saveCurrent = useCallback(async (): Promise<number | null> => {
@@ -197,11 +234,22 @@ export function DraftEditorPage() {
       location.state && typeof location.state === "object"
         ? (location.state as Record<string, unknown>)
         : {};
-    navigate(".", {
-      replace: true,
-      state: { ...currentState, navSection: "tasks" },
-    });
-  }, [backState?.navSection, editor?.assignment_context, location.state, navigate]);
+    navigate(
+      { pathname: location.pathname, search: location.search, hash: location.hash },
+      {
+        replace: true,
+        state: { ...currentState, navSection: "tasks" },
+      },
+    );
+  }, [
+    backState?.navSection,
+    editor?.assignment_context,
+    location.hash,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+  ]);
 
   useEffect(() => {
     if (!editor || !dirtyRef.current || saveState === "error" || saveState === "conflict") return;
@@ -214,6 +262,16 @@ export function DraftEditorPage() {
     if (saveState !== "error" || retryDelay === null) return;
     const timer = window.setTimeout(() => void saveCurrent(), retryDelay);
     return () => window.clearTimeout(timer);
+  }, [retryDelay, saveCurrent, saveState]);
+
+  // ISS-025: retry pending transient autosave immediately when the browser comes back online.
+  useEffect(() => {
+    if (saveState !== "error" || retryDelay === null) return;
+    const handleOnline = () => {
+      if (dirtyRef.current) void saveCurrent();
+    };
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
   }, [retryDelay, saveCurrent, saveState]);
 
   useEffect(() => {
@@ -236,8 +294,12 @@ export function DraftEditorPage() {
   const focusDraftField = useCallback((fieldKey: string) => {
     const targetField = editorRef.current?.fields.find((item) => item.field_key === fieldKey);
     setActiveFieldKey(fieldKey);
+    const escapedKey =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(fieldKey)
+        : fieldKey.replace(/["\\]/g, "\\$&");
     const wrapper = document.querySelector<HTMLElement>(
-      `[data-field-key="${CSS.escape(fieldKey)}"]`,
+      `[data-field-key="${escapedKey}"]`,
     );
     wrapper?.scrollIntoView({ behavior: "smooth", block: "center" });
     if (targetField) {
@@ -344,15 +406,155 @@ export function DraftEditorPage() {
   }
 
   const updateValue = useCallback(
-    (fieldKey: string, value: string): void => {
+    (fieldKey: string, value: string, options: { fromSuggestion?: boolean } = {}): void => {
       if (!isRealEdit(valuesRef.current, fieldKey, value)) return;
       dirtyRef.current = true;
       assignValues({ ...valuesRef.current, [fieldKey]: value });
+      if (!options.fromSuggestion && correctionItemsRef.current) {
+        assignCorrectionItems(markFieldSuggestionsStale(correctionItemsRef.current, fieldKey));
+      }
       // After a conflict only an explicit save may overwrite the newer version.
       setSaveState((state) => (state === "conflict" ? state : "unsaved"));
     },
-    [assignValues],
+    [assignCorrectionItems, assignValues],
   );
+
+  async function triggerCorrectionSuggestions(): Promise<void> {
+    if (!editor || correctionLoading || saveState !== "saved") return;
+    setCorrectionLoading(true);
+    setCorrectionError(null);
+    try {
+      const response = await requestCorrectionSuggestions(editor.draft.id);
+      const readonlyFieldKeys = new Set(
+        (editor.assignment_context?.field_access ?? [])
+          .filter((item) => item.access_mode === "readonly")
+          .map((item) => item.field_key),
+      );
+      const tracked = toTrackedSuggestionItems(
+        response.suggestions.filter((item) => !readonlyFieldKeys.has(item.field_key)),
+      );
+      assignCorrectionItems(tracked);
+      setCorrectionStale(response.is_stale);
+      setCorrectionLLMStatus(response.llm_status);
+      setCorrectionPanelOpen(true);
+      if (response.is_stale) {
+        showToast(
+          "Bản nháp vừa thay đổi trong khi soát lỗi.",
+          "Vui lòng chạy lại sau khi lưu xong.",
+          "info",
+        );
+      } else if (
+        tracked.length === 0 &&
+        response.llm_status !== "failed" &&
+        response.llm_status !== "partial"
+      ) {
+        showToast("Không phát hiện lỗi nhỏ cần đề xuất sửa.", undefined, "success");
+      }
+    } catch (error) {
+      setCorrectionError(errorMessage(error));
+    } finally {
+      setCorrectionLoading(false);
+    }
+  }
+
+  const handleAcceptSuggestion = useCallback(
+    (suggestionId: string): void => {
+      const currentEditor = editorRef.current;
+      const currentItems = correctionItemsRef.current;
+      if (!currentEditor || !currentItems) return;
+      const target = currentItems.find(
+        (item) => item.id === suggestionId && item.status === "pending",
+      );
+      if (!target) return;
+      const field = currentEditor.fields.find((f) => f.field_key === target.field_key);
+      if (!field) return;
+      const currentValue = valuesRef.current[target.field_key] ?? "";
+      const nextValue = applySuggestionToValue(field.field_type, currentValue, target);
+      if (nextValue === null) {
+        assignCorrectionItems(
+          currentItems.map((item) =>
+            item.id === suggestionId ? { ...item, status: "stale" } : item,
+          ),
+        );
+        return;
+      }
+      assignCorrectionItems(rebaseFieldSuggestions(currentItems, suggestionId));
+      updateValue(target.field_key, nextValue, { fromSuggestion: true });
+    },
+    [assignCorrectionItems, updateValue],
+  );
+
+  const handleRejectSuggestion = useCallback(
+    (suggestionId: string): void => {
+      const currentItems = correctionItemsRef.current;
+      if (!currentItems) return;
+      assignCorrectionItems(
+        currentItems.map((item) =>
+          item.id === suggestionId && item.status === "pending"
+            ? { ...item, status: "rejected" }
+            : item,
+        ),
+      );
+    },
+    [assignCorrectionItems],
+  );
+
+  const handleAcceptAllSafeSuggestions = useCallback((): void => {
+    const currentEditor = editorRef.current;
+    const currentItems = correctionItemsRef.current;
+    if (!currentEditor || !currentItems) return;
+
+    let workingItems = currentItems;
+    const workingValues = { ...valuesRef.current };
+    const changedKeys = new Set<string>();
+
+    const readonlyFieldKeys = new Set(
+      (currentEditor.assignment_context?.field_access ?? [])
+        .filter((item) => item.access_mode === "readonly")
+        .map((item) => item.field_key),
+    );
+    const safeIds = workingItems
+      .filter(
+        (item) =>
+          item.status === "pending" &&
+          !item.is_sensitive_entity &&
+          !readonlyFieldKeys.has(item.field_key),
+      )
+      .map((item) => item.id);
+
+    for (const id of safeIds) {
+      const target = workingItems.find((item) => item.id === id && item.status === "pending");
+      if (!target) continue;
+      const field = currentEditor.fields.find((f) => f.field_key === target.field_key);
+      if (!field) continue;
+      const currentVal = workingValues[target.field_key] ?? "";
+      const nextVal = applySuggestionToValue(field.field_type, currentVal, target);
+      if (nextVal === null) {
+        workingItems = workingItems.map((item) =>
+          item.id === id ? { ...item, status: "stale" } : item,
+        );
+        continue;
+      }
+      workingValues[target.field_key] = nextVal;
+      changedKeys.add(target.field_key);
+      workingItems = rebaseFieldSuggestions(workingItems, id);
+    }
+
+    assignCorrectionItems(workingItems);
+    if (changedKeys.size > 0) {
+      dirtyRef.current = true;
+      assignValues(workingValues);
+      setSaveState((state) => (state === "conflict" ? state : "unsaved"));
+    }
+  }, [assignCorrectionItems, assignValues]);
+
+  const handleRejectAllSuggestions = useCallback((): void => {
+    const currentItems = correctionItemsRef.current;
+    if (!currentItems) return;
+    assignCorrectionItems(
+      currentItems.map((item) => (item.status === "pending" ? { ...item, status: "rejected" } : item)),
+    );
+  }, [assignCorrectionItems]);
 
   async function downloadExport(format: "docx" | "pdf", purpose: "draft_export" | "final_export"): Promise<void> {
     if (!editor) return;
@@ -445,11 +647,24 @@ export function DraftEditorPage() {
   const hasSemanticCriteria = editor.fields.some(
     (field) => !readonlyKeys.has(field.field_key) && field.semantic_criteria.length > 0,
   );
+  const hasProofreadableFields = editor.fields.some(
+    (field) =>
+      !readonlyKeys.has(field.field_key) &&
+      (field.field_type === "short_text" || field.field_type === "long_text"),
+  );
+  const pendingCorrectionCount =
+    correctionItems?.filter((item) => item.status === "pending").length ?? 0;
+  const sensitivePendingCount =
+    correctionItems?.filter((item) => item.status === "pending" && item.is_sensitive_entity)
+      .length ?? 0;
   const semanticIsStale =
     semanticCheck !== null &&
     (semanticCheck.is_stale ||
       semanticCheck.draft_version !== editor.draft.version ||
       saveState !== "saved");
+  // UC-A08 pre-condition: a content check comes first. Without semantic criteria the
+  // automatic checks that run on every save are the whole content check.
+  const needsContentCheck = hasSemanticCriteria && (semanticCheck === null || semanticIsStale);
   const semanticFindings = semanticIsStale ? [] : (semanticCheck?.findings ?? []);
   const semanticAdvisoryCount = semanticFindings.filter(
     (finding) => finding.status === "warning" || finding.status === "uncertain",
@@ -605,6 +820,11 @@ export function DraftEditorPage() {
                 findings={displayFindings.filter((finding) => finding.field_key === field.field_key)}
                 disabled={readonlyKeys.has(field.field_key)}
                 highlighted={activeFieldKey === field.field_key}
+                suggestions={
+                  correctionItems?.filter((item) => item.field_key === field.field_key) ?? []
+                }
+                onAcceptSuggestion={handleAcceptSuggestion}
+                onRejectSuggestion={handleRejectSuggestion}
                 onChange={(value) => updateValue(field.field_key, value)}
               />
             ))}
@@ -694,6 +914,14 @@ export function DraftEditorPage() {
                 Cần xử lý {failedFindings.length || editor.validation.gate.blocking_codes.length} lỗi
               </span>
             )}
+            {editor.checklist_approved === false && (
+              <span
+                className="doc-gate-pill is-waiting"
+                title="Mẫu biểu chưa có danh mục kiểm tra (Checklist) được duyệt; hệ thống kiểm tra trường bắt buộc, kiểu dữ liệu và các quy tắc đã đặt cho từng trường."
+              >
+                Chưa duyệt Checklist — vẫn áp dụng quy tắc đã đặt cho từng trường
+              </span>
+            )}
             {semanticCheck && (
               <span
                 className={`doc-gate-pill ${semanticIsStale ? "is-waiting" : "is-advisory"}`}
@@ -711,8 +939,55 @@ export function DraftEditorPage() {
                 Lỗi AI: {semanticError}
               </span>
             )}
+            {correctionItems !== null && (
+              <button
+                type="button"
+                className={`doc-gate-pill ${
+                  pendingCorrectionCount > 0 ? "is-advisory" : "is-ready"
+                } doc-gate-pill-btn`}
+                onClick={() => setCorrectionPanelOpen((open) => !open)}
+              >
+                {pendingCorrectionCount > 0
+                  ? `Gợi ý sửa: ${pendingCorrectionCount}${
+                      sensitivePendingCount > 0 ? ` (${sensitivePendingCount} nhạy cảm)` : ""
+                    }`
+                  : "Gợi ý sửa: 0 còn chờ"}
+              </button>
+            )}
+            {correctionError && (
+              <span className="doc-gate-pill is-blocked" role="alert">
+                Lỗi soát lỗi: {correctionError}
+              </span>
+            )}
           </div>
+          {hasProofreadableFields && needsContentCheck && (
+            <p className="app-muted">
+              Hãy chạy kiểm tra nội dung trước khi yêu cầu gợi ý sửa lỗi.
+            </p>
+          )}
           <div className="doc-export-actions">
+            <button
+              type="button"
+              className="doc-secondary"
+              disabled={
+                !hasProofreadableFields ||
+                needsContentCheck ||
+                correctionLoading ||
+                saveState !== "saved"
+              }
+              title={
+                !hasProofreadableFields
+                  ? "Biểu mẫu này không có trường văn bản thuộc phạm vi sửa lỗi."
+                  : saveState !== "saved"
+                    ? "Hãy lưu bản nháp trước khi yêu cầu gợi ý sửa lỗi."
+                    : needsContentCheck
+                      ? "Hãy chạy kiểm tra nội dung trước khi yêu cầu gợi ý sửa lỗi."
+                      : "Đề xuất sửa lỗi nhỏ (chính tả, dấu câu, quy cách) dưới dạng tracked changes."
+              }
+              onClick={() => void triggerCorrectionSuggestions()}
+            >
+              {correctionLoading ? "Đang soát lỗi…" : "Gợi ý sửa lỗi"}
+            </button>
             <button
               type="button"
               className="doc-secondary"
@@ -779,6 +1054,17 @@ export function DraftEditorPage() {
             </button>
           </div>
         </div>
+        {correctionPanelOpen && correctionItems !== null && (
+          <CorrectionSuggestionsPanel
+            items={correctionItems}
+            llmStatus={correctionLLMStatus}
+            isStale={correctionStale}
+            onFocusField={focusDraftField}
+            onAcceptAllSafe={handleAcceptAllSafeSuggestions}
+            onRejectAll={handleRejectAllSuggestions}
+            onDismiss={() => setCorrectionPanelOpen(false)}
+          />
+        )}
         {!exportCollapsed && failedFindings.length > 0 && (
           <ul className="doc-findings" aria-label="Lỗi cần xử lý trước khi xuất bản cuối">
             {failedFindings.map((finding) => (

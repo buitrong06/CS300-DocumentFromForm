@@ -1,5 +1,6 @@
 import { acceptsNumberTyping, numberInputError } from "../numberInput";
-import type { DraftField, ValidationFinding } from "../types";
+import type { DraftField, TrackedSuggestionItem, ValidationFinding } from "../types";
+import { CorrectionSuggestionCard } from "./CorrectionSuggestionCard";
 import { RichTextField } from "./RichTextField";
 
 const semanticCriterionTitles = new Map([
@@ -47,6 +48,9 @@ export function DraftFieldInput({
   onChange,
   disabled = false,
   highlighted = false,
+  suggestions = [],
+  onAcceptSuggestion,
+  onRejectSuggestion,
 }: {
   field: DraftField;
   value: string;
@@ -54,11 +58,17 @@ export function DraftFieldInput({
   onChange: (value: string) => void;
   disabled?: boolean;
   highlighted?: boolean;
+  suggestions?: TrackedSuggestionItem[];
+  onAcceptSuggestion?: (id: string) => void;
+  onRejectSuggestion?: (id: string) => void;
 }) {
   const fieldId = `field-${field.id}`;
   const errors = findings.filter((finding) => finding.status === "failed");
   const advisory = findings.filter((finding) => finding.status !== "failed");
   const hasAdvisory = advisory.length > 0;
+  const pendingSuggestions = disabled
+    ? []
+    : suggestions.filter((item) => item.status === "pending");
   const helpId = field.instructions ? `${fieldId}-help` : undefined;
   const errorId = `${fieldId}-error`;
   const warnId = `${fieldId}-warn`;
@@ -73,20 +83,24 @@ export function DraftFieldInput({
   const moneyPreview =
     field.field_type === "amount_of_money" ? formatMoneyPreview(value, currency) : null;
   const datePreview = field.field_type === "date" ? formatVnAdminDate(value) : null;
-  // A wrapping <label> would forward clicks to the rich-text toolbar buttons.
-  const Wrapper = field.field_type === "long_text" ? "div" : "label";
+  const labelContent = (
+    <>
+      {field.label}
+      {currency && ` (${currency})`}{" "}
+      {field.is_required && <b aria-label="Bắt buộc">*</b>}
+      {disabled && <small className="doc-readonly-tag"> (Chỉ đọc)</small>}
+    </>
+  );
   return (
-    <Wrapper
+    <div
       className={`doc-draft-field${highlighted ? " is-highlighted" : ""}`}
       data-field-key={field.field_key}
-      htmlFor={Wrapper === "label" ? fieldId : undefined}
     >
-      <span>
-        {field.label}
-        {currency && ` (${currency})`}{" "}
-        {field.is_required && <b aria-label="Bắt buộc">*</b>}
-        {disabled && <small className="doc-readonly-tag"> (Chỉ đọc)</small>}
-      </span>
+      {field.field_type === "long_text" ? (
+        <span>{labelContent}</span>
+      ) : (
+        <label htmlFor={fieldId}>{labelContent}</label>
+      )}
       {field.instructions && <small id={helpId}>{field.instructions}</small>}
       {field.field_type === "long_text" ? (
         <RichTextField
@@ -175,6 +189,21 @@ export function DraftFieldInput({
           })}
         </div>
       )}
-    </Wrapper>
+      {pendingSuggestions.length > 0 && onAcceptSuggestion && onRejectSuggestion && (
+        <div
+          className="doc-field-suggestions"
+          aria-label={`Gợi ý sửa lỗi cho ${field.label}`}
+        >
+          {pendingSuggestions.map((suggestion) => (
+            <CorrectionSuggestionCard
+              key={suggestion.id}
+              suggestion={suggestion}
+              onAccept={onAcceptSuggestion}
+              onReject={onRejectSuggestion}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

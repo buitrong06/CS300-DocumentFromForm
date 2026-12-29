@@ -1,7 +1,9 @@
 from pathlib import Path
 from urllib.parse import quote
 
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.models import DocumentDraft, User
@@ -183,5 +185,26 @@ def test_personal_draft_from_published_template_creates_independent_draft(
     # An empty draft title is rejected by create (whitespace is trimmed by rename).
     empty = client.post(f"/api/templates/{template_id}/drafts", json={"title": ""})
     assert empty.status_code == 422
+    blank = client.post(f"/api/templates/{template_id}/drafts", json={"title": "   "})
+    assert blank.status_code == 422, blank.text
     whitespace = client.patch(f"/api/drafts/{doc_a['id']}", json={"title": "   "})
     assert whitespace.status_code == 422
+
+
+def test_a_failed_personal_draft_creation_leaves_no_draft_and_keeps_the_template(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """UC-C02 TC05."""
+    template_id, _ = published_template(client)
+    before = client.get("/api/drafts").json()
+
+    def fail(_session: Session, *_args: object) -> None:
+        raise OperationalError("INSERT", None, Exception("database is down"))
+
+    with monkeypatch.context() as broken:
+        broken.setattr(Session, "flush", fail)
+        with pytest.raises(OperationalError):
+            client.post(f"/api/templates/{template_id}/drafts", json={"title": "Bản lỗi"})
+
+    assert client.get("/api/drafts").json() == before
+    assert client.get(f"/api/templates/{template_id}").json()["status"] == "published"

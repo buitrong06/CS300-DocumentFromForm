@@ -9,6 +9,7 @@ from app.core.config import get_settings
 from app.core.db import check_db_connection
 from app.modules.auth.router import router as auth_router
 from app.modules.drafts.router import router as drafts_router
+from app.modules.llm.proofread_service import ProofreadingService
 from app.modules.llm.service import SemanticVerificationService
 from app.modules.notifications.router import router as notifications_router
 from app.modules.presets.router import router as presets_router
@@ -30,6 +31,9 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.semantic_service = SemanticVerificationService.from_settings(
         active_settings.to_llm_settings(),
         warmup=active_settings.app_env != "test",
+    )
+    application.state.proofreading_service = ProofreadingService.from_settings(
+        active_settings.to_llm_settings(),
     )
     yield
 

@@ -121,6 +121,19 @@ describe("LibraryPage", () => {
     expect(clickSpy).toHaveBeenCalled();
   });
 
+  it("offers import and Template creation to a user who owns no Templates (UC-C02 TC02)", async () => {
+    vi.mocked(listTemplates).mockResolvedValue([]);
+    vi.mocked(listDrafts).mockResolvedValue([]);
+
+    await renderLibrary();
+
+    expect(view.container.querySelector('a[href="/app/forms/new"]')).not.toBeNull();
+    const picker = view.element<HTMLInputElement>('input[aria-label="Chọn tệp DOCX cá nhân"]');
+    const clickSpy = vi.spyOn(picker, "click");
+    await click(view.element<HTMLButtonElement>(".lib-add-entry"));
+    expect(clickSpy).toHaveBeenCalled();
+  });
+
   it("renames a personal draft inline and updates the list", async () => {
     vi.mocked(renameDraft).mockResolvedValue({
       ...sampleDraft,
@@ -323,7 +336,7 @@ describe("LibraryPage", () => {
     expect(view.container.textContent).not.toMatch(/\bv\d+\b/);
   });
 
-  it("filters templates by status pills and search text", async () => {
+  it("defaults to published templates and filters by status pills and search text (ISS-023)", async () => {
     vi.mocked(listTemplates).mockResolvedValue([
       sampleTemplate,
       {
@@ -339,8 +352,11 @@ describe("LibraryPage", () => {
     expect(view.container.textContent).toContain("Đã xuất bản (1)");
     expect(view.container.textContent).toContain("Đang cấu hình (1)");
 
-    await click(view.button("Đang cấu hình (1)"));
     const forms = view.element('[aria-labelledby="lib-forms-heading"]');
+    expect(forms.textContent).toContain("Tờ trình cơ quan");
+    expect(forms.textContent).not.toContain("Công văn nháp");
+
+    await click(view.button("Đang cấu hình (1)"));
     expect(forms.textContent).toContain("Công văn nháp");
     expect(forms.textContent).not.toContain("Tờ trình cơ quan");
 

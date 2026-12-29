@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 
 import { useDemoMode } from "../../app/demoMode";
 import type { NavBackState } from "../../app/navigation";
-import type { AssignmentStatus, TaskStatus } from "../../shared/api/contracts";
+import type { AssignmentStatus, Page, TaskStatus, WorkspaceView } from "../../shared/api/contracts";
 import { MockBadge } from "../../shared/demo/MockBadge";
 import { SkeletonList, StatusIndicator } from "../../shared/ui";
 import { useAuth } from "../auth/useAuth";
@@ -417,8 +417,13 @@ function DelegatedByMePanel() {
   const loadCoordinatedTasks = useCallback(async () => {
     setError(null);
     try {
-      const wsPage = await listWorkspaces(null);
-      const workspaces = wsPage.items;
+      const workspaces: WorkspaceView[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: Page<WorkspaceView> = await listWorkspaces(cursor);
+        workspaces.push(...page.items);
+        cursor = page.next_cursor;
+      } while (cursor);
       if (workspaces.length === 0) {
         setTasks([]);
         setLoading(false);

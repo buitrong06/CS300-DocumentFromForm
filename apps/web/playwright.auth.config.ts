@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig, devices } from "@playwright/test";
 
+// Records browser coverage when E2E_COVERAGE=1, like playwright.config.ts.
+import "./e2e/measure/browser.ts";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const apiDir = path.resolve(__dirname, "../api");
 const pythonExe =

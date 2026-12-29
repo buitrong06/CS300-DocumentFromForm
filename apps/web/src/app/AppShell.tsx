@@ -80,6 +80,11 @@ function TemplatePage() {
   return <TemplateImportPage key={templateId ?? "new"} />;
 }
 
+function TemplateChecklistPage() {
+  const { templateId } = useParams();
+  return <TemplateImportPage key={`${templateId ?? "new"}:checklist`} initialTab="checklist" />;
+}
+
 function DraftPage() {
   const { draftId } = useParams();
   return <DraftEditorPage key={draftId} />;
@@ -137,7 +142,11 @@ function resolvePageMeta(pathname: string): PageMeta {
 // The form pages (template authoring and Draft editing) render their own
 // PageHeader because their title and actions come from page state, not route meta.
 function pageOwnsHeader(pathname: string): boolean {
-  return Boolean(matchPath("/app/forms/:templateId", pathname) || matchPath("/app/drafts/:id", pathname));
+  return Boolean(
+    matchPath("/app/forms/:templateId", pathname) ||
+      matchPath("/app/forms/:templateId/checklist", pathname) ||
+      matchPath("/app/drafts/:id", pathname),
+  );
 }
 
 export function AppShell() {
@@ -224,6 +233,7 @@ export function AppShell() {
                 <Route path="forms/config" element={<Navigate to="/app/forms" replace />} />
                 <Route path="forms/checklist" element={<Navigate to="/app/forms" replace />} />
                 <Route path="forms/finalize" element={<Navigate to="/app/forms" replace />} />
+                <Route path="forms/:templateId/checklist" element={<TemplateChecklistPage />} />
                 <Route path="forms/:templateId" element={<TemplatePage />} />
                 <Route path="drafts/:draftId" element={<DraftPage />} />
                 <Route path="workspaces" element={<WorkspacesPage />} />
