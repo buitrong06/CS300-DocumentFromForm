@@ -227,4 +227,36 @@ test.describe("UC-A04 Danh mục kiểm tra (Checklist)", () => {
     await expect(page.getByText(/Chưa duyệt Checklist/)).toBeVisible();
     await page.context().close();
   });
+
+  test("UC-A04 bước 2-4: quy tắc số tiền tách từ hướng dẫn được duyệt và áp dụng khi điền", async ({
+    browser,
+  }) => {
+    const created = await uploadByApi(AUTHOR, fixture("phieu-cau-lac-bo.docx"), "A04 Số tiền.docx");
+    const template = await api<Template>(AUTHOR, `/templates/${created.id}/field-review`, "PUT", {
+      revision: created.review.revision,
+      candidates: created.review.candidates.map((candidate) => ({
+        ...candidate,
+        status: "accepted",
+        ...(candidate.label === "Số tiền đóng quỹ"
+          ? { instructions: [{ text: "Tối thiểu 50.000 đồng; tối đa 2 triệu đồng; Nêu đúng mức quỹ" }] }
+          : {}),
+      })),
+    });
+    const moneyKey = keyOf(template, "Số tiền đóng quỹ");
+    const page = await openAs(browser, AUTHOR, `/app/forms/${template.id}/checklist`);
+    await button(page, "Phân tách từ hướng dẫn").click();
+    const card = cardFor(page, moneyKey);
+    await expect(card.getByLabel("Giá trị Giá trị nhỏ nhất cho Số tiền đóng quỹ")).toHaveValue("50000");
+    await expect(card.getByLabel("Giá trị Giá trị lớn nhất cho Số tiền đóng quỹ")).toHaveValue("2000000");
+    await button(page, "Duyệt & lưu Checklist").click();
+    await expect(page.getByText("Đã duyệt checklist")).toBeVisible();
+
+    const published = await api<Template>(AUTHOR, `/templates/${template.id}/publish`, "POST");
+    const draft = await draftFrom(AUTHOR, published, "A04 Số tiền", { [moneyKey]: "10000" });
+    await page.goto(`/app/drafts/${draft.id}`);
+    await expect(page.getByText("Số tiền đóng quỹ phải lớn hơn hoặc bằng 50000").first()).toBeVisible();
+    await page.getByLabel(/^Số tiền đóng quỹ/).fill("3000000");
+    await expect(page.getByText("Số tiền đóng quỹ phải nhỏ hơn hoặc bằng 2000000").first()).toBeVisible();
+    await page.context().close();
+  });
 });

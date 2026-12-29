@@ -17,6 +17,7 @@ import {
   keyOf,
   openAs,
   PRESET,
+  publishedFromPreset,
   publishedTemplate,
   publishedToTrinh,
   saveCompany,
@@ -403,6 +404,75 @@ test.describe("UC-A03 Cấu hình trường", () => {
   });
 });
 
+test.describe("UC-A03 Nhận diện chỗ trống", () => {
+  const CLUB = "phieu-cau-lac-bo.docx";
+
+  test("UC-A03 bước 1: nhận ô đánh dấu, ô bảng trống, ngoặc vuông và chú thích Word", async ({
+    browser,
+  }) => {
+    const page = await openAs(browser, AUTHOR, "/app/forms/new");
+    await chooseFile(page, "Chọn tệp DOCX", "A03 Phiếu CLB.docx", fixture(CLUB));
+    const list = fieldList(page);
+    for (const label of [
+      "Họ và tên",
+      "Giới tính",
+      "Tên đơn vị",
+      "Số điện thoại",
+      "Dòng 2: Hoạt động",
+      "Lý do tham gia",
+      "Số tiền đóng quỹ",
+      "Sở trường",
+    ])
+      await expect(list.getByRole("button", { name: new RegExp(label) }).first()).toBeVisible();
+
+    const id = Number(page.url().split("/").pop());
+    const { review } = await api<Template>(AUTHOR, `/templates/${id}`);
+    const byLabel = (label: string) => review.candidates.find((item) => item.label === label)!;
+    expect(byLabel("Giới tính").type).toBe("choice");
+    expect(byLabel("Ngày sinh").type).toBe("date");
+    expect(byLabel("Số tiền đóng quỹ").type).toBe("money");
+    expect(JSON.stringify(byLabel("Sở trường"))).toContain("Ghi tối đa 100 ký tự");
+    await page.context().close();
+  });
+
+  test("UC-A03 bước 2: giá trị điền vào đúng ô đã nhận diện trong văn bản xuất ra", async ({
+    browser,
+  }) => {
+    const template = await approvedTemplate(AUTHOR, CLUB, "A03 Điền đúng ô.docx", {}, true);
+    const { draft } = await api<{ draft: Draft }>(
+      AUTHOR,
+      `/templates/${template.id}/one-off-draft`,
+      "POST",
+      { title: "A03 Điền đúng ô" },
+    );
+    await saveDraft(AUTHOR, draft, {
+      [keyOf(template, "Họ và tên")]: "Người Đăng Ký Thử",
+      [keyOf(template, "Ngày sinh")]: "2005-02-09",
+      [keyOf(template, "Giới tính")]: "nữ",
+      [keyOf(template, "Số điện thoại")]: "0900000000",
+      [keyOf(template, "Dòng 1: Hoạt động")]: "Hiến máu nhân đạo",
+      [keyOf(template, "Lý do tham gia")]: "Muốn rèn luyện kỹ năng tổ chức.",
+      [keyOf(template, "Số tiền đóng quỹ")]: "150000",
+    });
+    const page = await openAs(browser, AUTHOR, `/app/drafts/${draft.id}`);
+    await button(page, "Xuất văn bản").click();
+    const download = page.waitForEvent("download");
+    await button(page, "Tải DOCX bản cuối").click();
+    const text = await docxText(await download);
+    for (const value of [
+      "Người Đăng Ký Thử",
+      "0900000000",
+      "Hiến máu nhân đạo",
+      "Muốn rèn luyện kỹ năng tổ chức.",
+      "150.000",
+    ])
+      expect(text).toContain(value);
+    expect(text).toMatch(/☒\s*Nữ/);
+    expect(text).toMatch(/☐\s*Nam/);
+    await page.context().close();
+  });
+});
+
 test.describe("UC-A05 Điền thử và lưu Mẫu biểu", () => {
   const REQUIRED_TAX_CODE = { "Mã số thuế": { required: true } };
 
@@ -754,6 +824,49 @@ test.describe("UC-A09 Xuất tài liệu", () => {
     await page.context().close();
   });
 
+  test("UC-A09 A1: sai quy cách thể thức thì chặn bản cuối và chỉ rõ từng lỗi, sửa xong tải được", async ({
+    browser,
+  }) => {
+    const template = await publishedFromPreset(PERSONAL, "quyet_dinh", "A09 Thể thức");
+    const good = {
+      so_ky_hieu: "05/QĐ-ĐHKHTN",
+      trich_yeu: "Phê duyệt kế hoạch mua sắm thiết bị",
+      tham_quyen_ban_hanh: "HIỆU TRƯỞNG TRƯỜNG KIỂM THỬ",
+      can_cu: "Luật Giáo dục đại học;\nNghị quyết của Hội đồng trường.",
+      noi_dung: "Phê duyệt kế hoạch mua sắm thiết bị.",
+      noi_nhan: "- Như Điều 3;\n- Lưu: VT.",
+    };
+    const draft = await draftFrom(PERSONAL, template, "A09 Thể thức", {
+      ...good,
+      so_ky_hieu: "5/QĐ-ĐHKHTN",
+      tham_quyen_ban_hanh: "Hiệu trưởng",
+      can_cu: "Căn cứ Luật Giáo dục đại học;",
+      noi_nhan: "- Như Điều 3;\n- Phòng Đào tạo.",
+    });
+    const page = await openAs(browser, PERSONAL, `/app/drafts/${draft.id}`);
+    await button(page, "Xuất văn bản").click();
+    const problems = page.getByRole("list", { name: "Lỗi cần xử lý trước khi xuất bản cuối" });
+    await expect(problems.getByRole("listitem")).toHaveCount(4);
+    for (const message of [
+      "phải có dạng 12/QĐ-ĐHKHTN",
+      "phải viết hoa toàn bộ",
+      "không gõ chữ “Căn cứ”",
+      "dòng cuối phải là",
+    ])
+      await expect(problems).toContainText(message);
+    await expect(button(page, "Tải DOCX bản cuối")).toBeDisabled();
+
+    await saveDraft(PERSONAL, draft, good);
+    await page.reload();
+    await button(page, "Xuất văn bản").click();
+    await expect(page.getByText("Đạt điều kiện xuất bản cuối")).toBeVisible();
+    const download = await downloadBy(page, "Tải DOCX bản cuối");
+    const text = await docxText(download);
+    expect(text).toContain("05/QĐ-ĐHKHTN");
+    expect(text).toContain("Nghị quyết của Hội đồng trường.");
+    await page.context().close();
+  });
+
   test("UC-A09 A3: dịch vụ PDF lỗi thì báo rõ, thử lại là tải được", async ({ browser }) => {
     const draft = await personalDraft(PERSONAL, "A09 Thử lại", "Phụ huynh Kiên Nhẫn");
     const page = await openAs(browser, PERSONAL, "/app/forms");
@@ -1060,5 +1173,46 @@ test.describe("UC-C03 Quản lý tài liệu cá nhân", () => {
     expect(kept.draft.title).toBe("C03 Xung đột");
     expect(kept.draft.field_values[key]).toBe("Sửa ở máy khác");
     await page.context().close();
+  });
+});
+
+test.describe("UC-C03 Xem trước trong thư viện", () => {
+  // Every card renders a picture, one after another, so use a person who owns little else.
+  const OWNER = "ws-assignee-a";
+
+  test("UC-C03 bước 2: danh sách hiện ảnh trang đầu của tài liệu và đổi theo nội dung đã lưu", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000); // LibreOffice draws each picture
+    const draft = await personalDraft(OWNER, "C03 Ảnh xem trước", "Phụ huynh Ảnh Một");
+    // A context of its own: openAs blocks the thumbnails to keep the other scenarios fast.
+    const context = await browser.newContext({ viewport: { width: 1360, height: 1000 } });
+    await context.addInitScript((uid) => {
+      window.localStorage.setItem("docfill.dev_persona_uid", uid);
+    }, OWNER);
+    const page = await context.newPage();
+    // The card hides its picture from assistive technology, so it is found by its alt text.
+    const image = page.getByAltText("Bản xem trước trang đầu của C03 Ảnh xem trước");
+    const preview = () =>
+      page
+        .waitForResponse((res) => res.url().includes(`/api/drafts/${draft.id}/preview`) && res.ok(), {
+          timeout: 45_000,
+        })
+        .then((res) => res.body());
+
+    const first = preview();
+    await page.goto("/app/forms");
+    const before = await first;
+    expect(before.subarray(1, 4).toString()).toBe("PNG");
+    await expect(image.first()).toBeVisible();
+
+    await saveDraft(OWNER, draft, {
+      [Object.keys(draft.field_values)[0]!]: "Một họ tên khác hẳn và dài hơn nhiều",
+    });
+    const second = preview();
+    await page.reload();
+    expect((await second).equals(before)).toBe(false);
+    await expect(image.first()).toBeVisible();
+    await context.close();
   });
 });

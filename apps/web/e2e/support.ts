@@ -111,11 +111,20 @@ export async function publishedTemplate(
 export const PRESET = "Thể thức văn bản hành chính (Nghị định 30/2020/NĐ-CP)";
 
 /** A published "Tờ trình" from the Decree 30 Preset: the Fields carry format rules and AI criteria. */
-export async function publishedToTrinh(uid: string, name: string): Promise<Template> {
+export function publishedToTrinh(uid: string, name: string): Promise<Template> {
+  return publishedFromPreset(uid, "to_trinh", name);
+}
+
+/** The same for any document type of that Preset. */
+export async function publishedFromPreset(
+  uid: string,
+  documentType: string,
+  name: string,
+): Promise<Template> {
   const presets = await api<{ id: number; name: string }[]>(uid, "/presets");
   const created = await api<Template>(uid, "/templates/from-preset", "POST", {
     preset_id: presets.find((preset) => preset.name === PRESET)!.id,
-    document_type_key: "to_trinh",
+    document_type_key: documentType,
     name,
     org_constants: { issuing_org: "TRƯỜNG KIỂM THỬ", signer_title: "HIỆU TRƯỞNG" },
   });

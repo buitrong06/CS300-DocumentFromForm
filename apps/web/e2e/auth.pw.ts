@@ -34,6 +34,7 @@ test.describe("Firebase Auth End-to-End (Playwright + Auth Emulator + PostgreSQL
   test("1-3. Sign-up preserves Vietnamese display_name, survives F5 reload, and honors deep-link redirect after sign-out", async ({
     page,
   }) => {
+    test.slow(); // many full page loads, slower still while recording coverage
     // 1. Unauthenticated root redirects to /login, then Sign-up creates Firebase + PostgreSQL user
     await page.goto("/");
     await expect(page).toHaveURL(/\/login$/);
@@ -50,8 +51,8 @@ test.describe("Firebase Auth End-to-End (Playwright + Auth Emulator + PostgreSQL
     await expect(page).toHaveURL(/\/app\/overview$/);
 
     await page.goto("/app/profile");
-    await expect(page.getByText("Nguyễn Văn Kiểm Thử")).toBeVisible();
-    await expect(page.getByText("e2e.user1@example.com")).toBeVisible();
+    await expect(page.locator("main .app-card").getByText("Nguyễn Văn Kiểm Thử")).toBeVisible();
+    await expect(page.locator("main .app-card").getByText("e2e.user1@example.com")).toBeVisible();
 
     const dbUser = JSON.parse(dbCtl(["get-user", "e2e.user1@example.com"])) as {
       id: number;
