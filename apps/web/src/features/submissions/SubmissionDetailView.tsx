@@ -38,6 +38,7 @@ export function SubmissionDetailView({
 }: SubmissionDetailViewProps) {
   const { submission, review, is_latest, capabilities } = detail;
   const entries = Object.entries(submission.field_values_snapshot);
+  const fieldLabels = submission.field_labels_snapshot ?? {};
   const findings = submission.verification_summary.findings;
 
   return (
@@ -111,7 +112,7 @@ export function SubmissionDetailView({
           <dl className="tsk-snapshot-grid">
             {entries.map(([key, val]) => (
               <div key={key} className="tsk-snapshot-row">
-                <dt>{key}</dt>
+                <dt>{fieldLabels[key] ?? key}</dt>
                 <dd>{formatSnapshotValue(val)}</dd>
               </div>
             ))}

@@ -153,10 +153,26 @@ def _normalize_verification_summary(
     )
 
 
+def _field_labels_for_snapshot(
+    db: Session, template_id: int, field_values_snapshot: dict[str, Any]
+) -> dict[str, str]:
+    """Map each snapshotted field_key to its human-readable Field label."""
+    labels = {
+        field.field_key: field.label
+        for field in fields_for_template(db, template_id)
+        if field.label
+    }
+    return {
+        key: labels.get(key, key)
+        for key in field_values_snapshot.keys()
+    }
+
+
 def build_submission_snapshot(
     submission: Submission,
     *,
     draft_id_fallback: int = 1,
+    field_labels: dict[str, str] | None = None,
 ) -> SubmissionSnapshot:
     return SubmissionSnapshot(
         id=submission.id,
@@ -167,6 +183,7 @@ def build_submission_snapshot(
         template_id=submission.template_id,
         source_draft_version=submission.source_draft_version,
         field_values_snapshot=dict(submission.field_values_snapshot),
+        field_labels_snapshot=field_labels or {},
         verification_summary=_normalize_verification_summary(
             submission.verification_summary,
             submission=submission,
@@ -376,7 +393,11 @@ def create_submission(
         db.flush()
 
         return SubmissionCreateResponse(
-            submission=build_submission_snapshot(submission, draft_id_fallback=draft.id),
+            submission=build_submission_snapshot(
+                submission,
+                draft_id_fallback=draft.id,
+                field_labels=_field_labels_for_snapshot(db, task.template_id, snapshot_values),
+            ),
             assignment=build_assignment_view(
                 assignment,
                 task,
@@ -504,7 +525,11 @@ def get_submission_detail(
 
         return SubmissionDetail(
             submission=build_submission_snapshot(
-                submission, draft_id_fallback=assignment.draft_id
+                submission,
+                draft_id_fallback=assignment.draft_id,
+                field_labels=_field_labels_for_snapshot(
+                    db, submission.template_id, submission.field_values_snapshot
+                ),
             ),
             review=build_review_view(review) if review is not None else None,
             is_latest=is_latest,

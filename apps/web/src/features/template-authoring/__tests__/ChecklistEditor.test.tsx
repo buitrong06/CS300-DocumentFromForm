@@ -197,7 +197,6 @@ describe("ChecklistEditor (UC-A04)", () => {
 
   it("asks before leaving with unsaved changes, and leaves directly without them", async () => {
     const onBack = vi.fn();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(
       <ChecklistEditor
         templateId={7}
@@ -212,17 +211,21 @@ describe("ChecklistEditor (UC-A04)", () => {
     const back = screen.getByRole("button", { name: "← Quay lại cấu hình trường" });
 
     fireEvent.click(back);
-    expect(confirm).not.toHaveBeenCalled();
     expect(onBack).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "+ Thêm tiêu chí" }));
     fireEvent.click(back);
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alertdialog").textContent).toContain(
+      "Checklist có thay đổi chưa lưu",
+    );
     expect(onBack).toHaveBeenCalledTimes(1);
 
-    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Ở lại" }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
     fireEvent.click(back);
+    fireEvent.click(screen.getByRole("button", { name: "Rời trang" }));
     expect(onBack).toHaveBeenCalledTimes(2);
-    confirm.mockRestore();
   });
 });

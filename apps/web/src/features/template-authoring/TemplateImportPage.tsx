@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { PageHeader } from "../../app/PageHeader";
-import { SkeletonList, SkeletonPreview, useAppToast } from "../../shared/ui";
+import { ConfirmDialog, SkeletonList, SkeletonPreview, useAppToast } from "../../shared/ui";
 import { createDraft } from "../document-filling/api";
 import { DraftFieldInput } from "../document-filling/components/DraftFieldInput";
 import { PresetPreview } from "../presets/PresetPreview";
@@ -204,6 +204,7 @@ export function TemplateImportPage({
   const [testValues, setTestValues] = useState<Record<string, string>>({});
   const [testMode, setTestMode] = useState(false);
   const [contentCheck, setContentCheck] = useState<ContentCheck | null>(null);
+  const [publishWarningOpen, setPublishWarningOpen] = useState(false);
   const [unsavedReview, setUnsavedReview] = useState(false);
   const [unsavedComposition, setUnsavedComposition] = useState(false);
   // Bumped after every server round-trip so FieldEditor re-reads normalized text.
@@ -878,16 +879,13 @@ export function TemplateImportPage({
     }
   }
 
-  async function publish(): Promise<void> {
+  async function publish(confirmed = false): Promise<void> {
     if (!template || !review) return;
-    if (
-      !contentCheck &&
-      !window.confirm(
-        "Bạn chưa chạy kiểm tra nội dung trong chế độ test. Mẫu biểu đã xuất bản không thể sửa. Vẫn xuất bản?",
-      )
-    ) {
+    if (!contentCheck && !confirmed) {
+      setPublishWarningOpen(true);
       return;
     }
+    setPublishWarningOpen(false);
     const saved =
       template.source_type === "preset"
         ? unsavedComposition
@@ -1675,74 +1673,32 @@ export function TemplateImportPage({
               )}
             </section>
           )}
-          <section className="doc-card doc-review-panel doc-source-preview">
-            <header className="doc-review-heading">
-              <div className="doc-source-heading-row">
-                <div
-                  style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 12 }}
-                >
-                  {configOpen && (
-                    <button
-                      type="button"
-                      className="doc-zoom-btn"
-                      aria-label="Quay lại danh sách Field"
-                      title="Quay lại danh sách Field"
-                      onClick={() => {
-                        // Back to State 1: the field list returns and the configuration
-                        // panel hides. `selectedId` is kept so the remembered field stays
-                        // highlighted in the list.
-                        setManualOpen(false);
-                        setConfigOpen(false);
-                      }}
-                    >
-                      ← Quay lại
-                    </button>
-                  )}
-                  <h2>DOCX nguồn</h2>
-                </div>
-                {renderPreviewZoomControls("Thu phóng DOCX nguồn")}
-              </div>
-              <div className="doc-legend" aria-label="Chú thích màu trên tài liệu">
-                <span className="doc-legend-item">
-                  <i className="is-proposed" aria-hidden="true" />
-                  Chờ duyệt
-                </span>
-                <span className="doc-legend-item">
-                  <i className="is-accepted" aria-hidden="true" />
-                  Đã duyệt
-                </span>
-                <span className="doc-legend-item">
-                  <i className="is-rejected" aria-hidden="true" />
-                  Giữ cố định
-                </span>
-                <span className="doc-legend-item">
-                  <i className="is-selected" aria-hidden="true" />
-                  Đang chọn
-                </span>
-              </div>
-            </header>
-            {renderScaledPreviewBody(true)}
-          </section>
           {editing && review && (
             <section className="doc-card doc-review-panel doc-field-editor">
               <header className="doc-review-heading">
                 <div className="doc-source-heading-row">
-                  <h2>{selected ? "Thiết lập Field" : "Thêm Field thủ công"}</h2>
-                  {/* <button */}
-                  {/*   type="button" */}
-                  {/*   className="doc-zoom-btn" */}
-                  {/*   aria-label="Quay lại danh sách Field" */}
-                  {/*   title="Quay lại danh sách Field" */}
-                  {/*   onClick={() => { */}
-                  {/*     // Back to State 1: the field list returns and the configuration */}
-                  {/*     // panel hides. `selectedId` is kept so the remembered field stays */}
-                  {/*     // highlighted in the list. */}
-                  {/*     setManualOpen(false); */}
-                  {/*     setConfigOpen(false); */}
-                  {/*   }} */}
-                  {/* > */}
-                  {/*   ← Quay lại */}
-                  {/* </button> */}
+                  <div
+                    style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 12 }}
+                  >
+                    {configOpen && (
+                      <button
+                        type="button"
+                        className="doc-zoom-btn"
+                        aria-label="Quay lại danh sách Field"
+                        title="Quay lại danh sách Field"
+                        onClick={() => {
+                          // Back to State 1: the field list returns and the configuration
+                          // panel hides. `selectedId` is kept so the remembered field stays
+                          // highlighted in the list.
+                          setManualOpen(false);
+                          setConfigOpen(false);
+                        }}
+                      >
+                        ← Quay lại
+                      </button>
+                    )}
+                    <h2>{selected ? "Thiết lập Field" : "Thêm Field thủ công"}</h2>
+                  </div>
                 </div>
                 {selected && template.status === "draft" && (
                   <FieldReviewActions
@@ -1806,6 +1762,37 @@ export function TemplateImportPage({
               </div>
             </section>
           )}
+          <section className="doc-card doc-review-panel doc-source-preview">
+            <header className="doc-review-heading">
+              <div className="doc-source-heading-row">
+                <div
+                  style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 12 }}
+                >
+                  <h2>DOCX nguồn</h2>
+                </div>
+                {renderPreviewZoomControls("Thu phóng DOCX nguồn")}
+              </div>
+              <div className="doc-legend" aria-label="Chú thích màu trên tài liệu">
+                <span className="doc-legend-item">
+                  <i className="is-proposed" aria-hidden="true" />
+                  Chờ duyệt
+                </span>
+                <span className="doc-legend-item">
+                  <i className="is-accepted" aria-hidden="true" />
+                  Đã duyệt
+                </span>
+                <span className="doc-legend-item">
+                  <i className="is-rejected" aria-hidden="true" />
+                  Giữ cố định
+                </span>
+                <span className="doc-legend-item">
+                  <i className="is-selected" aria-hidden="true" />
+                  Đang chọn
+                </span>
+              </div>
+            </header>
+            {renderScaledPreviewBody(true)}
+          </section>
         </div>
       )}
       {template.status === "draft" && testMode && (
@@ -1883,6 +1870,16 @@ export function TemplateImportPage({
           </section>
         </div>
       )}
+      <ConfirmDialog
+        open={publishWarningOpen}
+        title="Chưa kiểm tra nội dung"
+        body="Bạn chưa chạy kiểm tra nội dung trong chế độ test. Mẫu biểu đã xuất bản không thể sửa. Vẫn xuất bản?"
+        cancelLabel="Quay lại"
+        confirmLabel="Vẫn xuất bản"
+        busy={busy}
+        onCancel={() => setPublishWarningOpen(false)}
+        onConfirm={() => void publish(true)}
+      />
     </div>
   );
 }

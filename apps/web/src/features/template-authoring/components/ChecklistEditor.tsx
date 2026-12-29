@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError } from "../../../shared/api/http";
-import { SkeletonList } from "../../../shared/ui";
+import { ConfirmDialog, SkeletonList } from "../../../shared/ui";
 import type { DraftFieldType } from "../../document-filling/types";
 import {
   getTemplateChecklist,
@@ -159,6 +159,7 @@ export function ChecklistEditor({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [serverErrors, setServerErrors] = useState<string[]>([]);
+  const [leaveOpen, setLeaveOpen] = useState(false);
   const onErrorRef = useRef(onError);
   useEffect(() => {
     onErrorRef.current = onError;
@@ -200,10 +201,8 @@ export function ChecklistEditor({
   );
 
   function handleBack(): void {
-    if (
-      hasUnsavedChanges &&
-      !window.confirm("Checklist có thay đổi chưa lưu. Rời trang sẽ mất các thay đổi này. Tiếp tục?")
-    ) {
+    if (hasUnsavedChanges) {
+      setLeaveOpen(true);
       return;
     }
     onBack();
@@ -638,6 +637,20 @@ export function ChecklistEditor({
           </button>
         </footer>
       )}
+
+      <ConfirmDialog
+        open={leaveOpen}
+        title="Có thay đổi chưa lưu"
+        body="Checklist có thay đổi chưa lưu. Rời trang sẽ mất các thay đổi này. Tiếp tục?"
+        cancelLabel="Ở lại"
+        confirmLabel="Rời trang"
+        busy={busy}
+        onCancel={() => setLeaveOpen(false)}
+        onConfirm={() => {
+          setLeaveOpen(false);
+          onBack();
+        }}
+      />
     </section>
   );
 }

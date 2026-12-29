@@ -16,6 +16,7 @@ function detail(capabilities: { can_review: boolean; can_export: boolean }): Sub
       template_id: 1,
       source_draft_version: 3,
       field_values_snapshot: { kinh_phi_du_kien: "15000000" },
+      field_labels_snapshot: { kinh_phi_du_kien: "Kinh phí dự kiến" },
       verification_summary: {
         draft_id: 6,
         draft_version: 3,
@@ -86,6 +87,9 @@ describe("UC-B05 / UC-A09 submission detail", () => {
     expect(html).toContain("approved");
     expect(html).toContain("Đã đủ số liệu.");
     expect(html).toContain("15000000");
+    // The snapshot field title is the Field's label, not its key/identifier.
+    expect(html).toContain("Kinh phí dự kiến");
+    expect(html).not.toContain("kinh_phi_du_kien");
     expect(html).toContain("Kiểm tra ngữ nghĩa chưa được cấu hình.");
     expect(html).not.toContain("Phê duyệt");
     expect(html).not.toContain("Yêu cầu chỉnh sửa");

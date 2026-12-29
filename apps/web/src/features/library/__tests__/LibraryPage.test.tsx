@@ -172,18 +172,24 @@ describe("LibraryPage", () => {
     );
   });
 
-  it("soft-deletes a personal draft after confirmation and handles cancellation", async () => {
-    const confirmSpy = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
-    vi.stubGlobal("confirm", confirmSpy);
+  it("asks for app-styled confirmation before deleting a personal draft", async () => {
     vi.mocked(deleteDraft).mockResolvedValue(undefined);
 
     await renderLibrary();
     await openDraftMenu();
     await click(view.button("Xóa"));
+
+    const dialog = view.element<HTMLElement>('[role="alertdialog"]');
+    expect(dialog.textContent).toContain('Xóa bản nháp "Bản nháp tháng 12"?');
+    expect(deleteDraft).not.toHaveBeenCalled();
+
+    await click(view.button("Hủy"));
+    expect(view.container.querySelector('[role="alertdialog"]')).toBeNull();
     expect(deleteDraft).not.toHaveBeenCalled();
     expect(view.container.textContent).toContain("Bản nháp tháng 12");
 
     await openDraftMenu();
+    await click(view.button("Xóa"));
     await click(view.button("Xóa"));
     expect(deleteDraft).toHaveBeenCalledWith(11);
     expect(view.container.textContent).not.toContain("Bản nháp tháng 12");
@@ -309,9 +315,7 @@ describe("LibraryPage", () => {
     expect(forms.textContent).toContain("Tờ trình mới");
   });
 
-  it("deletes a form from its three-dot settings menu after confirmation", async () => {
-    const confirmSpy = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
-    vi.stubGlobal("confirm", confirmSpy);
+  it("deletes a form from its three-dot settings menu after app-styled confirmation", async () => {
     vi.mocked(deleteTemplate).mockResolvedValue(undefined);
 
     await renderLibrary();
@@ -320,8 +324,15 @@ describe("LibraryPage", () => {
     await click(view.button("Xóa"));
     expect(deleteTemplate).not.toHaveBeenCalled();
     expect(forms.textContent).toContain("Tờ trình cơ quan");
+    expect(view.element<HTMLElement>('[role="alertdialog"]').textContent).toContain(
+      'Xóa mẫu biểu "Tờ trình cơ quan"?',
+    );
+
+    await click(view.button("Hủy"));
+    expect(deleteTemplate).not.toHaveBeenCalled();
 
     await click(forms.querySelector<HTMLButtonElement>(".lib-entry-menu-trigger")!);
+    await click(view.button("Xóa"));
     await click(view.button("Xóa"));
     expect(deleteTemplate).toHaveBeenCalledWith(7);
     expect(forms.textContent).not.toContain("Tờ trình cơ quan");
@@ -448,11 +459,11 @@ describe("LibraryPage", () => {
   });
 
   it("keeps the personal draft and shows an error toast when deleting fails (UC-C03 A3)", async () => {
-    vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
     vi.mocked(deleteDraft).mockRejectedValue(new Error("Không thể xóa"));
 
     await renderLibrary();
     await openDraftMenu();
+    await click(view.button("Xóa"));
     await click(view.button("Xóa"));
 
     expect(view.showToast).toHaveBeenCalledWith(
