@@ -25,6 +25,12 @@
   min-width: 0;
 }
 
+.app-toast-body {
+  font-size: 13px;
+  color: var(--text-secondary, var(--text-muted));
+  margin-top: 2px;
+}
+
 .app-toast-dismiss {
   display: inline-flex;
   align-items: center;

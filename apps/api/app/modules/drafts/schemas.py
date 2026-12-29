@@ -6,13 +6,26 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.contracts.validation import ValidationFinding, ValidationResult
 from app.contracts.workspace_workflow import AssignmentEditorContext
+from app.modules.llm.schemas import CorrectionSuggestion, ProofreadLLMStatus
 from app.modules.templates.lifecycle import TemplateFieldView
+
+
+def _trimmed_title(value: str) -> str:
+    trimmed = value.strip()
+    if not trimmed:
+        raise ValueError("Title must not be empty")
+    return trimmed
 
 
 class CreateDraftRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: str = Field(min_length=1, max_length=500)
+
+    @field_validator("title")
+    @classmethod
+    def strip_non_empty_title(cls, value: str) -> str:
+        return _trimmed_title(value)
 
 
 class RenameDraftRequest(BaseModel):
@@ -24,10 +37,7 @@ class RenameDraftRequest(BaseModel):
     @field_validator("title")
     @classmethod
     def strip_non_empty_title(cls, value: str) -> str:
-        trimmed = value.strip()
-        if not trimmed:
-            raise ValueError("Title must not be empty")
-        return trimmed
+        return _trimmed_title(value)
 
 
 class DraftSavePayload(BaseModel):
@@ -84,11 +94,33 @@ class SemanticCheckView(BaseModel):
     is_stale: bool = False
 
 
+class CorrectionSuggestionsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    field_keys: list[str] | None = None
+
+
+class CorrectionSuggestionsView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    draft_version: int = Field(ge=1)
+    provider: str
+    model: str
+    guard_provider: str
+    prompt_version: str
+    llm_status: ProofreadLLMStatus = "ok"
+    checked_at: datetime
+    suggestions: list[CorrectionSuggestion] = Field(default_factory=list)
+    diagnostics: list[str] = Field(default_factory=list)
+    is_stale: bool = False
+
+
 class DraftEditorView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     draft: DraftView
     template_name: str
+    checklist_approved: bool = False
     fields: list[TemplateFieldView]
     validation: ValidationResult
     required_complete: int

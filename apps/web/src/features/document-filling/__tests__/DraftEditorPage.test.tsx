@@ -20,6 +20,7 @@ vi.mock("../api", () => ({
   saveDraft: vi.fn(),
   exportDraft: vi.fn(),
   runSemanticCheck: vi.fn(),
+  requestCorrectionSuggestions: vi.fn(),
 }));
 
 vi.mock("../../submissions/api", () => ({ createSubmission: vi.fn() }));
@@ -1009,5 +1010,75 @@ describe("DraftEditorPage saving", () => {
 
     expect(screen.getByText("Xuất DOCX thất bại")).toBeTruthy();
     expect(button("Tải DOCX bản cuối").disabled).toBe(false);
+  });
+
+  it("informs the filler when the template has no approved checklist (UC-A07 A2)", async () => {
+    const editor = editorAt(1, "Gốc");
+    editor.checklist_approved = false;
+    vi.mocked(getDraft).mockResolvedValue(editor);
+
+    await openEditor();
+
+    // The server keeps enforcing rules set on the Fields, so the notice must not deny it.
+    expect(
+      screen.getByText("Chưa duyệt Checklist — vẫn áp dụng quy tắc đã đặt cho từng trường"),
+    ).toBeTruthy();
+  });
+
+  it("preserves ?field query string and focuses the mentioned field on assigned drafts (ISS-028)", async () => {
+    const editor = editorAt(1, "Gốc");
+    editor.assignment_context = {
+      task_id: 9,
+      assignment_id: 14,
+      workspace_id: 3,
+      can_submit: true,
+      field_access: [{ template_field_id: 1, field_key: "ten", access_mode: "editable" }],
+    };
+    vi.mocked(getDraft).mockResolvedValue(editor);
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    render(
+      <MemoryRouter initialEntries={["/drafts/42?field=ten"]}>
+        <Routes>
+          <Route path="/drafts/:draftId" element={<DraftEditorPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await wait(10);
+    await wait(100);
+
+    const input = document.getElementById("field-1");
+    expect(input).not.toBeNull();
+    expect(document.activeElement).toBe(input);
+    expect(scrollSpy).toHaveBeenCalled();
+  });
+
+  it("retries a failed autosave immediately when the browser comes back online (ISS-025)", async () => {
+    vi.mocked(getDraft).mockResolvedValue(editorAt(1, "Gốc"));
+    vi.mocked(saveDraft)
+      .mockRejectedValueOnce(new Error("Mất kết nối mạng"))
+      .mockResolvedValueOnce(editorAt(2, "Bản sửa offline"));
+
+    await openEditor();
+    type("Bản sửa offline");
+    await wait(750);
+
+    expect(savedRequests()).toHaveLength(1);
+    expect(screen.getByText(/Sẽ tự thử lại sau 2 giây/)).toBeTruthy();
+
+    // Browser reconnects before the 2-second backoff timer expires.
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      await Promise.resolve();
+    });
+    await wait(10);
+
+    expect(savedRequests()).toHaveLength(2);
+    expect(savedRequests()[1]).toEqual({
+      expected_version: 1,
+      field_values: { ten: "Bản sửa offline" },
+    });
+    expect(screen.getByText("Đã tự động lưu")).toBeTruthy();
   });
 });

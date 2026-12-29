@@ -1092,6 +1092,7 @@ describe("TemplateImportPage", () => {
     const createBtn = view.button("Tạo Bản nháp");
     await typeText(titleInput, "   ");
     expect(createBtn.disabled).toBe(true);
+    expect(document.body.textContent).toContain("Nhập tên trước khi tạo");
 
     await typeText(titleInput, "  Tờ trình tháng 12  ");
     expect(createBtn.disabled).toBe(false);

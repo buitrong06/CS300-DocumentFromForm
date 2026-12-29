@@ -45,7 +45,7 @@ describe("AppToastProvider", () => {
     expect(showToast).not.toBeNull();
 
     await act(async () => {
-      showToast?.("Đã gửi bình luận.", "Chi tiết sẽ không hiển thị", "success");
+      showToast?.("Đã gửi bình luận.", "Chi tiết phản hồi từ máy chủ", "success");
     });
     await act(async () => {
       await Promise.resolve();
@@ -59,9 +59,10 @@ describe("AppToastProvider", () => {
     expect(toast?.querySelectorAll(".fui-ToastTitle__media").length).toBe(1);
     expect(toast?.querySelector(".app-toast-check")).not.toBeNull();
     expect(body.textContent).toContain("Đã gửi bình luận.");
-    // The toast has no body line.
-    expect(toast?.querySelector(".fui-ToastBody")).toBeNull();
-    expect(body.textContent).not.toContain("Chi tiết sẽ không hiển thị");
+    // Toast body renders when provided (ISS-026).
+    const toastBody = toast?.querySelector(".fui-ToastBody");
+    expect(toastBody).not.toBeNull();
+    expect(toastBody?.textContent).toContain("Chi tiết phản hồi từ máy chủ");
 
     await act(async () => {
       (dismiss as HTMLButtonElement).click();
@@ -70,5 +71,27 @@ describe("AppToastProvider", () => {
       await Promise.resolve();
     });
     expect(body.querySelector("button[aria-label='Đóng thông báo']")).toBeNull();
+  });
+
+  it("omits ToastBody when no detail body is provided", async () => {
+    let showToast: ReturnType<typeof useAppToast>["showToast"] | null = null;
+    await act(async () => {
+      root.render(
+        <AppToastProvider>
+          <ToastTrigger onReady={(fn) => (showToast = fn)} />
+        </AppToastProvider>,
+      );
+    });
+
+    await act(async () => {
+      showToast?.("Đã lưu.", undefined, "info");
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const toast = document.body.querySelector(".fui-Toast");
+    expect(toast).not.toBeNull();
+    expect(toast?.querySelector(".fui-ToastBody")).toBeNull();
   });
 });

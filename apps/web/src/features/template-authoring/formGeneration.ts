@@ -41,6 +41,8 @@ export interface FieldRules {
   minimum?: number | null;
   maximum?: number | null;
   decimal_places?: number | null;
+  min_date?: string | null;
+  max_date?: string | null;
   currency?: string | null;
   format?: string | null;
 }
@@ -61,6 +63,7 @@ export interface FieldCandidate {
   options: ChoiceOption[];
   rules: FieldRules;
   section?: string | null;
+  semantic_criteria?: Record<string, unknown>[];
 }
 
 export interface DocumentBlock {
@@ -194,11 +197,49 @@ export interface TemplateDraft {
   source_artifact_id: number | null;
   org_constants: Record<string, unknown>;
   preset_composition?: PresetTemplateComposition | null;
+  checklist_approved?: boolean;
   is_one_off?: boolean;
   published_at: string | null;
   review: FormGeneration | null;
   fields: TemplateFieldView[];
   compliance?: ComplianceReport | null;
+}
+
+export interface AutomaticRuleItem {
+  rule_type: string;
+  value: number | string;
+  source_text?: string | null;
+}
+
+export interface SemanticCriterionItem {
+  id: string;
+  criterion: string;
+  check_at?: "draft";
+  source?: "instruction" | "preset" | "manual";
+}
+
+export interface FieldChecklistState {
+  field_key: string;
+  label: string;
+  field_type: DraftFieldType;
+  is_required: boolean;
+  instructions: string | null;
+  automatic_rules: AutomaticRuleItem[];
+  semantic_criteria: SemanticCriterionItem[];
+  skipped_required_clauses: string[];
+}
+
+export interface TemplateChecklist {
+  template_id: number;
+  status: "draft" | "published" | "archived";
+  checklist_approved: boolean;
+  fields: FieldChecklistState[];
+}
+
+export interface ChecklistIssue {
+  field_key: string;
+  code: string;
+  message: string;
 }
 
 export interface FormattingPresetOption {

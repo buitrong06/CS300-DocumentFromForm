@@ -5,7 +5,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 const ROOT_TASK = "Lập tờ trình kinh phí MHX";
 const SUPERIOR_WORKSPACE = "Ban Tổ chức";
 
-test("an assignee can open their live draft directly from the mobile task card", async ({ page }) => {
+test("UC-B02 an assignee can open their live draft directly from the mobile task card", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("docfill.dev_persona_uid", "ws-assignee-a"));
   await page.goto("/app/tasks");
 

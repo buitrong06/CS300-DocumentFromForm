@@ -7,6 +7,7 @@ import { createDraft } from "../document-filling/api";
 import { DraftFieldInput } from "../document-filling/components/DraftFieldInput";
 import { PresetPreview } from "../presets/PresetPreview";
 import { BindingPicker } from "./components/BindingPicker";
+import { ChecklistEditor } from "./components/ChecklistEditor";
 import { FieldEditor } from "./components/FieldEditor";
 import { FieldReviewActions } from "./components/FieldReviewActions";
 import { PresetComposer } from "./components/PresetComposer";
@@ -122,11 +123,12 @@ function defaultDraftTitle(loaded: TemplateDraft): string {
 
 const AUTHORING_STEPS = [
   { id: 1, label: "Nguồn mẫu" },
-  { id: 2, label: "Cấu hình trường & quy tắc" },
-  { id: 3, label: "Xuất bản" },
+  { id: 2, label: "Cấu hình trường" },
+  { id: 3, label: "Checklist kiểm tra" },
+  { id: 4, label: "Xuất bản" },
 ] as const;
 
-function AuthoringStepper({ current }: { current: 1 | 2 | 3 }) {
+function AuthoringStepper({ current }: { current: 1 | 2 | 3 | 4 }) {
   return (
     <ol className="doc-stepper" aria-label="Tiến trình tạo Mẫu biểu">
       {AUTHORING_STEPS.map((step) => (
@@ -145,7 +147,11 @@ function AuthoringStepper({ current }: { current: 1 | 2 | 3 }) {
   );
 }
 
-export function TemplateImportPage() {
+export function TemplateImportPage({
+  initialTab = "fields",
+}: {
+  initialTab?: "fields" | "checklist";
+} = {}) {
   const { templateId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -162,6 +168,7 @@ export function TemplateImportPage() {
   // so the remembered field stays highlighted in State 1.
   const [configOpen, setConfigOpen] = useState(false);
   const [leftPanelTab, setLeftPanelTab] = useState<"fields" | "compliance">("fields");
+  const [checklistOpen, setChecklistOpen] = useState(initialTab === "checklist");
   const [fieldFilter, setFieldFilter] = useState<"all" | "proposed" | "accepted">("all");
   const [sourcePreview, setSourcePreview] = useState<{ templateId: number; html: string } | null>(
     null,
@@ -819,6 +826,18 @@ export function TemplateImportPage() {
     navigate("/app/forms");
   }
 
+  async function openChecklist(): Promise<void> {
+    if (!template || template.is_one_off) return;
+    if (template.status === "draft") {
+      if (template.source_type === "preset") {
+        if (unsavedComposition && !(await applyComposition())) return;
+      } else if (unsavedReview && !(await saveReview())) {
+        return;
+      }
+    }
+    setChecklistOpen(true);
+  }
+
   async function openTestMode(): Promise<void> {
     if (template?.source_type === "preset") {
       if (unsavedComposition && !(await applyComposition())) return;
@@ -1319,6 +1338,20 @@ export function TemplateImportPage() {
                 Lưu cấu hình
               </button>
             )}
+            {!template.is_one_off && (
+              <button
+                type="button"
+                disabled={busy}
+                className="doc-secondary"
+                onClick={() => (checklistOpen ? setChecklistOpen(false) : void openChecklist())}
+              >
+                {checklistOpen
+                  ? "Cấu hình trường"
+                  : template.checklist_approved
+                    ? "Checklist (Đã duyệt)"
+                    : "Checklist kiểm tra"}
+              </button>
+            )}
             {template.status === "draft" && (
               <>
                 <button
@@ -1346,6 +1379,9 @@ export function TemplateImportPage() {
                     >
                       Tạo bản nháp &amp; Điền ngay
                     </button>
+                    {!draftTitle.trim() && (
+                      <span className="app-muted">Nhập tên trước khi tạo (không chỉ khoảng trắng).</span>
+                    )}
                   </>
                 ) : (
                   <button
@@ -1375,6 +1411,9 @@ export function TemplateImportPage() {
                 >
                   Tạo Bản nháp
                 </button>
+                {!draftTitle.trim() && (
+                  <span className="app-muted">Nhập tên trước khi tạo (không chỉ khoảng trắng).</span>
+                )}
               </>
             )}
             {template.status === "published" && template.is_one_off && (
@@ -1385,8 +1424,22 @@ export function TemplateImportPage() {
           </div>
         }
       />
-      <AuthoringStepper current={template.status === "published" ? 3 : 2} />
-      {template.source_type === "preset" && composition ? (
+      <AuthoringStepper
+        current={template.status === "published" ? 4 : checklistOpen ? 3 : 2}
+      />
+      {checklistOpen && !template.is_one_off ? (
+        <ChecklistEditor
+          key={`${template.id}:${template.review?.revision ?? 0}:${template.fields.length}`}
+          templateId={template.id}
+          disabled={template.status !== "draft"}
+          onBack={() => setChecklistOpen(false)}
+          onSaved={async () => {
+            replaceTemplate(await getTemplate(template.id));
+          }}
+          onNotify={(text) => notify(text)}
+          onError={(text) => notifyError(text)}
+        />
+      ) : template.source_type === "preset" && composition ? (
         <div className="preset-composer-grid">
           <section className="doc-card doc-review-panel">
             <div className="doc-review-scroll">

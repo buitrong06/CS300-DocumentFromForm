@@ -80,6 +80,7 @@ class TemplateDraftView(BaseModel):
     source_artifact_id: int | None
     org_constants: dict[str, Any]
     preset_composition: PresetTemplateComposition | None = None
+    checklist_approved: bool = False
     is_one_off: bool = False
     published_at: datetime | None
     review: FormGeneration | None
@@ -265,6 +266,7 @@ def template_view(
         source_artifact_id=template.source_artifact_id,
         org_constants=dict(template.org_constants),
         preset_composition=_stored_composition(template.preset_composition),
+        checklist_approved=template.checklist_approved,
         is_one_off=template.is_one_off,
         published_at=template.published_at,
         review=generation_from_template(template, artifact),
@@ -638,6 +640,7 @@ def create_preset_template(
         preset_composition=(
             request.composition.model_dump(mode="json") if request.composition is not None else None
         ),
+        checklist_approved=True,
     )
     with db.begin():
         row = owned_template_by_slug(db, owner_id, generation.id)
@@ -942,6 +945,7 @@ def candidate_from_field(field: TemplateField) -> FieldCandidate:
         ],
         options=list(field.choice_options),
         rules=FieldRules.model_validate(rules_data),
+        semantic_criteria=list(field.semantic_criteria),
     )
 
 

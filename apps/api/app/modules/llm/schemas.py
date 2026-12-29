@@ -15,6 +15,9 @@ GuardProviderName = Literal["disabled", "gemini_decision"]
 GuardAction = Literal["flag_skip_llm", "warn_only"]
 FailMode = Literal["uncertain", "allow"]
 LocalIssueKind = Literal["blocked_phrase", "non_vn_en", "inappropriate_term", "too_long"]
+CorrectionCategory = Literal["spelling", "punctuation", "convention", "terminology"]
+SensitiveEntityReason = Literal["number", "date", "proper_name"]
+CorrectionSource = Literal["rule", "llm"]
 
 
 class LLMSettings(BaseSettings):
@@ -157,3 +160,72 @@ class LocalGuardFieldResult(BaseModel):
     sanitized_text: str
     issues: tuple[LocalGuardIssue, ...] = ()
     skip_llm: bool = False
+
+
+# "partial": a guard or a failed batch kept some Fields away from the LLM.
+ProofreadLLMStatus = Literal["disabled", "ok", "partial", "failed"]
+
+
+class ProofreadFieldTask(BaseModel):
+    """One editable draft field submitted for proofreading."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    field_key: str = Field(min_length=1, max_length=255)
+    label: str = Field(min_length=1, max_length=255)
+    field_type: str = Field(min_length=1, max_length=64)
+    value: str
+    format_rules: list[str] = Field(default_factory=list)
+
+
+class RawCorrectionSuggestion(BaseModel):
+    """Structured minor-fix proposal returned by an LLM proofreader before grounding."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    field_key: str = Field(min_length=1, max_length=255)
+    category: CorrectionCategory
+    original_text: str = Field(min_length=1, max_length=300)
+    suggested_text: str = Field(max_length=300)
+    reason: str = Field(min_length=1, max_length=500)
+    is_sensitive_entity: bool = False
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
+class ProofreadBatchEnvelope(BaseModel):
+    """JSON schema envelope requested from structured-output LLM proofreaders."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    suggestions: list[RawCorrectionSuggestion] = Field(default_factory=list)
+
+
+class ProofreadProviderResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    suggestions: list[RawCorrectionSuggestion] = Field(default_factory=list)
+    provider: str
+    model: str
+    diagnostics: list[str] = Field(default_factory=list)
+    failed: bool = False
+
+
+class CorrectionSuggestion(BaseModel):
+    """Grounded, non-overlapping tracked-change suggestion returned to the Filler."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=64)
+    field_key: str = Field(min_length=1, max_length=255)
+    field_label: str = Field(min_length=1, max_length=255)
+    category: CorrectionCategory
+    source: CorrectionSource
+    original_text: str = Field(min_length=1, max_length=300)
+    suggested_text: str = Field(max_length=300)
+    start_offset: int = Field(ge=0)
+    end_offset: int = Field(gt=0)
+    context_before: str = Field(default="", max_length=120)
+    context_after: str = Field(default="", max_length=120)
+    reason: str = Field(min_length=1, max_length=500)
+    is_sensitive_entity: bool = False
+    sensitive_entity_reasons: list[SensitiveEntityReason] = Field(default_factory=list)

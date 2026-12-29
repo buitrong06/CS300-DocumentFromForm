@@ -12,6 +12,7 @@ import type {
   PresetImport,
   PresetPreview,
   PresetTemplateComposition,
+  TemplateChecklist,
   TemplateDraft,
   TemplateSummary,
 } from "./formGeneration";
@@ -143,6 +144,37 @@ export async function downloadTemplateSource(templateId: number) {
 
 export async function publishTemplate(templateId: number): Promise<TemplateDraft> {
   return apiJson<TemplateDraft>(`/api/templates/${templateId}/publish`, { method: "POST" });
+}
+
+export async function getTemplateChecklist(templateId: number): Promise<TemplateChecklist> {
+  return apiJson<TemplateChecklist>(`/api/templates/${templateId}/checklist`);
+}
+
+export async function proposeTemplateChecklist(templateId: number): Promise<TemplateChecklist> {
+  return apiJson<TemplateChecklist>(`/api/templates/${templateId}/checklist/propose`, {
+    method: "POST",
+  });
+}
+
+export async function saveTemplateChecklist(
+  templateId: number,
+  fields: Array<{
+    field_key: string;
+    automatic_rules: Array<{ rule_type: string; value: number | string }>;
+    semantic_criteria: Array<{
+      id: string;
+      criterion: string;
+      check_at: "draft";
+      source: "instruction" | "preset" | "manual";
+    }>;
+  }>,
+  approve = true,
+): Promise<TemplateChecklist> {
+  return apiJson<TemplateChecklist>(`/api/templates/${templateId}/checklist`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fields, approve }),
+  });
 }
 
 export async function setTemplateCompliancePreset(

@@ -1,10 +1,17 @@
+import json
 from io import BytesIO
 from zipfile import ZipFile
+
+from lxml import etree
 
 from app.modules.templates.schemas import CandidateStatus, FieldType, FillRequest
 from app.modules.templates.services.docx_analyzer import DocxAnalyzer
 from app.modules.templates.services.docx_filler import DocxFiller
+from app.modules.templates.services.docx_preview import DocxPreviewRenderer
 from tests.fixtures.docx import docx_with_body
+
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+NS = {"w": W}
 
 
 def word_document_text(payload: bytes) -> str:
@@ -132,6 +139,66 @@ def test_fills_bulleted_long_text_with_arbitrary_item_count_and_preserves_alignm
     assert xml.count('w:firstLine="720"') == 3
     assert "………………………………" not in xml
     assert "2. Mặt chưa được:" in xml
+
+
+def _mixed_rich_text() -> str:
+    def paragraph(text: str) -> dict[str, object]:
+        return {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+
+    items = [{"type": "listItem", "content": [paragraph(t)]} for t in ("Đúng hạn", "Đạt chỉ tiêu")]
+    content = [paragraph("1.1 Về tiến độ:"), {"type": "bulletList", "content": items}]
+    return json.dumps({"type": "doc", "content": content}, ensure_ascii=False)
+
+
+def _fill_single_field(body: str, value: str) -> list[tuple[str, str | None]]:
+    """Fill the only detected field; return (text, first-line indent) per paragraph."""
+    source = docx_with_body(body)
+    generation = DocxAnalyzer().analyze(source, "mixed.docx")
+    field = generation.candidates[0].model_copy(
+        update={"status": CandidateStatus.ACCEPTED, "type": FieldType.LONG_TEXT}
+    )
+    generation.candidates = [field]
+    output = DocxFiller().fill(source, generation, FillRequest(values={field.id: value}))
+    return [
+        (
+            "".join(node.text or "" for node in paragraph.findall(".//w:t", NS)),
+            None if (ind := paragraph.find("w:pPr/w:ind", NS)) is None
+            else ind.get(f"{{{W}}}firstLine"),
+        )
+        for paragraph in etree.fromstring(word_document_text(output).encode()).iter(f"{{{W}}}p")
+    ]
+
+
+def test_sub_headings_in_a_dashed_long_text_field_are_not_dashed() -> None:
+    """UC-A06 TC09."""
+    paragraphs = _fill_single_field(
+        "<w:p><w:r><w:t>1. Mặt được:</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr><w:r><w:t>- ………………………</w:t></w:r></w:p>',
+        _mixed_rich_text(),
+    )
+
+    assert [text for text, _ in paragraphs] == [
+        "1. Mặt được:",
+        "1.1 Về tiến độ:",
+        "- Đúng hạn",
+        "- Đạt chỉ tiêu",
+    ]
+
+
+def test_lists_on_pure_dotted_lines_are_indented_like_the_surrounding_text() -> None:
+    """UC-A06 TC09."""
+    paragraphs = _fill_single_field(
+        '<w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr><w:r><w:t>Kết quả:</w:t></w:r></w:p>'
+        "<w:p><w:r><w:t>………………………………………………</w:t></w:r></w:p>",
+        _mixed_rich_text(),
+    )
+
+    assert paragraphs == [
+        ("Kết quả:", "720"),
+        ("1.1 Về tiến độ:", "720"),
+        ("- Đúng hạn", "720"),
+        ("- Đạt chỉ tiêu", "720"),
+    ]
 
 
 def test_adds_space_when_label_touches_blank_without_whitespace() -> None:
@@ -343,3 +410,102 @@ def test_strip_word_comments_handles_xml_comments_across_parts() -> None:
     )
     assert "Đã điền thành công" in word_document_text(filled)
 
+
+def test_pure_dotted_long_text_preserves_first_line_indent_and_skips_empty_bullets() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>1. Nội dung chi tiết:</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr>'
+        "<w:r><w:t>………………………………</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr>'
+        "<w:r><w:t>………………………………</w:t></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "pure-dotted-indent.docx")
+    field = generation.candidates[0].model_copy(
+        update={"status": CandidateStatus.ACCEPTED, "type": FieldType.LONG_TEXT}
+    )
+    generation.candidates = [field]
+    tiptap = (
+        '{"type":"doc","content":['
+        '{"type":"paragraph","content":[{"type":"text","text":"Đoạn một."}]},'
+        '{"type":"bulletList","content":['
+        '{"type":"listItem","content":[{"type":"paragraph","content":['
+        '{"type":"text","text":"Mục một"}]}]},'
+        '{"type":"listItem","content":[{"type":"paragraph"}]}'
+        "]}]}"
+    )
+
+    output = DocxFiller().fill(source, generation, FillRequest(values={field.id: tiptap}))
+    xml = word_document_text(output)
+
+    assert "Đoạn một." in xml
+    assert "- Mục một" in xml
+    assert xml.count('w:firstLine="720"') == 2
+    assert xml.count("- ") == 1
+    assert "• " not in xml
+    assert "………………………………" not in xml
+
+
+def test_dashed_dotted_long_text_does_not_force_dash_onto_numbered_headings() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>1. Kết quả thực hiện:</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr>'
+        "<w:r><w:t>- ………………………………</w:t></w:r></w:p>"
+    )
+    generation = DocxAnalyzer().analyze(source, "dashed-headings.docx")
+    field = generation.candidates[0].model_copy(
+        update={"status": CandidateStatus.ACCEPTED, "type": FieldType.LONG_TEXT}
+    )
+    generation.candidates = [field]
+    tiptap = (
+        '{"type":"doc","content":['
+        '{"type":"paragraph","content":[{"type":"text","text":"1.1 Về tiến độ:"}]},'
+        '{"type":"bulletList","content":['
+        '{"type":"listItem","content":[{"type":"paragraph","content":['
+        '{"type":"text","text":"Hoàn thành đúng hạn"}]}]}'
+        "]}]}"
+    )
+
+    output = DocxFiller().fill(source, generation, FillRequest(values={field.id: tiptap}))
+    xml = word_document_text(output)
+
+    assert "1.1 Về tiến độ:" in xml
+    assert "- 1.1 Về tiến độ:" not in xml
+    assert "- Hoàn thành đúng hạn" in xml
+
+
+def test_detects_single_ellipsis_blanks_for_time_and_place() -> None:
+    """UC-A03 TC11 — the BM-06 lines."""
+    source = docx_with_body(
+        "<w:p><w:r><w:t>Thời gian: …giờ…phút, ngày …/…/2024 (thứ…)</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>Địa điểm: Phòng…, cơ sở…, Trường Đại học.</w:t></w:r></w:p>"
+    )
+    analyzer = DocxAnalyzer()
+    generation = analyzer.analyze(source, "time-place.docx")
+
+    blocks = [o.block_id for c in generation.candidates for o in c.occurrences]
+    assert blocks.count("body/p:0") == 4  # giờ, phút, date, thứ
+    assert blocks.count("body/p:1") == 2  # Phòng, cơ sở
+    labels = [c.label for c in generation.candidates]
+    assert not [label for label in labels if "…" in label], labels
+    assert {"Giờ", "Phút"} <= set(labels)
+
+
+def test_an_ellipsis_in_prose_is_not_a_blank() -> None:
+    source = docx_with_body(
+        "<w:p><w:r><w:t>Hỗ trợ văn phòng… và thu nhập, … theo quy định.</w:t></w:r></w:p>"
+    )
+
+    assert DocxAnalyzer().analyze(source, "prose.docx").candidates == []
+
+
+def test_preview_marks_dotted_areas_that_have_no_field() -> None:
+    """UC-A03 TC11 — the BM-01 comment areas."""
+    dotted = "<w:p><w:r><w:t>………………………………………</w:t></w:r></w:p>"
+    source = docx_with_body("<w:p><w:r><w:t>NHẬN XÉT CỦA BCH</w:t></w:r></w:p>" + dotted * 3)
+    generation = DocxAnalyzer().analyze(source, "areas.docx")
+    generation.candidates = []
+
+    html = DocxPreviewRenderer().render(source, generation)
+
+    assert "docx-form-field-unlabeled" in html
+    assert 'placeholder="Chưa gắn trường"' in html
