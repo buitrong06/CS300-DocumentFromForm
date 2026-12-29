@@ -156,6 +156,10 @@ def test_get_submission_detail_returns_snapshot_review_and_role_capabilities(
     assert assigner_detail["is_latest"] is True
     assert assigner_detail["review"] is None
     assert assigner_detail["capabilities"] == {"can_review": True, "can_export": True}
+    # Snapshot field titles resolve to the Template Field label, not the field_key.
+    assert assigner_detail["submission"]["field_labels_snapshot"] == {
+        "kinh_phi_du_kien": "Kinh phí dự kiến"
+    }
 
     # Assignee on pending latest submission -> can_review=False, can_export=False
     assignee_res = workflow_client.get(

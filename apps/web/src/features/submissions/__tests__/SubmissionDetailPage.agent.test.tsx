@@ -32,6 +32,7 @@ function detail({ canReview = true, taskId = 8, canExport = true } = {}): Submis
       template_id: 1,
       source_draft_version: 3,
       field_values_snapshot: { kinh_phi: "15000000" },
+      field_labels_snapshot: { kinh_phi: "Kinh phí" },
       verification_summary: {
         draft_id: 6,
         draft_version: 3,

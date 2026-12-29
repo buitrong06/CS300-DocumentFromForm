@@ -556,11 +556,15 @@ test.describe("UC-A04 Checklist khi có lỗi", () => {
     await restore();
 
     const back = button(page, "← Quay lại cấu hình trường");
-    page.once("dialog", (dialog) => void dialog.dismiss());
+    const dialog = page.getByRole("alertdialog");
     await back.click();
+    await expect(dialog).toContainText("Checklist có thay đổi chưa lưu");
+    await dialog.getByRole("button", { name: "Ở lại" }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(minimum).toHaveValue("500");
-    page.once("dialog", (dialog) => void dialog.accept());
     await back.click();
+    await dialog.getByRole("button", { name: "Rời trang" }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(fieldList(page)).toBeVisible();
     await button(page, "Checklist kiểm tra").click();
     await expect(page.getByText("Chưa duyệt checklist")).toBeVisible();
@@ -608,13 +612,14 @@ test.describe("UC-A05 Điền thử và xuất bản khi có lỗi", () => {
     await page.locator(".doc-test-backdrop").click({ position: { x: 5, y: 5 } });
     await expect(drawer).toHaveCount(0);
 
-    page.on("dialog", (dialog) => void dialog.accept());
     const restore = await failing(page, /\/publish$/, "Chưa xuất bản được", { method: "POST" });
     await button(page, "Xuất bản Mẫu biểu").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Vẫn xuất bản" }).click();
     await expect(shown(page, "Chưa xuất bản được")).toBeVisible();
     expect((await loadTemplate(template.id)).status).toBe("draft");
     await restore();
     await button(page, "Xuất bản Mẫu biểu").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Vẫn xuất bản" }).click();
     await expect(page.getByLabel("Tên Bản nháp")).toBeVisible();
     expect((await loadTemplate(template.id)).status).toBe("published");
     await page.context().close();
@@ -627,11 +632,11 @@ test.describe("UC-A05 Xuất bản khi còn thay đổi chưa lưu", () => {
   }) => {
     const uploaded = await approvedTemplate(AUTHOR, "vb-02-cong-van-thue.docx", "A05 Chưa lưu.docx");
     const page = await openAs(browser, AUTHOR, `/app/forms/${uploaded.id}`);
-    page.on("dialog", (dialog) => void dialog.accept());
     await fieldList(page).getByRole("button", { name: "Tên doanh nghiệp" }).click();
     await page.getByLabel("Bắt buộc").check();
     await expect(page.getByText("Chưa lưu cấu hình")).toBeVisible();
     await button(page, "Xuất bản Mẫu biểu").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Vẫn xuất bản" }).click();
     await expect(page.getByLabel("Tên Bản nháp")).toBeVisible();
     const published = await loadTemplate(uploaded.id);
     expect(published.status).toBe("published");
@@ -644,6 +649,7 @@ test.describe("UC-A05 Xuất bản khi còn thay đổi chưa lưu", () => {
     await page.getByLabel("Họ tên người ký cố định").fill("Trần Kiểm Thử");
     await expect(page.getByText("Chưa áp dụng khung")).toBeVisible();
     await button(page, "Xuất bản Mẫu biểu").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Vẫn xuất bản" }).click();
     await expect(page.getByLabel("Tên Bản nháp")).toBeVisible();
     const frame = await loadTemplate(id);
     expect(frame.status).toBe("published");
@@ -975,11 +981,11 @@ test.describe("UC-C01/UC-C03 Thư viện cá nhân", () => {
     await search(page).click();
     await expect(menu).toHaveCount(0);
 
-    page.on("dialog", (dialog) => void dialog.accept());
     const paths = [
       [/\/api\/drafts\/\d+$/, "C03 Lỗi máy chủ 1", "bản nháp"],
       [/\/api\/templates\/\d+$/, "C03 Mẫu gặp lỗi.docx", "mẫu biểu"],
     ] as const;
+    const deleteDialog = page.getByRole("alertdialog");
     await page
       .getByRole("group", { name: "Lọc trạng thái mẫu biểu" })
       .getByRole("button", { name: /^Tất cả/ })
@@ -997,6 +1003,7 @@ test.describe("UC-C01/UC-C03 Thư viện cá nhân", () => {
       await button(form, "Hủy").click();
       await button(page, `Tùy chọn ${name}`).click();
       await page.getByRole("menuitem", { name: "Xóa" }).click();
+      await deleteDialog.getByRole("button", { name: "Xóa" }).click();
       await expect(shown(page, `Không thể xóa ${kind}.`)).toBeVisible();
       await expect(page.getByRole("article").filter({ hasText: name })).toBeVisible();
     }
@@ -1013,7 +1020,7 @@ test.describe("UC-C01/UC-C03 Thư viện cá nhân", () => {
       "C03 Mẫu vừa đổi vừa xoá.docx",
     );
     const page = await openAs(browser, LIBRARY_USER, "/app/forms");
-    page.on("dialog", (dialog) => void dialog.accept());
+    const deleteDialog = page.getByRole("alertdialog");
     await page
       .getByRole("group", { name: "Lọc trạng thái mẫu biểu" })
       .getByRole("button", { name: /^Tất cả/ })
@@ -1025,6 +1032,7 @@ test.describe("UC-C01/UC-C03 Thư viện cá nhân", () => {
       await expect(form.getByLabel("Tên mới")).toHaveValue(name);
       await button(page, `Tùy chọn ${name}`).click();
       await page.getByRole("menuitem", { name: "Xóa" }).click();
+      await deleteDialog.getByRole("button", { name: "Xóa" }).click();
       await expect(form).toHaveCount(0);
       await expect(page.getByRole("article").filter({ hasText: name })).toHaveCount(0);
     }

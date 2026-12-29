@@ -200,11 +200,15 @@ test.describe("UC-A05 Thư viện Mẫu biểu", () => {
     await button(form, "Lưu").click();
     await expect(entry("A05 Thư viện mới")).toBeVisible();
 
-    page.once("dialog", (dialog) => void dialog.dismiss());
+    const deleteDialog = page.getByRole("alertdialog");
     await menu("A05 Thư viện mới", "Xóa");
+    await expect(deleteDialog).toContainText('Xóa mẫu biểu "A05 Thư viện mới"?');
+    await deleteDialog.getByRole("button", { name: "Hủy" }).click();
+    await expect(deleteDialog).toHaveCount(0);
     await expect(entry("A05 Thư viện mới")).toBeVisible();
-    page.once("dialog", (dialog) => void dialog.accept());
     await menu("A05 Thư viện mới", "Xóa");
+    await deleteDialog.getByRole("button", { name: "Xóa" }).click();
+    await expect(deleteDialog).toHaveCount(0);
     await expect(entry("A05 Thư viện mới")).toHaveCount(0);
     const names = (await api<Template[]>(PERSONAL, "/templates")).map((item) => item.name);
     expect(names).not.toContain("A05 Thư viện mới");

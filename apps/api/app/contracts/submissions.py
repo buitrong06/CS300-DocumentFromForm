@@ -23,6 +23,7 @@ class SubmissionSnapshot(ContractModel):
     template_id: EntityId
     source_draft_version: Version
     field_values_snapshot: dict[str, JsonValue]
+    field_labels_snapshot: dict[str, str] = Field(default_factory=dict)
     verification_summary: ValidationResult
     created_at: datetime
 

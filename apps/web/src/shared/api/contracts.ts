@@ -112,6 +112,7 @@ export interface SubmissionSnapshot {
   template_id: EntityId;
   source_draft_version: number;
   field_values_snapshot: Record<string, JsonValue>;
+  field_labels_snapshot: Record<string, string>;
   verification_summary: ValidationResult;
   created_at: string;
 }
