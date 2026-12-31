@@ -141,11 +141,12 @@ test.describe("UC-B01 Workspace và giao việc", () => {
     await page.context().close();
   });
 
-  test("UC-B01 thành viên: danh sách dài chia trang, tải lỗi và tìm lỗi đều báo rõ", async ({
+  test("UC-B01 thành viên: danh sách dài chia trang, tải lỗi và mời thành viên đều báo rõ", async ({
     browser,
   }) => {
     const emails: string[] = [];
     for (let index = 10; index <= 21; index += 1) emails.push(await newUser(`cov-tv-${index}`));
+    const inviteeEmail = await newUser("cov-tv-22");
     const { id } = await workspaceWith("B01 Đông thành viên", emails);
     const page = await openAs(browser, ASSIGNER, `/app/workspaces/${id}`);
     const membersUrl = new RegExp(`/api/workspaces/${id}/members`);
@@ -163,14 +164,24 @@ test.describe("UC-B01 Workspace và giao việc", () => {
     await button(panel, "Trang trước").click();
     await expect(remove).toHaveCount(10);
 
-    await failing(page, membersUrl);
-    await page.getByLabel("Email thành viên").fill("cov-tv-10");
+    await failing(page, membersUrl, "POST");
+    await page.getByLabel("Email thành viên").fill(inviteeEmail);
+    await button(panel, "Mời").click();
     await expect(panel.getByRole("alert")).toContainText(DOWN);
     await page.unroute(membersUrl);
-    await page.getByLabel("Email thành viên").fill("cov-tv-1");
-    const found = page.getByRole("list", { name: "Kết quả tìm người dùng" });
-    await expect(found.getByRole("listitem")).toHaveCount(10);
-    await expect(found.getByRole("listitem").first()).toContainText("Đã là thành viên");
+
+    await page.getByLabel("Email thành viên").fill(emails[0]);
+    await button(panel, "Mời").click();
+    await expect(panel.getByRole("alert")).toHaveText(
+      "Người dùng này đã là thành viên của không gian làm việc.",
+    );
+
+    await page.getByLabel("Email thành viên").fill(inviteeEmail);
+    await button(panel, "Mời").click();
+    await expect(toastText(page, "Đã thêm thành viên vào không gian làm việc.")).toBeVisible();
+    await expect(page.getByLabel("Email thành viên")).toHaveValue("");
+    await button(panel, "Trang sau").click();
+    await expect(remove).toHaveCount(4); // thirteen members and the admin
     await page.context().close();
   });
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import type { WorkspaceMemberView } from "../../../shared/api/contracts";
 import { ApiError } from "../../../shared/api/http";
@@ -11,28 +11,26 @@ import {
   memberStatus,
   roleLabel,
 } from "../components/labels";
-import { listWorkspaceMembers, removeWorkspaceMember, updateWorkspaceMember } from "../api";
+import {
+  addWorkspaceMember,
+  listWorkspaceMembers,
+  removeWorkspaceMember,
+  updateWorkspaceMember,
+} from "../api";
 import { columnsOf, PAGE_ITEMS, usePrefetchList } from "../../tasks/prefetchList";
 import { ListLoading, ListPager, TwoColumnList } from "../../tasks/twoColumnList";
 import type { Workspace } from "./types";
 
-/**
- * A user shown in the invite card's result list. `email` is optional because the
- * members endpoint does not return it yet.
- */
-type MemberLookup = WorkspaceMemberView & { email?: string | null };
-
-/**
- * `WorkspaceMemberView` carries no email, so the invite card matches against the
- * display name as a stand-in until the user directory exists.
- * TODO(name-search): replace with a real email/name search endpoint.
- */
-function memberMatchesEmail(member: WorkspaceMemberView, needle: string): boolean {
-  const email = (member as { email?: string | null }).email;
-  if (typeof email === "string" && email.length > 0) {
-    return email.toLocaleLowerCase("vi").includes(needle);
+function inviteErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === "MEMBER_NOT_ELIGIBLE") {
+      return "Không tìm thấy tài khoản đang hoạt động với email này.";
+    }
+    if (error.code === "MEMBER_ALREADY_EXISTS") {
+      return "Người dùng này đã là thành viên của không gian làm việc.";
+    }
   }
-  return member.display_name.toLocaleLowerCase("vi").includes(needle);
+  return error instanceof Error ? error.message : "Không thể thêm thành viên.";
 }
 
 /** "Thành viên" tab against the real membership endpoints (owner: TV1 / UC-B01). */
@@ -51,23 +49,19 @@ export function WorkspaceMembersPanel({
   const list = usePrefetchList(load);
   const [email, setEmail] = useState("");
   const [canAssign, setCanAssign] = useState(false);
-  // Email → user lookup for the "Thêm thành viên" card.
-  const [lookup, setLookup] = useState<{
-    items: MemberLookup[];
-    settled: boolean;
-    error: string | null;
-  }>({
-    items: [],
-    settled: false,
-    error: null,
-  });
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const { showToast } = useAppToast();
   const [removal, setRemoval] = useState<WorkspaceMemberView | null>(null);
   const canManage = workspace.capabilities.can_manage_members;
 
-  async function mutate(action: () => Promise<unknown>, success: string, onSuccess?: () => void) {
+  async function mutate(
+    action: () => Promise<unknown>,
+    success: string,
+    onSuccess?: () => void,
+    onError?: (error: unknown) => void,
+  ) {
     if (pending || !canManage) return;
     setPending(true);
     try {
@@ -78,9 +72,10 @@ export function WorkspaceMembersPanel({
       onChanged();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) setSignIn(true);
+      onError?.(error);
       showToast(
         "Không thể cập nhật thành viên.",
-        error instanceof Error ? error.message : undefined,
+        inviteErrorMessage(error),
         "error",
       );
       if (error instanceof ApiError && [403, 404, 409].includes(error.status)) {
@@ -93,43 +88,24 @@ export function WorkspaceMembersPanel({
     }
   }
 
-  const query = email.trim();
-
-  // TODO(name-search): the invite card searches by email only. Searching by
-  // display name needs a user-directory endpoint (ILIKE over name OR email);
-  // none exists yet, so the lookup below matches the loaded member feed.
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      if (controller.signal.aborted) return;
-      if (query === "") {
-        setLookup({ items: [], settled: false, error: null });
-        return;
-      }
-      listWorkspaceMembers(id, null, controller.signal).then(
-        (page) => {
-          if (controller.signal.aborted) return;
-          const needle = query.toLocaleLowerCase("vi");
-          const items = (page.items as WorkspaceMemberView[]).filter((member) =>
-            memberMatchesEmail(member, needle),
-          );
-          setLookup({ items, settled: true, error: null });
-        },
-        (error: unknown) => {
-          if (controller.signal.aborted) return;
-          setLookup({
-            items: [],
-            settled: true,
-            error: error instanceof Error ? error.message : "Không thể tìm người dùng.",
-          });
-        },
-      );
-    }, 250);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [id, query]);
+  function handleInviteSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = email.trim();
+    if (!trimmed || pending || !canManage) return;
+    setInviteError(null);
+    void mutate(
+      () => addWorkspaceMember(id, trimmed, canAssign),
+      "Đã thêm thành viên vào không gian làm việc.",
+      () => {
+        setEmail("");
+        setCanAssign(false);
+        setInviteError(null);
+      },
+      (error) => {
+        setInviteError(inviteErrorMessage(error));
+      },
+    );
+  }
 
   if (signIn || (list.error instanceof ApiError && list.error.status === 401))
     return <WorkspaceSignIn />;
@@ -138,13 +114,6 @@ export function WorkspaceMembersPanel({
   const columns = columnsOf(members, list.page);
   const pageIndex = Math.floor(list.page.start / PAGE_ITEMS);
   const pageCount = list.pageCount;
-
-  const invitePending = query !== "" && !lookup.settled;
-  const inviteError = lookup.error;
-  const inviteResults = lookup.items;
-  const inviteSettled = lookup.settled;
-  const alreadyMember = (userId: number | string) =>
-    members.some((member) => member.user_id === userId);
 
   return (
     <section className="ws-members-panel" aria-label="Thành viên">
@@ -158,24 +127,28 @@ export function WorkspaceMembersPanel({
             id="workspace-invite-form"
             className="app-inline-form"
             aria-label="Thêm thành viên"
-            onSubmit={(event) => event.preventDefault()}
+            onSubmit={handleInviteSubmit}
           >
             <label className="app-field-group">
               <span className="app-field-label">Email thành viên</span>
               <input
                 className="app-input"
                 type="email"
+                required
                 placeholder="thanhvien@example.org"
                 value={email}
-                disabled={invitePending}
-                onChange={(event) => setEmail(event.target.value)}
+                disabled={pending}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  if (inviteError) setInviteError(null);
+                }}
               />
             </label>
             <label className="app-switch">
               <input
                 type="checkbox"
                 checked={canAssign}
-                disabled={invitePending}
+                disabled={pending}
                 onChange={(event) => setCanAssign(event.target.checked)}
               />{" "}
               <span>Có quyền giao việc</span>
@@ -183,38 +156,16 @@ export function WorkspaceMembersPanel({
             <button
               type="submit"
               className="app-btn app-btn-primary"
-              // Invitations are not implemented yet, so the action stays unavailable.
-              disabled
-              title="Chức năng mời chưa được hỗ trợ"
+              disabled={pending || email.trim() === ""}
             >
               Mời
             </button>
           </form>
 
-          {invitePending && <p role="status">Đang tìm người dùng…</p>}
-          {inviteError && <p role="alert">{inviteError}</p>}
-          {inviteResults.length > 0 && (
-            <ul className="app-user-results" aria-label="Kết quả tìm người dùng">
-              {inviteResults.map((user) => (
-                <li key={user.user_id} className="app-user-result">
-                  <div className="app-row-main">
-                    <MemberAvatar name={user.display_name} small />
-                    <div>
-                      <div className="app-row-title">{user.display_name}</div>
-                      <div className="app-row-sub">{user.email ?? user.display_name}</div>
-                    </div>
-                  </div>
-                  {alreadyMember(user.user_id) ? (
-                    <span className="app-chip app-chip-green">Đã là thành viên</span>
-                  ) : (
-                    <span className="app-chip app-chip-gray">Chưa tham gia</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {inviteSettled && inviteResults.length === 0 && query !== "" && (
-            <p>Không tìm thấy người dùng với email này.</p>
+          {inviteError && (
+            <p role="alert" style={{ color: "var(--danger, #dc2626)", marginTop: 8, marginBottom: 0 }}>
+              {inviteError}
+            </p>
           )}
         </div>
       )}

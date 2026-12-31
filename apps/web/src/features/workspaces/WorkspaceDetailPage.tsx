@@ -135,7 +135,13 @@ function WorkspaceDetail({ id }: { id: EntityId }) {
         (demoMode ? (
           <WorkspaceMembersMock workspaceId={workspace.id} />
         ) : (
-          <WorkspaceMembersPanel workspace={workspace} onChanged={refresh} />
+          <WorkspaceMembersPanel
+            workspace={workspace}
+            onChanged={() => {
+              refresh();
+              realMembers.reload();
+            }}
+          />
         ))}
     </WorkspaceDetailView>
   );

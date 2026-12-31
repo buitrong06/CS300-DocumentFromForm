@@ -277,7 +277,7 @@ test.describe("UC-A08 Quyết định từng gợi ý", () => {
 });
 
 test.describe("UC-B01 Quyền giao việc trong Workspace", () => {
-  test("UC-B01 tiền điều kiện: quản trị tìm thành viên, cấp và thu quyền giao việc, gỡ thành viên", async ({
+  test("UC-B01 tiền điều kiện: quản trị mời thành viên, cấp và thu quyền giao việc, gỡ thành viên", async ({
     browser,
   }) => {
     const { id } = await workspaceWith("B01 Thành viên", [
@@ -292,14 +292,20 @@ test.describe("UC-B01 Quyền giao việc trong Workspace", () => {
         )
       ).items;
     const page = await openAs(browser, ASSIGNER, `/app/workspaces/${id}?tab=members`);
+    const panel = page.getByRole("region", { name: "Thành viên", exact: true });
     const email = page.getByLabel("Email thành viên");
     await email.fill("khong-co@example.test");
-    await expect(page.getByText("Không tìm thấy người dùng với email này.")).toBeVisible();
+    await button(panel, "Mời").click();
+    await expect(panel.getByRole("alert")).toHaveText(
+      "Không tìm thấy tài khoản đang hoạt động với email này.",
+    );
     await email.fill("");
 
     const permission = page.getByLabel("Quyền giao việc của Phó ban Khánh");
     await permission.click();
-    await expect(toast(page)).toHaveText("Đã cập nhật quyền giao việc.");
+    await expect(
+      toast(page).filter({ hasText: "Đã cập nhật quyền giao việc." }),
+    ).toBeVisible();
     await expect(permission).not.toBeChecked();
     expect((await members()).find((m) => m.display_name === "Phó ban Khánh")?.can_assign).toBe(false);
 
