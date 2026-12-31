@@ -26,10 +26,110 @@ A web application for Vietnamese administrative and organizational document prep
 │   ├── management/           # IMPLEMENTATION_STATUS, DECISIONS, ISSUES, WEEK0 plan
 │   └── test/                 # Test plans & acceptance criteria
 ├── pa/                       # Course assignment deliverables (PA1–PA3)
+├── perf/                     # Performance test harness (Locust) and reports
+├── scripts/                  # repo helper scripts (e.g. run_unit_tests.py)
+├── tools/testing_agent/      # LLM unit-test generation agent
+├── fonts/                    # README for renderer fonts (font files are not committed)
+├── firebase.json             # Firebase Auth/Hosting emulator config for `npm run test:e2e`
+├── docker-compose.yml        # PostgreSQL 16 and the optional Gotenberg renderer
 ├── .env.example              # Environment variable template
 ├── AGENTS.md                 # Engineering rules & domain invariants for AI coding agents
 └── GLOSSARY.md               # Canonical domain terms
 ```
+
+## Setup, Build & Test (clean clone)
+
+Prerequisites: **Python 3.12+**, **Node 22+**, **Docker** (PostgreSQL 16; the optional
+`renderer` container), **LibreOffice Writer** (`soffice` / `libreoffice`) plus `poppler-utils`
+(`pdftoppm`, `pdffonts`) for the PDF preview and export tests, and a Chromium browser for
+Playwright (`npx playwright install chromium`). PostgreSQL is not needed for the DB-free unit
+tests.
+
+```bash
+# 1. Backend virtual environment (apps/api)
+cd apps/api
+python -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -e ".[dev]"          # add ,llm only for the LLM semantic checks
+
+# 2. Frontend dependencies (apps/web)
+cd ../web
+npm ci
+
+# 3. Configuration (from apps/web)
+cp ../../.env.example ../../.env                     # backend .env
+cp .env.example .env                                 # apps/web/.env; keep VITE_AUTH_MODE=dev for local dev
+
+# 4. Database (local development)
+cd ../.. && docker compose up -d postgres            # from the repo root
+cd apps/api && .venv/bin/alembic upgrade head && .venv/bin/python -m app.core.seed
+
+# 5. Build
+cd ../web && npm run build                           # tsc -b && vite build
+```
+
+### Backend checks and tests (`apps/api`)
+
+The CI backend job runs these against PostgreSQL (`DATABASE_URL` in `.env`, e.g.
+`postgresql+psycopg://postgres:postgres@127.0.0.1:5432/docfill`) and LibreOffice:
+
+```bash
+cd apps/api
+.venv/bin/alembic upgrade head && .venv/bin/alembic check && .venv/bin/python -m app.core.seed
+.venv/bin/pytest tests/rendering/test_pdf_rendering.py -q   # real DOCX -> PDF smoke test
+.venv/bin/ruff check . && .venv/bin/mypy . && .venv/bin/pytest
+```
+
+`pytest -m "not db"` skips the tests that need PostgreSQL. Without LibreOffice, skip
+`test_pdf_rendering.py` (PDF rendering tests need it).
+
+### Frontend checks and tests (`apps/web`)
+
+```bash
+cd apps/web
+npm run typecheck      # tsc -b + tsc -p e2e
+npm run lint           # eslint src e2e --max-warnings 0
+npm test               # vitest run (unit/component tests, jsdom)
+npm run build          # production build
+npm run test:coverage  # unit coverage into coverage/unit (see e2e/measure/report.mjs)
+```
+
+### Browser E2E (Playwright)
+
+There are two separate Playwright suites. See [`apps/web/e2e/README.md`](apps/web/e2e/README.md)
+for the full details and environment overrides.
+
+**Main suite (`npm run e2e`, the CI `e2e` job)** — real UI → API → PostgreSQL, ~190 tests in
+`apps/web/e2e/*.e2e.ts`. It starts a freshly seeded API on :8000 and Vite on :5173 itself, and
+needs a throwaway PostgreSQL whose database name ends in `e2e` plus a Chromium browser:
+
+```bash
+# from the repo root; keep this container running
+docker run -d --name docfill-e2e-db -e POSTGRES_USER=docfill -e POSTGRES_PASSWORD=docfill \
+  -e POSTGRES_DB=docfill_e2e -p 127.0.0.1:55432:5432 postgres:16-alpine
+
+cd apps/web
+npx playwright install chromium                      # once (or set PW_CHROMIUM_PATH)
+npm run e2e
+```
+
+`E2E_DATABASE_URL` defaults to `postgresql://docfill:docfill@127.0.0.1:55432/docfill_e2e`.
+The UC-A09 PDF scenarios need LibreOffice Writer on the machine, or the optional `renderer`
+container with `RENDER_SERVICE_URL=http://127.0.0.1:3100`. `E2E_COVERAGE=1 npm run e2e` records
+browser/API coverage into `coverage/system/`; `npm run e2e:coverage` prints the tables.
+
+**Auth suite (`npm run test:e2e`)** — 20 tests in `auth.pw.ts` and `auth-flows.pw.ts` on the
+Firebase Auth Emulator (project `demo-docfill-e2e`, port 9099) against an isolated PostgreSQL
+schema `auth_e2e` in the local dev database (not `docfill_e2e`). It starts the API on :8010 and
+Vite on :5183 itself, and `npx --yes firebase-tools@15` downloads the emulator CLI on first run:
+
+```bash
+cd apps/web
+npm run test:e2e
+```
+
+It needs the API virtualenv (`apps/api/.venv`), the local dev PostgreSQL, and ports 8010, 5183
+and 9099 free.
 
 ## Quick Start & Documentation Entrypoints
 
@@ -42,7 +142,7 @@ A web application for Vietnamese administrative and organizational document prep
    - Database ER Model: [docs/analysis-and-design/database-overview.md](docs/analysis-and-design/database-overview.md)
 4. Copy `.env.example` to `.env` for backend local development, and `apps/web/.env.example` to `apps/web/.env` for frontend Vite settings.
    - **Local Dev Bypass (default):** Keep `AUTH_DEV_BYPASS=true` in `.env` and `VITE_AUTH_MODE=dev` in `apps/web/.env`.
-   - **Firebase Authentication (`DEC-027`):** Enable **Email/Password** (and **Google** if using Google Sign-In) in Firebase Console, set `AUTH_DEV_BYPASS=false` and `FIREBASE_PROJECT_ID=<your-project-id>` in `.env`, and set `VITE_AUTH_MODE=firebase` plus the four `VITE_FIREBASE_*` keys in `apps/web/.env`. To run the offline 7-scenario Playwright + Firebase Auth Emulator E2E suite against an isolated PostgreSQL schema, run `npm run test:e2e` from `apps/web/`.
+   - **Firebase Authentication (`DEC-027`):** Enable **Email/Password** (and **Google** if using Google Sign-In) in Firebase Console, set `AUTH_DEV_BYPASS=false` and `FIREBASE_PROJECT_ID=<your-project-id>` in `.env`, and set `VITE_AUTH_MODE=firebase` plus the four `VITE_FIREBASE_*` keys in `apps/web/.env`. To run the offline Playwright + Firebase Auth Emulator E2E suite (20 tests) against an isolated PostgreSQL schema, run `npm run test:e2e` from `apps/web/` (see [Browser E2E](#browser-e2e-playwright) above).
 5. Start PostgreSQL with `docker compose up -d postgres`. From `apps/api/`, run `alembic upgrade head` and `python -m app.core.seed` to provision the local development account and sample records. For a richer local catalog, run `python -m app.core.demo_seed` after the baseline seed. To wipe leftover local data, run `python -m app.core.reset_dev` (`APP_ENV=development` and a localhost database only). Reset rebuilds schema and local storage, then runs baseline seed and demo seed.
 6. PDF preview and export use a local LibreOffice (`LIBREOFFICE_BINARY`) by default. To use the optional Gotenberg `renderer` container instead (`DEC-022`), run `docker compose up -d renderer`, set `RENDER_SERVICE_URL=http://127.0.0.1:3100` in `.env`, and restart the API. A failed service call does not fall back to the local LibreOffice. For Times New Roman, see [fonts/README.md](fonts/README.md).
 7. Track verified slice implementation progress in [docs/management/IMPLEMENTATION_STATUS.md](docs/management/IMPLEMENTATION_STATUS.md).

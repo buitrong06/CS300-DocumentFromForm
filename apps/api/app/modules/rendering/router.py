@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote
 
@@ -148,6 +149,20 @@ def render_preview(
     return snapshot
 
 
+def export_download_name(stored_name: str, purpose: str) -> str:
+    """Name a download after this export's purpose, not the reused Artifact's name.
+
+    A PDF is shared between purposes (preview, final export), so its Artifact keeps one
+    original filename. A final export must still download as ``<template>-final.pdf``.
+    """
+    suffix = {"draft_export": "-draft", "final_export": "-final"}[purpose]
+    base = Path(stored_name)
+    stem = base.stem
+    for known in ("-preview", "-draft", "-final"):
+        stem = stem.removesuffix(known)
+    return f"{stem}{suffix}{base.suffix}"
+
+
 @router.post("/drafts/{draft_id}/exports")
 def export_document(
     draft_id: int,
@@ -183,7 +198,7 @@ def export_document(
         raise HTTPException(status_code=422, detail=exc.validation.model_dump()) from exc
     except RenderError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    filename = quote(snapshot.filename, safe="")
+    filename = quote(export_download_name(snapshot.filename, request.purpose), safe="")
     return Response(
         content=content,
         media_type=mime_type,

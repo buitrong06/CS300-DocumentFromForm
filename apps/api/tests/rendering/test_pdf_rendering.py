@@ -65,6 +65,15 @@ def test_preview_and_final_pdf_export_share_immutable_artifact(client: TestClien
     assert "preview-final.pdf" in exported.headers["content-disposition"]
     assert exported.content == preview_pdf.content
 
+    # A final export keeps its own name even when a preview PDF is reused for the bytes.
+    again = client.post(
+        f"/api/drafts/{draft_id}/exports",
+        json={"expected_version": version, "format": "pdf", "purpose": "final_export"},
+    )
+    assert again.status_code == 200, again.text
+    assert "preview-final.pdf" in again.headers["content-disposition"]
+    assert "preview-preview.pdf" not in again.headers["content-disposition"]
+
 
 def test_draft_pdf_export_is_visibly_marked(client: TestClient) -> None:
     _, draft_id, version = published_template_and_draft(client)
@@ -77,3 +86,13 @@ def test_draft_pdf_export_is_visibly_marked(client: TestClient) -> None:
     assert response.status_code == 200, response.text
     assert response.content.startswith(b"%PDF")
     assert "draft" in response.headers["content-disposition"].casefold()
+
+
+def test_export_download_name_follows_purpose_not_stored_artifact_name() -> None:
+    from app.modules.rendering.router import export_download_name
+
+    assert export_download_name("preview-preview.pdf", "final_export") == "preview-final.pdf"
+    assert export_download_name("preview-final.pdf", "final_export") == "preview-final.pdf"
+    assert export_download_name("preview-final.pdf", "draft_export") == "preview-draft.pdf"
+    assert export_download_name("preview-draft.pdf", "final_export") == "preview-final.pdf"
+    assert export_download_name("Mau.docx", "final_export") == "Mau-final.docx"
