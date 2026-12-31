@@ -235,49 +235,56 @@ describe("UC-B01 Workspaces", () => {
     expect(view.element('[aria-label="Thêm thành viên"] input[type="checkbox"]')).not.toBeNull();
   });
 
-  it("leaves Invite disabled because invitations are not implemented", async () => {
+  it("adds a member by email and reloads the member list", async () => {
+    const invited: WorkspaceMemberView = {
+      user_id: 12,
+      display_name: "Thành viên Chi",
+      role: "member",
+      can_assign: true,
+      is_active: true,
+    };
+    vi.mocked(addWorkspaceMember).mockImplementation(async () => {
+      vi.mocked(listWorkspaceMembers).mockResolvedValue({
+        items: [admin, member, invited],
+        next_cursor: null,
+      });
+      return invited;
+    });
+
     await openDetail("/app/workspaces/8?tab=members");
     const invite = view.button("Mời");
-
     expect(invite.disabled).toBe(true);
-    expect(invite.getAttribute("title")).toBe("Chức năng mời chưa được hỗ trợ");
 
-    // Nothing is requested even when a matching email is typed.
-    await typeText(view.element<HTMLInputElement>('[aria-label="Thêm thành viên"] input[type="email"]'), "chi@example.test");
+    const emailInput = view.element<HTMLInputElement>('[aria-label="Thêm thành viên"] input[type="email"]');
+    const assignToggle = view.element<HTMLInputElement>('[aria-label="Thêm thành viên"] input[type="checkbox"]');
+    await typeText(emailInput, "  chi@example.test  ");
+    await click(assignToggle);
+    expect(invite.disabled).toBe(false);
+
     await click(invite);
-    expect(addWorkspaceMember).not.toHaveBeenCalled();
+    expect(addWorkspaceMember).toHaveBeenCalledExactlyOnceWith(workspace.id, "chi@example.test", true);
+    expect(emailInput.value).toBe("");
+    expect(assignToggle.checked).toBe(false);
+    expect(view.container.textContent).toContain("Thành viên Chi");
   });
 
-  it("shows matches in the invite card's result list, flagged when already a member", async () => {
-    await openDetail("/app/workspaces/8?tab=members");
-
-    // There is no user-directory endpoint yet, so the lookup can only match the
-    // loaded member feed; the name is used as a stand-in for a missing email.
-    await typeText(
-      view.element<HTMLInputElement>('[aria-label="Thêm thành viên"] input[type="email"]'),
-      "Bình",
+  it("keeps the entered email and shows an alert when adding a member fails", async () => {
+    vi.mocked(addWorkspaceMember).mockRejectedValue(
+      new ApiError("Enter the email of an existing active account.", 422, {
+        code: "MEMBER_NOT_ELIGIBLE",
+      }),
     );
-    // The lookup is debounced.
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 300)));
 
-    const results = view.element('[aria-label="Kết quả tìm người dùng"]');
-    expect(results.textContent).toContain("Thành viên Bình");
-    expect(results.textContent).toContain("Đã là thành viên");
-    // The result list is bounded: it scrolls instead of stretching the card.
-    expect(results.classList.contains("app-user-results")).toBe(true);
-  });
-
-  it("says so when no user matches the typed email", async () => {
     await openDetail("/app/workspaces/8?tab=members");
+    const emailInput = view.element<HTMLInputElement>('[aria-label="Thêm thành viên"] input[type="email"]');
+    await typeText(emailInput, "khong-ai@example.test");
+    await click(view.button("Mời"));
 
-    await typeText(
-      view.element<HTMLInputElement>('[aria-label="Thêm thành viên"] input[type="email"]'),
-      "khong-ai@example.test",
+    expect(addWorkspaceMember).toHaveBeenCalledExactlyOnceWith(workspace.id, "khong-ai@example.test", false);
+    expect(emailInput.value).toBe("khong-ai@example.test");
+    expect(view.element('[role="alert"]').textContent).toBe(
+      "Không tìm thấy tài khoản đang hoạt động với email này.",
     );
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 300)));
-
-    expect(view.container.querySelector('[aria-label="Kết quả tìm người dùng"]')).toBeNull();
-    expect(view.container.textContent).toContain("Không tìm thấy người dùng với email này.");
   });
 
   it("wears the same design as the demo: header chips, tabs and member rows", async () => {
